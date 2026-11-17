@@ -20,7 +20,7 @@ export default function MasterAdminControlPage() {
 
   const [activeTab, setActiveTab] = useState<
     'overview' | 'deposits' | 'withdrawals' | 'users' | 'chat' | 'orders' | 'settings'
-  >('chat')
+  >('overview')
   const [loading, setLoading] = useState(false)
 
   const [wallets, setWallets] = useState<any[]>([])
@@ -49,34 +49,33 @@ export default function MasterAdminControlPage() {
     }
   }, [])
 
-  // Real-time Support Messages Listener for Admin
+  // Real-time Listener for Deposits, Withdrawals, and Support Chat
   useEffect(() => {
     if (!isAuthenticated) return
 
     const channel = supabase
-      .channel('admin-master-support-chat')
+      .channel('admin-realtime-master')
       .on(
         'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'support_messages',
-        },
+        { event: '*', schema: 'public', table: 'support_messages' },
         (payload) => {
           if (payload.eventType === 'INSERT') {
-            const newMsg = payload.new
-            setMessages((prev) => {
-              if (prev.some((m) => m.id === newMsg.id)) return prev
-              return [...prev, newMsg]
-            })
-            if (!selectedUserId && newMsg.sender === 'user') {
-              setSelectedUserId(newMsg.user_id)
-            }
-          } else if (payload.eventType === 'UPDATE') {
-            setMessages((prev) =>
-              prev.map((m) => (m.id === payload.new.id ? payload.new : m))
-            )
+            setMessages((prev) => [...prev, payload.new])
           }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'deposits' },
+        (payload) => {
+          fetchAllData() // ငွေသွင်းမှုအသစ်ရောက်လာပါက ချက်ချင်း Refresh လုပ်မည်
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'withdrawals' },
+        (payload) => {
+          fetchAllData() // ငွေထုတ်မှုအသစ်ရောက်လာပါက ချက်ချင်း Refresh လုပ်မည်
         }
       )
       .subscribe()
@@ -84,7 +83,7 @@ export default function MasterAdminControlPage() {
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [isAuthenticated, selectedUserId])
+  }, [isAuthenticated])
 
   useEffect(() => {
     chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -129,7 +128,6 @@ export default function MasterAdminControlPage() {
     if (messagesRes.data) {
       setMessages(messagesRes.data)
       if (!selectedUserId && messagesRes.data.length > 0) {
-        // Find latest user message or just pick the first user id
         const userMsgs = messagesRes.data.filter((m: any) => m.sender === 'user')
         if (userMsgs.length > 0) {
           setSelectedUserId(userMsgs[userMsgs.length - 1].user_id)
@@ -143,7 +141,6 @@ export default function MasterAdminControlPage() {
 
   const handleSelectChatUser = async (uid: string) => {
     setSelectedUserId(uid)
-    // Mark messages as read
     await supabase
       .from('support_messages')
       .update({ is_read: true })
@@ -212,7 +209,6 @@ export default function MasterAdminControlPage() {
     }
   }
 
-  // Admin ဘက်မှ Customer ထံသို့ စာပြန်ခြင်း
   const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!replyText.trim() || !selectedUserId) return
@@ -241,8 +237,6 @@ export default function MasterAdminControlPage() {
         if (prev.some((m) => m.id === data.id)) return prev
         return [...prev, data]
       })
-    } else if (error) {
-      alert('စာပို့မရပါ: ' + error.message)
     }
   }
 
@@ -260,9 +254,7 @@ export default function MasterAdminControlPage() {
               <ShieldCheck size={30} />
             </div>
             <h1 className="text-xl font-bold text-white tracking-wide">Admin Control Login</h1>
-            <p className="text-xs text-gray-400 mt-1">
-              စီမံခန့်ခွဲမှုစနစ်သို့ ဝင်ရောက်ရန် အသုံးပြုသူအမည်နှင့် စကားဝှက်ထည့်ပါ
-            </p>
+            <p className="text-xs text-gray-400 mt-1">စီမံခန့်ခွဲမှုစနစ်သို့ ဝင်ရောက်ရန် အသုံးပြုသူအမည်နှင့် စကားဝှက်ထည့်ပါ</p>
           </div>
 
           <form onSubmit={handleAdminLogin} className="space-y-4">
@@ -340,6 +332,7 @@ export default function MasterAdminControlPage() {
       </header>
 
       <div className="max-w-6xl mx-auto p-4 space-y-5">
+        {/* Top Summary Cards with Notification Badges */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <div className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-emerald-500">
             <div className="text-xs text-gray-500 flex justify-between"><span>စုစုပေါင်း User များ</span><Users size={16} className="text-emerald-600" /></div>
@@ -349,22 +342,43 @@ export default function MasterAdminControlPage() {
             <div className="text-xs text-gray-500 flex justify-between"><span>User ငွေလက်ကျန်စုစုပေါင်း</span><DollarSign size={16} className="text-blue-600" /></div>
             <div className="text-2xl font-bold text-gray-900 mt-1">${totalBalance.toFixed(2)}</div>
           </div>
-          <div onClick={() => setActiveTab('deposits')} className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-amber-500 cursor-pointer">
-            <div className="text-xs text-gray-500 flex justify-between"><span>ငွေသွင်း စောင့်ဆိုင်းဆဲ</span><ArrowDownCircle size={16} className="text-amber-600" /></div>
-            <div className="text-2xl font-bold text-amber-600 mt-1">{pendingDeposits.length}</div>
+          <div onClick={() => setActiveTab('deposits')} className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-amber-500 cursor-pointer hover:bg-amber-50 transition">
+            <div className="text-xs text-gray-500 flex justify-between">
+              <span>ငွေသွင်း စောင့်ဆိုင်းဆဲ</span>
+              <ArrowDownCircle size={16} className="text-amber-600" />
+            </div>
+            <div className="flex items-center justify-between mt-1">
+              <div className="text-2xl font-bold text-amber-600">{pendingDeposits.length}</div>
+              {pendingDeposits.length > 0 && (
+                <span className="bg-amber-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full animate-bounce">
+                  New Deposit!
+                </span>
+              )}
+            </div>
           </div>
-          <div onClick={() => setActiveTab('chat')} className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-purple-500 cursor-pointer">
-            <div className="text-xs text-gray-500 flex justify-between"><span>မဖတ်ရသေးသော စာများ</span><MessageSquare size={16} className="text-purple-600" /></div>
-            <div className="text-2xl font-bold text-purple-600 mt-1">{unreadMessagesCount}</div>
+          <div onClick={() => setActiveTab('withdrawals')} className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-purple-500 cursor-pointer hover:bg-purple-50 transition">
+            <div className="text-xs text-gray-500 flex justify-between">
+              <span>ငွေထုတ် စောင့်ဆိုင်းဆဲ</span>
+              <ArrowUpCircle size={16} className="text-purple-600" />
+            </div>
+            <div className="flex items-center justify-between mt-1">
+              <div className="text-2xl font-bold text-purple-600">{pendingWithdrawals.length}</div>
+              {pendingWithdrawals.length > 0 && (
+                <span className="bg-purple-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full animate-bounce">
+                  New Withdrawal!
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
+        {/* Navigation Tabs */}
         <div className="flex space-x-2 overflow-x-auto bg-white p-2 rounded-xl shadow-sm">
           {[
-            { id: 'chat', label: `ဖောက်သည်ဝန်ဆောင်မှု Chat (${unreadMessagesCount})`, icon: MessageSquare },
             { id: 'overview', label: 'အားလုံးကြည့်ရန်', icon: ShieldCheck },
-            { id: 'deposits', label: `ငွေသွင်း အတည်ပြု (${pendingDeposits.length})`, icon: ArrowDownCircle },
-            { id: 'withdrawals', label: `ငွေထုတ် အတည်ပြု (${pendingWithdrawals.length})`, icon: ArrowUpCircle },
+            { id: 'deposits', label: `ငွေသွင်း အတည်ပြု (${pendingDeposits.length})`, icon: ArrowDownCircle, alert: pendingDeposits.length > 0 },
+            { id: 'withdrawals', label: `ငွေထုတ် အတည်ပြု (${pendingWithdrawals.length})`, icon: ArrowUpCircle, alert: pendingWithdrawals.length > 0 },
+            { id: 'chat', label: `ဖောက်သည်ဝန်ဆောင်မှု Chat (${unreadMessagesCount})`, icon: MessageSquare, alert: unreadMessagesCount > 0 },
             { id: 'users', label: 'Balance / Deposit ပြင်ရန်', icon: Wallet },
             { id: 'orders', label: 'အော်ဒါများ ထိန်းချုပ်ရန်', icon: ShoppingBag },
             { id: 'settings', label: 'Admin ဆက်တင်များ', icon: Settings },
@@ -374,18 +388,131 @@ export default function MasterAdminControlPage() {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`flex items-center space-x-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
+                className={`relative flex items-center space-x-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
                   activeTab === tab.id ? 'bg-emerald-600 text-white shadow' : 'text-gray-600 hover:bg-gray-100'
                 }`}
               >
                 <Icon size={14} />
                 <span>{tab.label}</span>
+                {tab.alert && (
+                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-red-500 rounded-full ring-2 ring-white"></span>
+                )}
               </button>
             )
           })}
         </div>
 
-        {/* CUSTOMER SERVICE LIVE CHAT */}
+        {/* DEPOSITS APPROVAL SECTION */}
+        {(activeTab === 'deposits' || activeTab === 'overview') && (
+          <div className="bg-white rounded-xl shadow-sm overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-gray-100 bg-amber-50/50 flex justify-between items-center">
+              <h2 className="font-bold text-gray-800 text-sm flex items-center gap-2">
+                <ArrowDownCircle size={16} className="text-amber-600" />
+                ငွေသွင်းခြင်း အတည်ပြုရန် (Deposit Approvals)
+              </h2>
+              <span className="text-xs bg-amber-100 text-amber-800 font-bold px-2.5 py-0.5 rounded-full">
+                Pending: {pendingDeposits.length}
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-gray-50 text-gray-500">
+                  <tr>
+                    <th className="px-5 py-3">User ID</th>
+                    <th className="px-5 py-3">ပမာဏ (Amount)</th>
+                    <th className="px-5 py-3">အချိန်</th>
+                    <th className="px-5 py-3">အခြေအနေ</th>
+                    <th className="px-5 py-3 text-right">လုပ်ဆောင်ချက်</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {deposits.length === 0 ? (
+                    <tr><td colSpan={5} className="px-5 py-6 text-center text-gray-400">ငွေသွင်းမှတ်တမ်း မရှိသေးပါ။</td></tr>
+                  ) : (
+                    deposits.map((dep) => (
+                      <tr key={dep.id} className="hover:bg-gray-50">
+                        <td className="px-5 py-3 font-bold">{dep.user_id?.slice(0, 8).toUpperCase()}</td>
+                        <td className="px-5 py-3 font-bold text-emerald-600 text-sm">${Number(dep.amount).toFixed(2)}</td>
+                        <td className="px-5 py-3 text-gray-500">{new Date(dep.created_at).toLocaleString()}</td>
+                        <td className="px-5 py-3">
+                          <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${dep.status === 'approved' ? 'bg-emerald-100 text-emerald-700' : dep.status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700 animate-pulse'}`}>
+                            {dep.status.toUpperCase()}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3 text-right space-x-2">
+                          {dep.status === 'pending' && (
+                            <>
+                              <button onClick={() => handleDepositAction(dep, 'approved')} className="inline-flex items-center space-x-1 bg-emerald-600 text-white px-3 py-1.5 rounded-lg hover:bg-emerald-700 font-medium shadow-sm"><CheckCircle size={13} /><span>အတည်ပြုမည်</span></button>
+                              <button onClick={() => handleDepositAction(dep, 'rejected')} className="inline-flex items-center space-x-1 bg-red-600 text-white px-3 py-1.5 rounded-lg hover:bg-red-700 font-medium shadow-sm"><XCircle size={13} /><span>ပယ်ဖျက်မည်</span></button>
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* WITHDRAWALS APPROVAL SECTION */}
+        {(activeTab === 'withdrawals' || activeTab === 'overview') && (
+          <div className="bg-white rounded-xl shadow-sm overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-gray-100 bg-purple-50/50 flex justify-between items-center">
+              <h2 className="font-bold text-gray-800 text-sm flex items-center gap-2">
+                <ArrowUpCircle size={16} className="text-purple-600" />
+                ငွေထုတ်ခြင်း အတည်ပြုရန် (Withdrawal Approvals)
+              </h2>
+              <span className="text-xs bg-purple-100 text-purple-800 font-bold px-2.5 py-0.5 rounded-full">
+                Pending: {pendingWithdrawals.length}
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-gray-50 text-gray-500">
+                  <tr>
+                    <th className="px-5 py-3">User ID</th>
+                    <th className="px-5 py-3">ထုတ်ယူမည့်ပမာဏ</th>
+                    <th className="px-5 py-3">Wallet လိပ်စာ</th>
+                    <th className="px-5 py-3">အချိန်</th>
+                    <th className="px-5 py-3">အခြေအနေ</th>
+                    <th className="px-5 py-3 text-right">လုပ်ဆောင်ချက်</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {withdrawals.length === 0 ? (
+                    <tr><td colSpan={6} className="px-5 py-6 text-center text-gray-400">ငွေထုတ်မှတ်တမ်း မရှိသေးပါ။</td></tr>
+                  ) : (
+                    withdrawals.map((wd) => (
+                      <tr key={wd.id} className="hover:bg-gray-50">
+                        <td className="px-5 py-3 font-bold">{wd.user_id?.slice(0, 8).toUpperCase()}</td>
+                        <td className="px-5 py-3 font-bold text-red-600 text-sm">${Number(wd.amount).toFixed(2)}</td>
+                        <td className="px-5 py-3 font-mono text-gray-600">{wd.address || wd.wallet_address || '-'}</td>
+                        <td className="px-5 py-3 text-gray-500">{new Date(wd.created_at).toLocaleString()}</td>
+                        <td className="px-5 py-3">
+                          <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${wd.status === 'approved' ? 'bg-emerald-100 text-emerald-700' : wd.status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700 animate-pulse'}`}>
+                            {wd.status.toUpperCase()}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3 text-right space-x-2">
+                          {wd.status === 'pending' && (
+                            <>
+                              <button onClick={() => handleWithdrawalAction(wd, 'approved')} className="inline-flex items-center space-x-1 bg-emerald-600 text-white px-3 py-1.5 rounded-lg hover:bg-emerald-700 font-medium shadow-sm"><CheckCircle size={13} /><span>အတည်ပြုမည်</span></button>
+                              <button onClick={() => handleWithdrawalAction(wd, 'rejected')} className="inline-flex items-center space-x-1 bg-red-600 text-white px-3 py-1.5 rounded-lg hover:bg-red-700 font-medium shadow-sm"><XCircle size={13} /><span>ငွေပြန်အမ်းမည်</span></button>
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* CUSTOMER SERVICE CHAT */}
         {(activeTab === 'chat' || activeTab === 'overview') && (
           <div className="bg-white rounded-xl shadow-sm overflow-hidden">
             <div className="px-5 py-3.5 border-b border-gray-100 flex justify-between items-center">
@@ -395,7 +522,6 @@ export default function MasterAdminControlPage() {
               </span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 min-h-[400px]">
-              {/* Left: Customer List */}
               <div className="border-r border-gray-100 p-3 space-y-1.5 bg-gray-50 overflow-y-auto max-h-[450px]">
                 <div className="text-[11px] font-semibold text-gray-400 px-2 mb-2">မက်ဆေ့ချ်ပို့ထားသော ကုန်သည်များ</div>
                 {chatUserIds.length === 0 ? (
@@ -413,9 +539,6 @@ export default function MasterAdminControlPage() {
                       >
                         <div>
                           <div>ID: {uid?.slice(0, 8).toUpperCase()}</div>
-                          <div className={`text-[10px] font-normal truncate max-w-[150px] ${selectedUserId === uid ? 'text-emerald-100' : 'text-gray-400'}`}>
-                            {uid}
-                          </div>
                         </div>
                         {unreadCount > 0 && (
                           <span className="bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
@@ -428,7 +551,6 @@ export default function MasterAdminControlPage() {
                 )}
               </div>
 
-              {/* Right: Active Chat Window */}
               <div className="md:col-span-2 flex flex-col justify-between p-4 bg-gray-50/30">
                 <div className="space-y-3 max-h-[350px] overflow-y-auto mb-3 pr-2">
                   {!selectedUserId ? (
@@ -487,97 +609,7 @@ export default function MasterAdminControlPage() {
           </div>
         )}
 
-        {/* DEPOSITS */}
-        {(activeTab === 'deposits' || activeTab === 'overview') && (
-          <div className="bg-white rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-gray-100"><h2 className="font-bold text-gray-800 text-sm">ငွေသွင်းခြင်း အတည်ပြုရန် (Deposit Approvals)</h2></div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-gray-50 text-gray-500">
-                  <tr>
-                    <th className="px-5 py-3">User ID</th>
-                    <th className="px-5 py-3">ပမာဏ (Amount)</th>
-                    <th className="px-5 py-3">အခြေအနေ</th>
-                    <th className="px-5 py-3 text-right">လုပ်ဆောင်ချက်</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {deposits.length === 0 ? (
-                    <tr><td colSpan={4} className="px-5 py-6 text-center text-gray-400">ငွေသွင်းမှတ်တမ်း မရှိသေးပါ။</td></tr>
-                  ) : (
-                    deposits.map((dep) => (
-                      <tr key={dep.id} className="hover:bg-gray-50">
-                        <td className="px-5 py-3 font-bold">{dep.user_id?.slice(0, 8).toUpperCase()}</td>
-                        <td className="px-5 py-3 font-bold text-emerald-600">${Number(dep.amount).toFixed(2)}</td>
-                        <td className="px-5 py-3">
-                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${dep.status === 'approved' ? 'bg-emerald-100 text-emerald-700' : dep.status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>
-                            {dep.status}
-                          </span>
-                        </td>
-                        <td className="px-5 py-3 text-right space-x-2">
-                          {dep.status === 'pending' && (
-                            <>
-                              <button onClick={() => handleDepositAction(dep, 'approved')} className="inline-flex items-center space-x-1 bg-emerald-600 text-white px-2.5 py-1 rounded hover:bg-emerald-700"><CheckCircle size={13} /><span>အတည်ပြုမည်</span></button>
-                              <button onClick={() => handleDepositAction(dep, 'rejected')} className="inline-flex items-center space-x-1 bg-red-600 text-white px-2.5 py-1 rounded hover:bg-red-700"><XCircle size={13} /><span>ပယ်ဖျက်မည်</span></button>
-                            </>
-                          )}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* WITHDRAWALS */}
-        {(activeTab === 'withdrawals' || activeTab === 'overview') && (
-          <div className="bg-white rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-gray-100"><h2 className="font-bold text-gray-800 text-sm">ငွေထုတ်ခြင်း အတည်ပြုရန် (Withdrawal Approvals)</h2></div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-gray-50 text-gray-500">
-                  <tr>
-                    <th className="px-5 py-3">User ID</th>
-                    <th className="px-5 py-3">ထုတ်ယူမည့်ပမာဏ</th>
-                    <th className="px-5 py-3">Wallet လိပ်စာ</th>
-                    <th className="px-5 py-3">အခြေအနေ</th>
-                    <th className="px-5 py-3 text-right">လုပ်ဆောင်ချက်</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {withdrawals.length === 0 ? (
-                    <tr><td colSpan={5} className="px-5 py-6 text-center text-gray-400">ငွေထုတ်မှတ်တမ်း မရှိသေးပါ။</td></tr>
-                  ) : (
-                    withdrawals.map((wd) => (
-                      <tr key={wd.id} className="hover:bg-gray-50">
-                        <td className="px-5 py-3 font-bold">{wd.user_id?.slice(0, 8).toUpperCase()}</td>
-                        <td className="px-5 py-3 font-bold text-red-600">${Number(wd.amount).toFixed(2)}</td>
-                        <td className="px-5 py-3 font-mono text-gray-600">{wd.address || wd.wallet_address || '-'}</td>
-                        <td className="px-5 py-3">
-                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${wd.status === 'approved' ? 'bg-emerald-100 text-emerald-700' : wd.status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>
-                            {wd.status}
-                          </span>
-                        </td>
-                        <td className="px-5 py-3 text-right space-x-2">
-                          {wd.status === 'pending' && (
-                            <>
-                              <button onClick={() => handleWithdrawalAction(wd, 'approved')} className="inline-flex items-center space-x-1 bg-emerald-600 text-white px-2.5 py-1 rounded hover:bg-emerald-700"><CheckCircle size={13} /><span>အတည်ပြုမည်</span></button>
-                              <button onClick={() => handleWithdrawalAction(wd, 'rejected')} className="inline-flex items-center space-x-1 bg-red-600 text-white px-2.5 py-1 rounded hover:bg-red-700"><XCircle size={13} /><span>ငွေပြန်အမ်းမည်</span></button>
-                            </>
-                          )}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* USERS */}
+        {/* USERS MANAGER */}
         {(activeTab === 'users' || activeTab === 'overview') && (
           <div className="bg-white rounded-xl shadow-sm overflow-hidden">
             <div className="px-5 py-3.5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
