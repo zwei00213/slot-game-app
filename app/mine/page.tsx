@@ -24,9 +24,9 @@ export default function MinePage() {
     async function getUserData() {
       const { data: { session } } = await supabase.auth.getSession()
       
-      // အကောင့်မဝင်ရသေးပါက မှတ်ပုံတင်ခြင်း (/register) စာမျက်နှာသို့ တိုက်ရိုက်ပို့မည်
+      // အကောင့်မဝင်ရသေးပါက Log in (/login) စာမျက်နှာသို့ အရင်ဆုံး တိုက်ရိုက်ပို့မည်
       if (!session?.user) {
-        router.replace('/register')
+        router.replace('/login')
         return
       }
 
@@ -64,10 +64,10 @@ export default function MinePage() {
 
   const handleSignOut = async () => {
     await supabase.auth.signOut()
-    router.replace('/register')
+    router.replace('/login')
   }
 
-  // စစ်ဆေးနေစဉ် ခေတ္တပြသရန် (အကောင့်မဝင်ရသေးဘဲ Profile UI မပေါ်စေရန်)
+  // စစ်ဆေးနေစဉ် ခေတ္တပြသရန်
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-100 flex items-center justify-center max-w-md mx-auto">
