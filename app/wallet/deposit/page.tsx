@@ -2,14 +2,21 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { ChevronLeft, Check } from 'lucide-react'
+import { ChevronLeft, Check, Copy, CheckCircle2, AlertTriangle } from 'lucide-react'
 
 export default function DepositPage() {
   const [selectedOption, setSelectedOption] = useState('USDT deposit')
+  const [showAddressModal, setShowAddressModal] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [amount, setAmount] = useState('')
 
   const options = [
     {
       name: 'USDT deposit',
+      symbol: 'USDT',
+      network: 'Ethereum (ERC20)',
+      address: '0xE60B3C0d7D230761d844d5571075919b616e3169',
+      warning: 'Only send Ethereum (ERC20) assets to this address. Other assets will be lost forever.',
       logo: (
         <div className="w-8 h-8 rounded-full bg-[#26A17B] flex items-center justify-center shrink-0">
           <svg className="w-5 h-5 text-white fill-current" viewBox="0 0 24 24">
@@ -20,6 +27,10 @@ export default function DepositPage() {
     },
     {
       name: 'ETH deposit',
+      symbol: 'ETH',
+      network: 'Ethereum (ERC20)',
+      address: '0xE60B3C0d7D230761d844d5571075919b616e3169',
+      warning: 'Only send Ethereum (ERC20) assets to this address. Other assets will be lost forever.',
       logo: (
         <div className="w-8 h-8 rounded-full bg-[#4169E1] flex items-center justify-center shrink-0">
           <svg className="w-4 h-4 text-white fill-current" viewBox="0 0 24 24">
@@ -30,6 +41,10 @@ export default function DepositPage() {
     },
     {
       name: 'USDC deposit',
+      symbol: 'USDC',
+      network: 'Ethereum (ERC20)',
+      address: '0xE60B3C0d7D230761d844d5571075919b616e3169',
+      warning: 'Only send Ethereum (ERC20) assets to this address. Other assets will be lost forever.',
       logo: (
         <div className="w-8 h-8 rounded-full bg-[#2775CA] flex items-center justify-center shrink-0">
           <svg className="w-5 h-5 text-white fill-current" viewBox="0 0 24 24">
@@ -40,6 +55,10 @@ export default function DepositPage() {
     },
     {
       name: 'BTC deposit',
+      symbol: 'BTC',
+      network: 'Bitcoin',
+      address: 'bc1qhwa35jtuc5hf75649cqgrhr58av62dpqu0vyy7',
+      warning: 'Only send Bitcoin assets to this address. Other assets will be lost forever.',
       logo: (
         <div className="w-8 h-8 rounded-full bg-[#F7931A] flex items-center justify-center shrink-0">
           <svg className="w-4 h-4 text-white fill-current" viewBox="0 0 24 24">
@@ -50,13 +69,25 @@ export default function DepositPage() {
     },
   ]
 
+  const currentCoin = options.find((opt) => opt.name === selectedOption) || options[0]
+
   const handleConfirm = () => {
-    alert(`Selected: ${selectedOption}`)
+    setShowAddressModal(true)
+    setCopied(false)
   }
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(currentCoin.address)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
+    currentCoin.address
+  )}`
 
   return (
     <div className="min-h-screen bg-white max-w-md mx-auto relative font-sans pb-10 shadow-xl">
-      
       {/* Top Green Header */}
       <div className="bg-[#3ba000] text-white px-4 py-3.5 flex items-center justify-between">
         <Link href="/wallet" className="text-white hover:opacity-80 shrink-0">
@@ -75,12 +106,18 @@ export default function DepositPage() {
           return (
             <div
               key={opt.name}
-              onClick={() => setSelectedOption(opt.name)}
+              onClick={() => {
+                setSelectedOption(opt.name)
+                setShowAddressModal(false)
+              }}
               className="flex items-center justify-between py-4 cursor-pointer"
             >
               <div className="flex items-center space-x-3.5">
                 {opt.logo}
-                <span className="text-sm text-gray-900 font-normal">{opt.name}</span>
+                <div>
+                  <span className="text-sm text-gray-900 font-normal block">{opt.name}</span>
+                  <span className="text-xs text-gray-400">{opt.network}</span>
+                </div>
               </div>
               <div>
                 {isSelected ? (
@@ -97,15 +134,92 @@ export default function DepositPage() {
       </div>
 
       {/* Confirm Button */}
-      <div className="px-4 mt-7">
-        <button
-          onClick={handleConfirm}
-          className="w-full bg-[#3ba000] hover:bg-[#328800] text-white font-normal py-3 rounded-full text-sm transition-colors"
-        >
-          confirm
-        </button>
-      </div>
+      {!showAddressModal && (
+        <div className="px-4 mt-7">
+          <button
+            onClick={handleConfirm}
+            className="w-full bg-[#3ba000] hover:bg-[#328800] text-white font-normal py-3 rounded-full text-sm transition-colors"
+          >
+            confirm
+          </button>
+        </div>
+      )}
 
+      {/* QR Code & Wallet Address Display Box */}
+      {showAddressModal && (
+        <div className="mx-4 mt-6 p-4 border border-gray-200 rounded-2xl bg-gray-50 space-y-4">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-semibold text-gray-800">{currentCoin.name}</span>
+            <span className="text-xs bg-green-100 text-[#3ba000] px-2.5 py-1 rounded-full font-medium">
+              {currentCoin.network}
+            </span>
+          </div>
+
+          {/* QR Code Image */}
+          <div className="flex flex-col items-center justify-center bg-white p-4 rounded-xl border border-gray-200">
+            <img
+              src={qrCodeUrl}
+              alt={`${currentCoin.symbol} QR Code`}
+              className="w-44 h-44 object-contain"
+            />
+            <span className="text-[11px] text-gray-400 mt-2">
+              Scan QR code to deposit {currentCoin.symbol}
+            </span>
+          </div>
+
+          {/* Address + Copy */}
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">Deposit Wallet Address</label>
+            <div className="flex items-center justify-between bg-white border border-gray-300 rounded-lg p-2.5">
+              <span className="text-xs text-gray-800 break-all font-mono pr-2">
+                {currentCoin.address}
+              </span>
+              <button
+                onClick={handleCopy}
+                className="shrink-0 flex items-center space-x-1 bg-[#3ba000] text-white text-xs px-3 py-1.5 rounded-md hover:bg-[#328800]"
+              >
+                {copied ? <CheckCircle2 size={14} /> : <Copy size={14} />}
+                <span>{copied ? 'Copied' : 'Copy'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Network Warning */}
+          <div className="flex items-start space-x-2 bg-amber-50 border border-amber-200 rounded-lg p-2.5 text-amber-800 text-xs">
+            <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-600" />
+            <span>{currentCoin.warning}</span>
+          </div>
+
+          {/* Deposit Amount Input */}
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">
+              Deposit Amount ({currentCoin.symbol})
+            </label>
+            <input
+              type="number"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder={`Enter ${currentCoin.symbol} amount sent`}
+              className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-800 focus:outline-none focus:border-[#3ba000]"
+            />
+          </div>
+
+          <button
+            onClick={() => {
+              if (!amount) {
+                alert('Please enter deposit amount')
+                return
+              }
+              alert(`Deposit request submitted: ${amount} ${currentCoin.symbol}`)
+              setShowAddressModal(false)
+              setAmount('')
+            }}
+            className="w-full bg-[#3ba000] hover:bg-[#328800] text-white font-normal py-2.5 rounded-full text-sm transition-colors"
+          >
+            I have completed the transfer
+          </button>
+        </div>
+      )}
     </div>
   )
 }
