@@ -24,7 +24,6 @@ export default function MinePage() {
     async function getUserData() {
       const { data: { session } } = await supabase.auth.getSession()
       
-      // အကောင့်မဝင်ရသေးပါက Log in (/login) စာမျက်နှာသို့ အရင်ဆုံး တိုက်ရိုက်ပို့မည်
       if (!session?.user) {
         router.replace('/login')
         return
@@ -32,7 +31,6 @@ export default function MinePage() {
 
       setUserId(session.user.id.slice(0, 8).toUpperCase())
       
-      // Supabase `wallets` table မှ လက်ရှိ Login ဝင်ထားသော user ၏ balance ကို တိုက်ရိုက်ဆွဲယူခြင်း
       const { data: walletData, error } = await supabase
         .from('wallets')
         .select('balance')
@@ -43,7 +41,6 @@ export default function MinePage() {
         setBalance(walletData.balance.toString())
       } 
 
-      // Supabase 'orders' table မှ အော်ဒါအရေအတွက်များ ဆွဲယူခြင်း
       const { data: ordersData, error: ordersError } = await supabase
         .from('orders')
         .select('status')
@@ -67,7 +64,6 @@ export default function MinePage() {
     router.replace('/login')
   }
 
-  // စစ်ဆေးနေစဉ် ခေတ္တပြသရန်
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-100 flex items-center justify-center max-w-md mx-auto">
@@ -78,8 +74,6 @@ export default function MinePage() {
 
   return (
     <div className="min-h-screen bg-gray-100 pb-20 max-w-md mx-auto relative font-sans shadow-xl">
-      
-      {/* Top Green Header Section */}
       <div className="bg-emerald-600 text-white px-5 pt-6 pb-8 rounded-b-[2.5rem] relative shadow-md">
         <div className="flex justify-between items-center mb-6">
           <div className="flex items-center space-x-3">
@@ -109,7 +103,6 @@ export default function MinePage() {
           </div>
         </div>
 
-        {/* Stats Row */}
         <div className="grid grid-cols-4 text-center text-xs pt-2">
           <div>
             <div className="font-bold text-sm">0</div>
@@ -130,10 +123,7 @@ export default function MinePage() {
         </div>
       </div>
 
-      {/* Main Container Card */}
       <div className="px-4 -mt-4 space-y-4">
-
-        {/* My Order Section */}
         <div className="bg-white rounded-xl p-4 shadow-sm">
           <div className="flex justify-between items-center mb-4">
             <span className="font-bold text-gray-800 text-sm">My Order</span>
@@ -143,16 +133,11 @@ export default function MinePage() {
           </div>
           <div className="grid grid-cols-5 text-center text-xs text-gray-600">
             <Link href="/orders?tab=payment" className="flex flex-col items-center cursor-pointer">
-              <div className="text-emerald-600 mb-1 relative">
-                <Wallet size={22} />
-              </div>
+              <div className="text-emerald-600 mb-1 relative"><Wallet size={22} /></div>
               <span>Payment</span>
             </Link>
-
             <Link href="/orders?tab=shipment" className="flex flex-col items-center cursor-pointer relative">
-              <div className="text-emerald-600 mb-1">
-                <Truck size={22} />
-              </div>
+              <div className="text-emerald-600 mb-1"><Truck size={22} /></div>
               {orderCounts.shipment > 0 && (
                 <span className="absolute -top-1 right-3 bg-red-500 text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center">
                   {orderCounts.shipment}
@@ -160,25 +145,16 @@ export default function MinePage() {
               )}
               <span>Shipment</span>
             </Link>
-
             <Link href="/orders?tab=delivery" className="flex flex-col items-center cursor-pointer">
-              <div className="text-emerald-600 mb-1">
-                <Package size={22} />
-              </div>
+              <div className="text-emerald-600 mb-1"><Package size={22} /></div>
               <span>Delivery</span>
             </Link>
-
             <Link href="/orders?tab=review" className="flex flex-col items-center cursor-pointer">
-              <div className="text-emerald-600 mb-1">
-                <FileText size={22} />
-              </div>
+              <div className="text-emerald-600 mb-1"><FileText size={22} /></div>
               <span>Review</span>
             </Link>
-
             <Link href="/orders?tab=refund" className="flex flex-col items-center cursor-pointer relative">
-              <div className="text-emerald-600 mb-1">
-                <RotateCcw size={22} />
-              </div>
+              <div className="text-emerald-600 mb-1"><RotateCcw size={22} /></div>
               {orderCounts.refund > 0 && (
                 <span className="absolute -top-1 right-3 bg-red-500 text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center">
                   {orderCounts.refund}
@@ -189,7 +165,6 @@ export default function MinePage() {
           </div>
         </div>
 
-        {/* My Wallet Section */}
         <div className="bg-white rounded-xl p-4 shadow-sm">
           <div className="flex justify-between items-center mb-3">
             <span className="font-bold text-gray-800 text-sm">My Wallet</span>
@@ -198,14 +173,11 @@ export default function MinePage() {
             </Link>
           </div>
           <div className="text-center py-2">
-            <div className="text-2xl font-bold text-gray-900">
-              ${balance}
-            </div>
+            <div className="text-2xl font-bold text-gray-900">${balance}</div>
             <div className="text-xs text-gray-400 mt-1">balance</div>
           </div>
         </div>
 
-        {/* Promo Banner */}
         <div className="relative rounded-xl overflow-hidden shadow-sm bg-gray-900 text-white h-24 flex items-center px-5">
           <div className="absolute inset-0 opacity-40 bg-cover bg-center" style={{ backgroundImage: `url('https://images.unsplash.com/photo-1512436991641-6745cdb1723f?q=80&w=600&auto=format&fit=crop')` }}></div>
           <div className="relative z-10">
@@ -214,99 +186,41 @@ export default function MinePage() {
           </div>
         </div>
 
-        {/* Essential Tools Section */}
         <div className="bg-white rounded-xl p-4 shadow-sm">
           <div className="flex justify-between items-center mb-4">
             <span className="font-bold text-gray-800 text-sm">Essential tools</span>
-            <span className="text-xs text-gray-400 flex items-center cursor-pointer">
-              More <ChevronRight size={14} />
-            </span>
+            <span className="text-xs text-gray-400 flex items-center cursor-pointer">More <ChevronRight size={14} /></span>
           </div>
-          
           <div className="grid grid-cols-4 gap-y-5 text-center text-xs text-gray-700">
-            <Link href="/address" className="flex flex-col items-center hover:text-emerald-600">
-              <MapPin size={22} className="text-emerald-600 mb-1.5" />
-              <span>Address</span>
-            </Link>
-            <Link href="/collection" className="flex flex-col items-center hover:text-emerald-600">
-              <Star size={22} className="text-emerald-600 mb-1.5" />
-              <span>Collection</span>
-            </Link>
-            <Link href="/support" className="flex flex-col items-center hover:text-emerald-600">
-              <MessageSquare size={22} className="text-emerald-600 mb-1.5" />
-              <span>Customer Service</span>
-            </Link>
-            <Link href="/wholesale" className="flex flex-col items-center hover:text-emerald-600">
-              <Globe size={22} className="text-emerald-600 mb-1.5" />
-              <span>Wholesale</span>
-            </Link>
-
-            <Link href="/store-details" className="flex flex-col items-center hover:text-emerald-600">
-              <Store size={22} className="text-emerald-600 mb-1.5" />
-              <span>Store details</span>
-            </Link>
-            <Link href="/goods" className="flex flex-col items-center hover:text-emerald-600">
-              <Package size={22} className="text-emerald-600 mb-1.5" />
-              <span>Goods</span>
-            </Link>
+            <Link href="/address" className="flex flex-col items-center hover:text-emerald-600"><MapPin size={22} className="text-emerald-600 mb-1.5" /><span>Address</span></Link>
+            <Link href="/collection" className="flex flex-col items-center hover:text-emerald-600"><Star size={22} className="text-emerald-600 mb-1.5" /><span>Collection</span></Link>
+            <Link href="/support" className="flex flex-col items-center hover:text-emerald-600"><MessageSquare size={22} className="text-emerald-600 mb-1.5" /><span>Customer Service</span></Link>
+            <Link href="/wholesale" className="flex flex-col items-center hover:text-emerald-600"><Globe size={22} className="text-emerald-600 mb-1.5" /><span>Wholesale</span></Link>
+            <Link href="/store-details" className="flex flex-col items-center hover:text-emerald-600"><Store size={22} className="text-emerald-600 mb-1.5" /><span>Store details</span></Link>
+            <Link href="/goods" className="flex flex-col items-center hover:text-emerald-600"><Package size={22} className="text-emerald-600 mb-1.5" /><span>Goods</span></Link>
             <Link href="/orders" className="flex flex-col items-center hover:text-emerald-600 relative">
               <FileText size={22} className="text-emerald-600 mb-1.5" />
               {orderCounts.total > 0 && (
-                <span className="absolute -top-1 right-4 bg-red-500 text-white text-[9px] px-1 rounded-full">
-                  {orderCounts.total}
-                </span>
+                <span className="absolute -top-1 right-4 bg-red-500 text-white text-[9px] px-1 rounded-full">{orderCounts.total}</span>
               )}
               <span>Order</span>
             </Link>
-            <Link href="/store-news" className="flex flex-col items-center hover:text-emerald-600">
-              <MessageSquare size={22} className="text-emerald-600 mb-1.5" />
-              <span>Store news</span>
-            </Link>
-
-            <Link href="/settings/password" className="flex flex-col items-center hover:text-emerald-600">
-              <ShieldCheck size={22} className="text-emerald-600 mb-1.5" />
-              <span>Login password</span>
-            </Link>
-            <Link href="/settings/payment-password" className="flex flex-col items-center hover:text-emerald-600">
-              <Wallet size={22} className="text-emerald-600 mb-1.5" />
-              <span>Payment password</span>
-            </Link>
-            <button type="button" onClick={() => alert('Downloading APP...')} className="flex flex-col items-center hover:text-emerald-600">
-              <Download size={22} className="text-emerald-600 mb-1.5" />
-            </button>
-            <button type="button" onClick={handleSignOut} className="flex flex-col items-center hover:text-red-500 text-gray-700">
-              <LogOut size={22} className="text-red-500 mb-1.5" />
-              <span>Sign out</span>
-            </button>
+            <Link href="/store-news" className="flex flex-col items-center hover:text-emerald-600"><MessageSquare size={22} className="text-emerald-600 mb-1.5" /><span>Store news</span></Link>
+            <Link href="/settings/password" className="flex flex-col items-center hover:text-emerald-600"><ShieldCheck size={22} className="text-emerald-600 mb-1.5" /><span>Login password</span></Link>
+            <Link href="/settings/payment-password" className="flex flex-col items-center hover:text-emerald-600"><Wallet size={22} className="text-emerald-600 mb-1.5" /><span>Payment password</span></Link>
+            <button type="button" onClick={() => alert('Downloading APP...')} className="flex flex-col items-center hover:text-emerald-600"><Download size={22} className="text-emerald-600 mb-1.5" /></button>
+            <button type="button" onClick={handleSignOut} className="flex flex-col items-center hover:text-red-500 text-gray-700"><LogOut size={22} className="text-red-500 mb-1.5" /><span>Sign out</span></button>
           </div>
         </div>
-
       </div>
 
-      {/* Bottom Navigation Bar */}
       <div className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t border-gray-200 flex justify-around py-2.5 text-xs text-gray-500 z-50 shadow-lg">
-        <Link href="/" className="flex flex-col items-center">
-          <Home size={20} />
-          <span className="mt-0.5">Home</span>
-        </Link>
-        <Link href="/classification" className="flex flex-col items-center">
-          <Grid size={20} />
-          <span className="mt-0.5">Classification</span>
-        </Link>
-        <Link href="/cart" className="flex flex-col items-center">
-          <ShoppingCart size={20} />
-          <span className="mt-0.5">Cart</span>
-        </Link>
-        <Link href="/street" className="flex flex-col items-center">
-          <Compass size={20} />
-          <span className="mt-0.5">Street</span>
-        </Link>
-        <Link href="/mine" className="flex flex-col items-center text-emerald-600 font-semibold">
-          <User size={20} />
-          <span className="mt-0.5">Mine</span>
-        </Link>
+        <Link href="/" className="flex flex-col items-center"><Home size={20} /><span className="mt-0.5">Home</span></Link>
+        <Link href="/classification" className="flex flex-col items-center"><Grid size={20} /><span className="mt-0.5">Classification</span></Link>
+        <Link href="/cart" className="flex flex-col items-center"><ShoppingCart size={20} /><span className="mt-0.5">Cart</span></Link>
+        <Link href="/street" className="flex flex-col items-center"><Compass size={20} /><span className="mt-0.5">Street</span></Link>
+        <Link href="/mine" className="flex flex-col items-center text-emerald-600 font-semibold"><User size={20} /><span className="mt-0.5">Mine</span></Link>
       </div>
-
     </div>
   )
 }
