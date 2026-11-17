@@ -1,5 +1,5 @@
 'use client'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import {
   Users, Wallet, ShoppingBag, ArrowDownCircle, ArrowUpCircle,
@@ -20,7 +20,7 @@ export default function MasterAdminControlPage() {
 
   const [activeTab, setActiveTab] = useState<
     'overview' | 'deposits' | 'withdrawals' | 'users' | 'chat' | 'orders' | 'settings'
-  >('overview')
+  >('chat')
   const [loading, setLoading] = useState(false)
 
   const [wallets, setWallets] = useState<any[]>([])
@@ -36,6 +36,7 @@ export default function MasterAdminControlPage() {
 
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
   const [replyText, setReplyText] = useState('')
+  const chatBottomRef = useRef<HTMLDivElement | null>(null)
 
   const [depositAddress, setDepositAddress] = useState('TRC20: Txxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
   const [minDeposit, setMinDeposit] = useState('10')
@@ -47,6 +48,47 @@ export default function MasterAdminControlPage() {
       fetchAllData()
     }
   }, [])
+
+  // Real-time Support Messages Listener for Admin
+  useEffect(() => {
+    if (!isAuthenticated) return
+
+    const channel = supabase
+      .channel('admin-master-support-chat')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'support_messages',
+        },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const newMsg = payload.new
+            setMessages((prev) => {
+              if (prev.some((m) => m.id === newMsg.id)) return prev
+              return [...prev, newMsg]
+            })
+            if (!selectedUserId && newMsg.sender === 'user') {
+              setSelectedUserId(newMsg.user_id)
+            }
+          } else if (payload.eventType === 'UPDATE') {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === payload.new.id ? payload.new : m))
+            )
+          }
+        }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [isAuthenticated, selectedUserId])
+
+  useEffect(() => {
+    chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages, selectedUserId])
 
   const handleAdminLogin = (e: React.FormEvent) => {
     e.preventDefault()
@@ -77,7 +119,7 @@ export default function MasterAdminControlPage() {
       supabase.from('deposits').select('*').order('created_at', { ascending: false }),
       supabase.from('withdrawals').select('*').order('created_at', { ascending: false }),
       supabase.from('orders').select('*').order('created_at', { ascending: false }),
-      supabase.from('messages').select('*').order('created_at', { ascending: true }),
+      supabase.from('support_messages').select('*').order('created_at', { ascending: true }),
     ])
 
     if (walletsRes.data) setWallets(walletsRes.data)
@@ -87,10 +129,31 @@ export default function MasterAdminControlPage() {
     if (messagesRes.data) {
       setMessages(messagesRes.data)
       if (!selectedUserId && messagesRes.data.length > 0) {
-        setSelectedUserId(messagesRes.data[0].user_id)
+        // Find latest user message or just pick the first user id
+        const userMsgs = messagesRes.data.filter((m: any) => m.sender === 'user')
+        if (userMsgs.length > 0) {
+          setSelectedUserId(userMsgs[userMsgs.length - 1].user_id)
+        } else {
+          setSelectedUserId(messagesRes.data[0].user_id)
+        }
       }
     }
     setLoading(false)
+  }
+
+  const handleSelectChatUser = async (uid: string) => {
+    setSelectedUserId(uid)
+    // Mark messages as read
+    await supabase
+      .from('support_messages')
+      .update({ is_read: true })
+      .eq('user_id', uid)
+      .eq('sender', 'user')
+      .eq('is_read', false)
+    
+    setMessages((prev) =>
+      prev.map((m) => (m.user_id === uid && m.sender === 'user' ? { ...m, is_read: true } : m))
+    )
   }
 
   const handleSaveBalance = async () => {
@@ -149,21 +212,37 @@ export default function MasterAdminControlPage() {
     }
   }
 
+  // Admin ဘက်မှ Customer ထံသို့ စာပြန်ခြင်း
   const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!replyText.trim() || !selectedUserId) return
 
-    const { error } = await supabase.from('messages').insert([
-      {
-        user_id: selectedUserId,
-        sender: 'admin',
-        content: replyText.trim(),
-      },
-    ])
+    const text = replyText.trim()
+    setReplyText('')
 
-    if (!error) {
-      setReplyText('')
-      fetchAllData()
+    const targetMsg = messages.find((m) => m.user_id === selectedUserId)
+
+    const { data, error } = await supabase
+      .from('support_messages')
+      .insert([
+        {
+          user_id: selectedUserId,
+          user_email: targetMsg?.user_email || 'customer@wholesale.com',
+          sender: 'admin',
+          message: text,
+          is_read: false,
+        },
+      ])
+      .select()
+      .single()
+
+    if (!error && data) {
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === data.id)) return prev
+        return [...prev, data]
+      })
+    } else if (error) {
+      alert('စာပို့မရပါ: ' + error.message)
     }
   }
 
@@ -238,6 +317,7 @@ export default function MasterAdminControlPage() {
   const totalBalance = wallets.reduce((sum, w) => sum + Number(w.balance || 0), 0)
   const pendingDeposits = deposits.filter((d) => d.status === 'pending')
   const pendingWithdrawals = withdrawals.filter((w) => w.status === 'pending')
+  const unreadMessagesCount = messages.filter((m) => m.sender === 'user' && !m.is_read).length
   const chatUserIds = Array.from(new Set(messages.map((m) => m.user_id)))
 
   return (
@@ -273,19 +353,19 @@ export default function MasterAdminControlPage() {
             <div className="text-xs text-gray-500 flex justify-between"><span>ငွေသွင်း စောင့်ဆိုင်းဆဲ</span><ArrowDownCircle size={16} className="text-amber-600" /></div>
             <div className="text-2xl font-bold text-amber-600 mt-1">{pendingDeposits.length}</div>
           </div>
-          <div onClick={() => setActiveTab('withdrawals')} className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-purple-500 cursor-pointer">
-            <div className="text-xs text-gray-500 flex justify-between"><span>ငွေထုတ် စောင့်ဆိုင်းဆဲ</span><ArrowUpCircle size={16} className="text-purple-600" /></div>
-            <div className="text-2xl font-bold text-purple-600 mt-1">{pendingWithdrawals.length}</div>
+          <div onClick={() => setActiveTab('chat')} className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-purple-500 cursor-pointer">
+            <div className="text-xs text-gray-500 flex justify-between"><span>မဖတ်ရသေးသော စာများ</span><MessageSquare size={16} className="text-purple-600" /></div>
+            <div className="text-2xl font-bold text-purple-600 mt-1">{unreadMessagesCount}</div>
           </div>
         </div>
 
         <div className="flex space-x-2 overflow-x-auto bg-white p-2 rounded-xl shadow-sm">
           {[
+            { id: 'chat', label: `ဖောက်သည်ဝန်ဆောင်မှု Chat (${unreadMessagesCount})`, icon: MessageSquare },
             { id: 'overview', label: 'အားလုံးကြည့်ရန်', icon: ShieldCheck },
             { id: 'deposits', label: `ငွေသွင်း အတည်ပြု (${pendingDeposits.length})`, icon: ArrowDownCircle },
             { id: 'withdrawals', label: `ငွေထုတ် အတည်ပြု (${pendingWithdrawals.length})`, icon: ArrowUpCircle },
             { id: 'users', label: 'Balance / Deposit ပြင်ရန်', icon: Wallet },
-            { id: 'chat', label: 'ဖောက်သည်ဝန်ဆောင်မှု Chat', icon: MessageSquare },
             { id: 'orders', label: 'အော်ဒါများ ထိန်းချုပ်ရန်', icon: ShoppingBag },
             { id: 'settings', label: 'Admin ဆက်တင်များ', icon: Settings },
           ].map((tab) => {
@@ -305,6 +385,109 @@ export default function MasterAdminControlPage() {
           })}
         </div>
 
+        {/* CUSTOMER SERVICE LIVE CHAT */}
+        {(activeTab === 'chat' || activeTab === 'overview') && (
+          <div className="bg-white rounded-xl shadow-sm overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-gray-100 flex justify-between items-center">
+              <h2 className="font-bold text-gray-800 text-sm">ဖောက်သည်ဝန်ဆောင်မှု (Customer Service Live Chat)</h2>
+              <span className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" /> Real-time Connected
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 min-h-[400px]">
+              {/* Left: Customer List */}
+              <div className="border-r border-gray-100 p-3 space-y-1.5 bg-gray-50 overflow-y-auto max-h-[450px]">
+                <div className="text-[11px] font-semibold text-gray-400 px-2 mb-2">မက်ဆေ့ချ်ပို့ထားသော ကုန်သည်များ</div>
+                {chatUserIds.length === 0 ? (
+                  <p className="text-xs text-gray-400 px-2 py-4 text-center">မက်ဆေ့ချ် မရှိသေးပါ။</p>
+                ) : (
+                  chatUserIds.map((uid) => {
+                    const unreadCount = messages.filter((m) => m.user_id === uid && m.sender === 'user' && !m.is_read).length
+                    return (
+                      <button
+                        key={uid}
+                        onClick={() => handleSelectChatUser(uid)}
+                        className={`w-full text-left px-3 py-2.5 rounded-lg text-xs font-semibold transition flex justify-between items-center ${
+                          selectedUserId === uid ? 'bg-emerald-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-100'
+                        }`}
+                      >
+                        <div>
+                          <div>ID: {uid?.slice(0, 8).toUpperCase()}</div>
+                          <div className={`text-[10px] font-normal truncate max-w-[150px] ${selectedUserId === uid ? 'text-emerald-100' : 'text-gray-400'}`}>
+                            {uid}
+                          </div>
+                        </div>
+                        {unreadCount > 0 && (
+                          <span className="bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
+                            {unreadCount}
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })
+                )}
+              </div>
+
+              {/* Right: Active Chat Window */}
+              <div className="md:col-span-2 flex flex-col justify-between p-4 bg-gray-50/30">
+                <div className="space-y-3 max-h-[350px] overflow-y-auto mb-3 pr-2">
+                  {!selectedUserId ? (
+                    <div className="flex items-center justify-center h-48 text-gray-400 text-xs">
+                      ဘယ်ဘက်မှ ကုန်သည်တစ်ဦးကို ရွေးချယ်ပါ
+                    </div>
+                  ) : (
+                    messages
+                      .filter((m) => m.user_id === selectedUserId)
+                      .map((msg) => (
+                        <div key={msg.id} className={`flex flex-col ${msg.sender === 'admin' ? 'items-end' : 'items-start'}`}>
+                          <span className="text-[10px] text-gray-400 mb-0.5 px-1 font-medium">
+                            {msg.sender === 'admin' ? 'Admin (You)' : `Customer (${msg.user_id?.slice(0, 8).toUpperCase()})`}
+                          </span>
+                          <div
+                            className={`px-4 py-2.5 rounded-2xl text-xs max-w-sm shadow-sm ${
+                              msg.sender === 'admin' ? 'bg-emerald-600 text-white rounded-br-none' : 'bg-white text-gray-800 border border-gray-200 rounded-bl-none'
+                            }`}
+                          >
+                            {msg.image_url ? (
+                              <a href={msg.image_url} target="_blank" rel="noopener noreferrer">
+                                <img src={msg.image_url} alt="Attachment" className="max-w-[200px] rounded-lg object-cover" />
+                              </a>
+                            ) : (
+                              <span className="whitespace-pre-wrap break-words">{msg.message}</span>
+                            )}
+                          </div>
+                          <span className="text-[9px] text-gray-400 mt-1 px-1">
+                            {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
+                      ))
+                  )}
+                  <div ref={chatBottomRef} />
+                </div>
+
+                <form onSubmit={handleSendReply} className="flex space-x-2 border-t pt-3 bg-white p-2 rounded-xl shadow-sm">
+                  <input
+                    type="text"
+                    placeholder="ကုန်သည်ထံသို့ စာပြန်ရန် ရိုက်ထည့်ပါ..."
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    className="flex-1 border border-gray-300 rounded-xl px-4 py-2 text-xs focus:outline-none focus:border-emerald-500 text-gray-800"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!selectedUserId || !replyText.trim()}
+                    className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 text-white px-4 py-2 rounded-xl text-xs font-semibold flex items-center space-x-1 shadow"
+                  >
+                    <Send size={14} />
+                    <span>စာပို့မည်</span>
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* DEPOSITS */}
         {(activeTab === 'deposits' || activeTab === 'overview') && (
           <div className="bg-white rounded-xl shadow-sm overflow-hidden">
             <div className="px-5 py-3.5 border-b border-gray-100"><h2 className="font-bold text-gray-800 text-sm">ငွေသွင်းခြင်း အတည်ပြုရန် (Deposit Approvals)</h2></div>
@@ -348,6 +531,7 @@ export default function MasterAdminControlPage() {
           </div>
         )}
 
+        {/* WITHDRAWALS */}
         {(activeTab === 'withdrawals' || activeTab === 'overview') && (
           <div className="bg-white rounded-xl shadow-sm overflow-hidden">
             <div className="px-5 py-3.5 border-b border-gray-100"><h2 className="font-bold text-gray-800 text-sm">ငွေထုတ်ခြင်း အတည်ပြုရန် (Withdrawal Approvals)</h2></div>
@@ -393,6 +577,7 @@ export default function MasterAdminControlPage() {
           </div>
         )}
 
+        {/* USERS */}
         {(activeTab === 'users' || activeTab === 'overview') && (
           <div className="bg-white rounded-xl shadow-sm overflow-hidden">
             <div className="px-5 py-3.5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -431,41 +616,7 @@ export default function MasterAdminControlPage() {
           </div>
         )}
 
-        {(activeTab === 'chat' || activeTab === 'overview') && (
-          <div className="bg-white rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-gray-100"><h2 className="font-bold text-gray-800 text-sm">ဖောက်သည်ဝန်ဆောင်မှု (Customer Service Chat)</h2></div>
-            <div className="grid grid-cols-1 md:grid-cols-3 min-h-[360px]">
-              <div className="border-r border-gray-100 p-3 space-y-1.5 bg-gray-50">
-                <div className="text-[11px] font-semibold text-gray-400 px-2 mb-2">မက်ဆေ့ချ်ပို့ထားသော Customer များ</div>
-                {chatUserIds.length === 0 ? (
-                  <p className="text-xs text-gray-400 px-2">မက်ဆေ့ချ် မရှိသေးပါ။</p>
-                ) : (
-                  chatUserIds.map((uid) => (
-                    <button key={uid} onClick={() => setSelectedUserId(uid)} className={`w-full text-left px-3 py-2.5 rounded-lg text-xs font-semibold transition ${selectedUserId === uid ? 'bg-emerald-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-100'}`}>
-                      User ID: {uid?.slice(0, 8).toUpperCase()}
-                    </button>
-                  ))
-                )}
-              </div>
-              <div className="md:col-span-2 flex flex-col justify-between p-4">
-                <div className="space-y-2.5 max-h-72 overflow-y-auto mb-3 pr-1">
-                  {messages.filter((m) => m.user_id === selectedUserId).map((msg, idx) => (
-                    <div key={idx} className={`flex ${msg.sender === 'admin' ? 'justify-end' : 'justify-start'}`}>
-                      <div className={`px-3.5 py-2 rounded-2xl text-xs max-w-xs ${msg.sender === 'admin' ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-800'}`}>
-                        {msg.content || msg.message}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <form onSubmit={handleSendReply} className="flex space-x-2 border-t pt-3">
-                  <input type="text" placeholder="Customer ထံ စာပြန်ရန် ရိုက်ထည့်ပါ..." value={replyText} onChange={(e) => setReplyText(e.target.value)} className="flex-1 border border-gray-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-emerald-500" />
-                  <button type="submit" className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-semibold flex items-center space-x-1"><Send size={14} /><span>ပို့မည်</span></button>
-                </form>
-              </div>
-            </div>
-          </div>
-        )}
-
+        {/* ORDERS */}
         {activeTab === 'orders' && (
           <div className="bg-white rounded-xl shadow-sm overflow-hidden">
             <div className="px-5 py-3.5 border-b border-gray-100"><h2 className="font-bold text-gray-800 text-sm">အော်ဒါများ စီမံခန့်ခွဲရန်</h2></div>
@@ -502,6 +653,7 @@ export default function MasterAdminControlPage() {
           </div>
         )}
 
+        {/* SETTINGS */}
         {activeTab === 'settings' && (
           <div className="bg-white rounded-xl shadow-sm p-5 space-y-4">
             <h2 className="font-bold text-gray-800 text-sm border-b pb-3">Admin လုပ်ပိုင်ခွင့်နှင့် ငွေသွင်းဆက်တင်များ</h2>
