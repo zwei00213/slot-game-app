@@ -11,52 +11,69 @@ import {
 
 export default function MinePage() {
   const router = useRouter()
-  const [userId, setUserId] = useState('31001487')
-  const [balance, setBalance] = useState('0.00') // Supabase မှ တိုက်ရိုက်ဆွဲယူမည့် Balance
+  const [userId, setUserId] = useState('')
+  const [balance, setBalance] = useState('0.00')
   const [loading, setLoading] = useState(true)
-const [orderCounts, setOrderCounts] = useState({
+  const [orderCounts, setOrderCounts] = useState({
     shipment: 0,
     refund: 0,
     total: 0,
   })
+
   useEffect(() => {
     async function getUserData() {
       const { data: { session } } = await supabase.auth.getSession()
-      if (session?.user) {
-        setUserId(session.user.id.slice(0, 8).toUpperCase())
-        
-        // Supabase `wallets` table မှ လက်ရှိ Login ဝင်ထားသော user ၏ balance ကို တိုက်ရိုက်ဆွဲယူခြင်း
-        const { data: walletData, error } = await supabase
-          .from('wallets')
-          .select('balance')
-          .eq('user_id', session.user.id)
-          .single()
-
-        if (walletData && !error) {
-          setBalance(walletData.balance.toString())
-        } 
-        // Supabase 'orders' table မှ အော်ဒါအရေအတွက်များ ဆွဲယူခြင်း
-        const { data: ordersData, error: ordersError } = await supabase
-          .from('orders')
-          .select('status')
-          .eq('user_id', session.user.id)
-
-        if (ordersData && !ordersError) {
-          setOrderCounts({
-            shipment: ordersData.filter((o) => o.status?.toLowerCase() === 'shipment').length,
-            refund: ordersData.filter((o) => o.status?.toLowerCase() === 'refund').length,
-            total: ordersData.length,
-          })
-        }
+      
+      // အကောင့်မဝင်ရသေးပါက မှတ်ပုံတင်ခြင်း (/register) စာမျက်နှာသို့ တိုက်ရိုက်ပို့မည်
+      if (!session?.user) {
+        router.replace('/register')
+        return
       }
+
+      setUserId(session.user.id.slice(0, 8).toUpperCase())
+      
+      // Supabase `wallets` table မှ လက်ရှိ Login ဝင်ထားသော user ၏ balance ကို တိုက်ရိုက်ဆွဲယူခြင်း
+      const { data: walletData, error } = await supabase
+        .from('wallets')
+        .select('balance')
+        .eq('user_id', session.user.id)
+        .single()
+
+      if (walletData && !error) {
+        setBalance(walletData.balance.toString())
+      } 
+
+      // Supabase 'orders' table မှ အော်ဒါအရေအတွက်များ ဆွဲယူခြင်း
+      const { data: ordersData, error: ordersError } = await supabase
+        .from('orders')
+        .select('status')
+        .eq('user_id', session.user.id)
+
+      if (ordersData && !ordersError) {
+        setOrderCounts({
+          shipment: ordersData.filter((o) => o.status?.toLowerCase() === 'shipment').length,
+          refund: ordersData.filter((o) => o.status?.toLowerCase() === 'refund').length,
+          total: ordersData.length,
+        })
+      }
+
       setLoading(false)
     }
     getUserData()
-  }, [])
+  }, [router])
 
   const handleSignOut = async () => {
     await supabase.auth.signOut()
-    router.push('/login')
+    router.replace('/register')
+  }
+
+  // စစ်ဆေးနေစဉ် ခေတ္တပြသရန် (အကောင့်မဝင်ရသေးဘဲ Profile UI မပေါ်စေရန်)
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-100 flex items-center justify-center max-w-md mx-auto">
+        <div className="text-emerald-600 font-semibold text-sm">Loading...</div>
+      </div>
+    )
   }
 
   return (
@@ -95,7 +112,7 @@ const [orderCounts, setOrderCounts] = useState({
         {/* Stats Row */}
         <div className="grid grid-cols-4 text-center text-xs pt-2">
           <div>
-          <div className="font-bold text-sm">0</div>
+            <div className="font-bold text-sm">0</div>
             <div className="text-emerald-100 text-[11px]">Collection</div>
           </div>
           <div>
@@ -172,7 +189,7 @@ const [orderCounts, setOrderCounts] = useState({
           </div>
         </div>
 
-        {/* My Wallet Section (Supabase Balance ကို ပြသမည်) */}
+        {/* My Wallet Section */}
         <div className="bg-white rounded-xl p-4 shadow-sm">
           <div className="flex justify-between items-center mb-3">
             <span className="font-bold text-gray-800 text-sm">My Wallet</span>
@@ -182,7 +199,7 @@ const [orderCounts, setOrderCounts] = useState({
           </div>
           <div className="text-center py-2">
             <div className="text-2xl font-bold text-gray-900">
-              ${loading ? '...' : balance}
+              ${balance}
             </div>
             <div className="text-xs text-gray-400 mt-1">balance</div>
           </div>
