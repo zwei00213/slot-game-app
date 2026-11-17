@@ -1,103 +1,186 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { ChevronLeft, Check } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { ChevronLeft } from 'lucide-react'
+import { supabase } from '@/lib/supabase'
 
 export default function WithdrawPage() {
-  const [selectedOption, setSelectedOption] = useState('USDT Withdrawal')
+  const router = useRouter()
+  const [coin, setCoin] = useState('USDT')
+  const [network, setNetwork] = useState('Ethereum (ERC20)')
+  const [walletAddress, setWalletAddress] = useState('')
+  const [amount, setAmount] = useState('')
+  const [availableBalance, setAvailableBalance] = useState<number>(0)
+  const [loading, setLoading] = useState(false)
 
-  const options = [
-    {
-      name: 'USDT Withdrawal',
-      logo: (
-        <div className="w-8 h-8 rounded-full bg-[#26A17B] flex items-center justify-center shrink-0">
-          <svg className="w-5 h-5 text-white fill-current" viewBox="0 0 24 24">
-            <path d="M13.5 11.2v-2.4h4.8V6H5.7v2.8h4.8v2.4c-3.7.2-6.5 1-6.5 2s2.8 1.8 6.5 2v4.8h3v-4.8c3.7-.2 6.5-1 6.5-2s-2.8-1.8-6.5-2zm-1.5 3.1c-3.3 0-5.5-.6-5.5-1.1s2.2-1.1 5.5-1.1 5.5.6 5.5 1.1-2.2 1.1-5.5 1.1z" />
-          </svg>
-        </div>
-      ),
-    },
-    {
-      name: 'ETH Withdrawal',
-      logo: (
-        <div className="w-8 h-8 rounded-full bg-[#4169E1] flex items-center justify-center shrink-0">
-          <svg className="w-4 h-4 text-white fill-current" viewBox="0 0 24 24">
-            <path d="M12 2L5.5 12.2 12 16l6.5-3.8L12 2zm0 15.6l-6.5-3.8L12 22l6.5-8.2-6.5 3.8z" />
-          </svg>
-        </div>
-      ),
-    },
-    {
-      name: 'USDC Withdrawal',
-      logo: (
-        <div className="w-8 h-8 rounded-full bg-[#2775CA] flex items-center justify-center shrink-0">
-          <svg className="w-5 h-5 text-white fill-current" viewBox="0 0 24 24">
-            <path d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 18a8 8 0 110-16 8 8 0 010 16zm.8-9.2c-1.2-.3-1.6-.6-1.6-1.2 0-.6.5-1 1.4-1 .8 0 1.3.3 1.5.9l1.3-.5c-.3-.9-1-1.5-2-1.7V6h-1.5v1.3c-1.3.2-2.2 1-2.2 2.2 0 1.3.9 2 2.5 2.4 1.3.3 1.7.7 1.7 1.3 0 .7-.6 1.1-1.5 1.1-.9 0-1.5-.4-1.8-1.1l-1.3.5c.3 1 1.1 1.7 2.3 1.9V17h1.5v-1.3c1.4-.2 2.3-1.1 2.3-2.3 0-1.4-.9-2.2-2.6-2.6z" />
-          </svg>
-        </div>
-      ),
-    },
-  ]
+  useEffect(() => {
+    const fetchBalance = async () => {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) return
+      const { data } = await supabase
+        .from('wallets')
+        .select('available_balance, balance')
+        .eq('user_id', user.id)
+        .single()
+      if (data) {
+        setAvailableBalance(Number(data.available_balance ?? data.balance ?? 0))
+      }
+    }
+    fetchBalance()
+  }, [])
 
-  const handleConfirm = () => {
-    alert(`Selected: ${selectedOption}`)
+  const handleCoinChange = (selected: string) => {
+    setCoin(selected)
+    if (selected === 'BTC') {
+      setNetwork('Bitcoin')
+    } else {
+      setNetwork('Ethereum (ERC20)')
+    }
+  }
+
+  const handleWithdraw = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const numAmount = Number(amount)
+    if (!walletAddress.trim()) {
+      alert('Please enter your receiving wallet address')
+      return
+    }
+    if (!numAmount || numAmount <= 0) {
+      alert('Please enter a valid withdrawal amount')
+      return
+    }
+    if (numAmount > availableBalance) {
+      alert('Insufficient available balance')
+      return
+    }
+
+    setLoading(true)
+    try {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) {
+        alert('Please log in first')
+        setLoading(false)
+        return
+      }
+
+      const { error } = await supabase.from('transactions').insert({
+        user_id: user.id,
+        type: 'withdraw',
+        coin,
+        network,
+        amount: numAmount,
+        wallet_address: walletAddress.trim(),
+        status: 'pending',
+      })
+
+      if (error) throw error
+
+      alert('Withdrawal request submitted successfully!')
+      router.push('/wallet/withdrawals-record')
+    } catch (err: any) {
+      alert(err.message || 'Failed to submit withdrawal')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
     <div className="min-h-screen bg-white max-w-md mx-auto relative font-sans pb-10 shadow-xl">
-      
-      {/* Top Green Header */}
       <div className="bg-[#3ba000] text-white px-4 py-3.5 flex items-center justify-between">
         <Link href="/wallet" className="text-white hover:opacity-80 shrink-0">
           <ChevronLeft size={24} />
         </Link>
-        <h1 className="text-base font-medium tracking-wide text-center px-1 truncate">
-          Choose a withdrawal method
-        </h1>
+        <h1 className="text-base font-medium tracking-wide">Withdraw</h1>
         <Link href="/wallet/withdrawals-record" className="text-xs text-white hover:underline shrink-0">
-          Withdrawals record
+          Record
         </Link>
       </div>
 
-      {/* Options List */}
-      <div className="divide-y divide-gray-200 border-b border-gray-200 px-4">
-        {options.map((opt) => {
-          const isSelected = selectedOption === opt.name
-          return (
-            <div
-              key={opt.name}
-              onClick={() => setSelectedOption(opt.name)}
-              className="flex items-center justify-between py-4 cursor-pointer"
+      <form onSubmit={handleWithdraw} className="p-4 space-y-5">
+        {/* Available Balance Card */}
+        <div className="bg-green-50 border border-green-200 rounded-xl p-4 flex items-center justify-between">
+          <span className="text-xs text-gray-600">Available Balance</span>
+          <span className="text-lg font-bold text-[#3ba000]">${availableBalance.toFixed(2)}</span>
+        </div>
+
+        {/* Select Coin */}
+        <div>
+          <label className="text-xs font-medium text-gray-600 block mb-1.5">Select Currency</label>
+          <div className="grid grid-cols-4 gap-2">
+            {['USDT', 'ETH', 'USDC', 'BTC'].map((item) => (
+              <button
+                type="button"
+                key={item}
+                onClick={() => handleCoinChange(item)}
+                className={`py-2 rounded-lg text-xs font-medium border transition-colors ${
+                  coin === item
+                    ? 'bg-[#3ba000] text-white border-[#3ba000]'
+                    : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                }`}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Network */}
+        <div>
+          <label className="text-xs font-medium text-gray-600 block mb-1">Network</label>
+          <input
+            type="text"
+            value={network}
+            onChange={(e) => setNetwork(e.target.value)}
+            className="w-full bg-gray-50 border border-gray-300 rounded-lg px-3 py-2.5 text-sm text-gray-800"
+          />
+        </div>
+
+        {/* Receiving Wallet Address */}
+        <div>
+          <label className="text-xs font-medium text-gray-600 block mb-1">
+            Receiving Wallet Address
+          </label>
+          <input
+            type="text"
+            value={walletAddress}
+            onChange={(e) => setWalletAddress(e.target.value)}
+            placeholder={`Enter your ${coin} wallet address`}
+            className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2.5 text-sm text-gray-800 font-mono focus:outline-none focus:border-[#3ba000]"
+          />
+        </div>
+
+        {/* Withdrawal Amount */}
+        <div>
+          <div className="flex items-center justify-between mb-1">
+            <label className="text-xs font-medium text-gray-600">Withdrawal Amount (USD)</label>
+            <button
+              type="button"
+              onClick={() => setAmount(String(availableBalance))}
+              className="text-xs text-[#3ba000] font-medium hover:underline"
             >
-              <div className="flex items-center space-x-3.5">
-                {opt.logo}
-                <span className="text-sm text-gray-900 font-normal">{opt.name}</span>
-              </div>
-              <div>
-                {isSelected ? (
-                  <div className="w-6 h-6 rounded-full bg-[#3ba000] flex items-center justify-center">
-                    <Check size={15} className="text-white stroke-[3]" />
-                  </div>
-                ) : (
-                  <div className="w-6 h-6 rounded-full border border-gray-300 bg-white"></div>
-                )}
-              </div>
-            </div>
-          )
-        })}
-      </div>
+              All
+            </button>
+          </div>
+          <input
+            type="number"
+            step="any"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="0.00"
+            className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2.5 text-sm text-gray-800 focus:outline-none focus:border-[#3ba000]"
+          />
+        </div>
 
-      {/* Confirm Button */}
-      <div className="px-4 mt-7">
         <button
-          onClick={handleConfirm}
-          className="w-full bg-[#3ba000] hover:bg-[#328800] text-white font-normal py-3 rounded-full text-sm transition-colors"
+          type="submit"
+          disabled={loading}
+          className="w-full bg-[#3ba000] hover:bg-[#328800] disabled:opacity-50 text-white font-medium py-3 rounded-full text-sm transition-colors mt-4"
         >
-          confirm
+          {loading ? 'Processing...' : 'Confirm Withdraw'}
         </button>
-      </div>
-
+      </form>
     </div>
   )
 }

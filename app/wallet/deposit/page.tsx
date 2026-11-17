@@ -2,13 +2,17 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { ChevronLeft, Check, Copy, CheckCircle2, AlertTriangle } from 'lucide-react'
+import { supabase } from '@/lib/supabase'
 
 export default function DepositPage() {
+  const router = useRouter()
   const [selectedOption, setSelectedOption] = useState('USDT deposit')
   const [showAddressModal, setShowAddressModal] = useState(false)
   const [copied, setCopied] = useState(false)
   const [amount, setAmount] = useState('')
+  const [loading, setLoading] = useState(false)
 
   const options = [
     {
@@ -71,15 +75,45 @@ export default function DepositPage() {
 
   const currentCoin = options.find((opt) => opt.name === selectedOption) || options[0]
 
-  const handleConfirm = () => {
-    setShowAddressModal(true)
-    setCopied(false)
-  }
-
   const handleCopy = () => {
     navigator.clipboard.writeText(currentCoin.address)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
+  }
+
+  const handleSubmitDeposit = async () => {
+    if (!amount || Number(amount) <= 0) {
+      alert('Please enter a valid deposit amount')
+      return
+    }
+    setLoading(true)
+    try {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) {
+        alert('Please log in first')
+        setLoading(false)
+        return
+      }
+
+      const { error } = await supabase.from('transactions').insert({
+        user_id: user.id,
+        type: 'deposit',
+        coin: currentCoin.symbol,
+        network: currentCoin.network,
+        amount: Number(amount),
+        wallet_address: currentCoin.address,
+        status: 'pending',
+      })
+
+      if (error) throw error
+
+      alert('Deposit request submitted! Waiting for confirmation.')
+      router.push('/wallet/deposit-history')
+    } catch (err: any) {
+      alert(err.message || 'Failed to submit deposit')
+    } finally {
+      setLoading(false)
+    }
   }
 
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
@@ -88,7 +122,6 @@ export default function DepositPage() {
 
   return (
     <div className="min-h-screen bg-white max-w-md mx-auto relative font-sans pb-10 shadow-xl">
-      {/* Top Green Header */}
       <div className="bg-[#3ba000] text-white px-4 py-3.5 flex items-center justify-between">
         <Link href="/wallet" className="text-white hover:opacity-80 shrink-0">
           <ChevronLeft size={24} />
@@ -99,7 +132,6 @@ export default function DepositPage() {
         </Link>
       </div>
 
-      {/* Options List */}
       <div className="divide-y divide-gray-200 border-b border-gray-200 px-4">
         {options.map((opt) => {
           const isSelected = selectedOption === opt.name
@@ -133,11 +165,13 @@ export default function DepositPage() {
         })}
       </div>
 
-      {/* Confirm Button */}
       {!showAddressModal && (
         <div className="px-4 mt-7">
           <button
-            onClick={handleConfirm}
+            onClick={() => {
+              setShowAddressModal(true)
+              setCopied(false)
+            }}
             className="w-full bg-[#3ba000] hover:bg-[#328800] text-white font-normal py-3 rounded-full text-sm transition-colors"
           >
             confirm
@@ -145,7 +179,6 @@ export default function DepositPage() {
         </div>
       )}
 
-      {/* QR Code & Wallet Address Display Box */}
       {showAddressModal && (
         <div className="mx-4 mt-6 p-4 border border-gray-200 rounded-2xl bg-gray-50 space-y-4">
           <div className="flex items-center justify-between">
@@ -155,25 +188,15 @@ export default function DepositPage() {
             </span>
           </div>
 
-          {/* QR Code Image */}
           <div className="flex flex-col items-center justify-center bg-white p-4 rounded-xl border border-gray-200">
-            <img
-              src={qrCodeUrl}
-              alt={`${currentCoin.symbol} QR Code`}
-              className="w-44 h-44 object-contain"
-            />
-            <span className="text-[11px] text-gray-400 mt-2">
-              Scan QR code to deposit {currentCoin.symbol}
-            </span>
+            <img src={qrCodeUrl} alt={`${currentCoin.symbol} QR Code`} className="w-44 h-44 object-contain" />
+            <span className="text-[11px] text-gray-400 mt-2">Scan QR code to deposit {currentCoin.symbol}</span>
           </div>
 
-          {/* Address + Copy */}
           <div>
             <label className="text-xs text-gray-500 block mb-1">Deposit Wallet Address</label>
             <div className="flex items-center justify-between bg-white border border-gray-300 rounded-lg p-2.5">
-              <span className="text-xs text-gray-800 break-all font-mono pr-2">
-                {currentCoin.address}
-              </span>
+              <span className="text-xs text-gray-800 break-all font-mono pr-2">{currentCoin.address}</span>
               <button
                 onClick={handleCopy}
                 className="shrink-0 flex items-center space-x-1 bg-[#3ba000] text-white text-xs px-3 py-1.5 rounded-md hover:bg-[#328800]"
@@ -184,17 +207,13 @@ export default function DepositPage() {
             </div>
           </div>
 
-          {/* Network Warning */}
           <div className="flex items-start space-x-2 bg-amber-50 border border-amber-200 rounded-lg p-2.5 text-amber-800 text-xs">
             <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-600" />
             <span>{currentCoin.warning}</span>
           </div>
 
-          {/* Deposit Amount Input */}
           <div>
-            <label className="text-xs text-gray-500 block mb-1">
-              Deposit Amount ({currentCoin.symbol})
-            </label>
+            <label className="text-xs text-gray-500 block mb-1">Deposit Amount ({currentCoin.symbol})</label>
             <input
               type="number"
               value={amount}
@@ -205,18 +224,11 @@ export default function DepositPage() {
           </div>
 
           <button
-            onClick={() => {
-              if (!amount) {
-                alert('Please enter deposit amount')
-                return
-              }
-              alert(`Deposit request submitted: ${amount} ${currentCoin.symbol}`)
-              setShowAddressModal(false)
-              setAmount('')
-            }}
-            className="w-full bg-[#3ba000] hover:bg-[#328800] text-white font-normal py-2.5 rounded-full text-sm transition-colors"
+            onClick={handleSubmitDeposit}
+            disabled={loading}
+            className="w-full bg-[#3ba000] hover:bg-[#328800] disabled:opacity-50 text-white font-normal py-2.5 rounded-full text-sm transition-colors"
           >
-            I have completed the transfer
+            {loading ? 'Submitting...' : 'I have completed the transfer'}
           </button>
         </div>
       )}
