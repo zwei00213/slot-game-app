@@ -61,12 +61,11 @@ export default function WithdrawPage() {
         return
       }
 
-      // 'coin' column မပါဘဲ withdrawals ဇယားသို့ ဒေတာထည့်သွင်းခြင်း
+      // Database ထဲတွင် အသေအချာရှိသော Column များကိုသာ ပို့ပေးခြင်း (network နှင့် coin ကို ဖယ်ထားသည်)
       const { error: wdError } = await supabase.from('withdrawals').insert([
         {
           user_id: session.user.id,
           amount: withdrawAmount,
-          network: network,
           address: address,
           status: 'pending'
         }
