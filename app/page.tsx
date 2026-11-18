@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase'
 import Link from 'next/link'
-import { Search, Bell, Globe, ShoppingBag, Grid, Home, User, Compass, Award, Store, Headphones, Info } from 'lucide-react'
+import { Search, Bell, Globe, ShoppingBag, Grid, Home, User, Award, Store, Headphones, Info } from 'lucide-react'
 
 export default async function HomePage() {
   // Supabase မှ ပစ္စည်းများကို ဆွဲထုတ်ခြင်း
@@ -85,12 +85,16 @@ export default async function HomePage() {
         </div>
       </div>
 
-      {/* ၄။ ကုန်ပစ္စည်းများစာရင်း (Products Grid) */}
+      {/* ၄။ ကုန်ပစ္စည်းများစာရင်း (Products Grid) - Product Detail သို့ Link ချိတ်ပြီး */}
       <div className="px-3">
         <h3 className="text-xs font-bold text-gray-800 mb-2.5 uppercase tracking-wide">Featured Products</h3>
         <div className="grid grid-cols-2 gap-3">
           {products?.map((item: any) => (
-            <div key={item.id} className="bg-white rounded-xl overflow-hidden shadow-sm border border-gray-100 flex flex-col">
+            <Link
+              key={item.id}
+              href={`/products/${item.id}`}
+              className="bg-white rounded-xl overflow-hidden shadow-sm border border-gray-100 flex flex-col hover:shadow-md transition cursor-pointer"
+            >
               <div className="h-36 bg-gray-200 relative">
                 <img
                   src={item.image_url || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30'}
@@ -107,7 +111,7 @@ export default async function HomePage() {
                   ${item.price}
                 </div>
               </div>
-            </div>
+            </Link>
           ))}
         </div>
       </div>
