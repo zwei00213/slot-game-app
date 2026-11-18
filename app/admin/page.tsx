@@ -1,11 +1,15 @@
 'use client'
 import { useState, useEffect, useRef } from 'react'
-import { supabase } from '@/lib/supabase'
+import { createClient } from '@supabase/supabase-js'
 import {
   Users, Wallet, ShoppingBag, ArrowDownCircle, ArrowUpCircle,
   MessageSquare, CheckCircle, XCircle, Search, RefreshCw,
   ShieldCheck, DollarSign, LogOut, Edit3, Lock, UserCheck, Send, Settings
 } from 'lucide-react'
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
+const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
+const supabase = createClient(supabaseUrl, supabaseKey)
 
 const ADMIN_CREDENTIALS = {
   username: 'zhangwei',
@@ -18,9 +22,7 @@ export default function MasterAdminControlPage() {
   const [passwordInput, setPasswordInput] = useState('')
   const [loginError, setLoginError] = useState('')
 
-  const [activeTab, setActiveTab] = useState<
-    'overview' | 'deposits' | 'withdrawals' | 'users' | 'chat' | 'orders' | 'settings'
-  >('overview')
+  const [activeTab, setActiveTab] = useState('overview')
   const [loading, setLoading] = useState(false)
 
   const [wallets, setWallets] = useState<any[]>([])
@@ -49,7 +51,6 @@ export default function MasterAdminControlPage() {
     }
   }, [])
 
-  // Real-time Listener for Deposits, Withdrawals, and Support Chat
   useEffect(() => {
     if (!isAuthenticated) return
 
@@ -58,25 +59,21 @@ export default function MasterAdminControlPage() {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'support_messages' },
-        (payload) => {
+        (payload: any) => {
           if (payload.eventType === 'INSERT') {
-            setMessages((prev) => [...prev, payload.new])
+            setMessages((prev: any[]) => [...prev, payload.new])
           }
         }
       )
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'deposits' },
-        (payload) => {
-          fetchAllData() // ငွေသွင်းမှုအသစ်ရောက်လာပါက ချက်ချင်း Refresh လုပ်မည်
-        }
+        { event: '*', schema: 'public', table: 'transactions' },
+        () => { fetchAllData() }
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'withdrawals' },
-        (payload) => {
-          fetchAllData() // ငွေထုတ်မှုအသစ်ရောက်လာပါက ချက်ချင်း Refresh လုပ်မည်
-        }
+        () => { fetchAllData() }
       )
       .subscribe()
 
@@ -100,7 +97,7 @@ export default function MasterAdminControlPage() {
       setLoginError('')
       fetchAllData()
     } else {
-      setLoginError('အသုံးပြုသူအမည် (Username) သို့မဟုတ် စကားဝှက် (Password) မှားယွင်းနေပါသည်။')
+      setLoginError('အသုံးပြုသူအမည် သို့မဟုတ် စကားဝှက် မှားယွင်းနေပါသည်။')
     }
   }
 
@@ -113,30 +110,38 @@ export default function MasterAdminControlPage() {
 
   const fetchAllData = async () => {
     setLoading(true)
-    const [walletsRes, depositsRes, withdrawalsRes, ordersRes, messagesRes] = await Promise.all([
-      supabase.from('wallets').select('*').order('created_at', { ascending: false }),
-      supabase.from('deposits').select('*').order('created_at', { ascending: false }),
-      supabase.from('withdrawals').select('*').order('created_at', { ascending: false }),
-      supabase.from('orders').select('*').order('created_at', { ascending: false }),
-      supabase.from('support_messages').select('*').order('created_at', { ascending: true }),
-    ])
+    try {
+      const { data: wData } = await supabase.from('wallets').select('*').order('created_at', { ascending: false })
+      if (wData) setWallets(wData)
 
-    if (walletsRes.data) setWallets(walletsRes.data)
-    if (depositsRes.data) setDeposits(depositsRes.data)
-    if (withdrawalsRes.data) setWithdrawals(withdrawalsRes.data)
-    if (ordersRes.data) setOrders(ordersRes.data)
-    if (messagesRes.data) {
-      setMessages(messagesRes.data)
-      if (!selectedUserId && messagesRes.data.length > 0) {
-        const userMsgs = messagesRes.data.filter((m: any) => m.sender === 'user')
-        if (userMsgs.length > 0) {
-          setSelectedUserId(userMsgs[userMsgs.length - 1].user_id)
-        } else {
-          setSelectedUserId(messagesRes.data[0].user_id)
+      const { data: txData } = await supabase.from('transactions').select('*').order('created_at', { ascending: false })
+      if (txData) {
+        setDeposits(txData as any)
+      }
+
+      const { data: wdData } = await supabase.from('withdrawals').select('*').order('created_at', { ascending: false })
+      if (wdData) setWithdrawals(wdData as any)
+
+      const { data: oData } = await supabase.from('orders').select('*').order('created_at', { ascending: false })
+      if (oData) setOrders(oData as any)
+
+      const { data: mData } = await supabase.from('support_messages').select('*').order('created_at', { ascending: true })
+      if (mData) {
+        setMessages(mData as any)
+        if (!selectedUserId && mData.length > 0) {
+          const userMsgs = mData.filter((m: any) => m.sender === 'user')
+          if (userMsgs.length > 0) {
+            setSelectedUserId(userMsgs[userMsgs.length - 1].user_id)
+          } else {
+            setSelectedUserId(mData[0].user_id)
+          }
         }
       }
+    } catch (err) {
+      console.error('Error fetching data:', err)
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   const handleSelectChatUser = async (uid: string) => {
@@ -148,8 +153,8 @@ export default function MasterAdminControlPage() {
       .eq('sender', 'user')
       .eq('is_read', false)
     
-    setMessages((prev) =>
-      prev.map((m) => (m.user_id === uid && m.sender === 'user' ? { ...m, is_read: true } : m))
+    setMessages((prev: any[]) =>
+      prev.map((m: any) => (m.user_id === uid && m.sender === 'user' ? { ...m, is_read: true } : m))
     )
   }
 
@@ -177,34 +182,34 @@ export default function MasterAdminControlPage() {
     }
   }
 
-  const handleDepositAction = async (deposit: any, status: 'approved' | 'rejected') => {
-    const { error } = await supabase.from('deposits').update({ status }).eq('id', deposit.id)
+  const handleDepositAction = async (dep: any, status: 'approved' | 'rejected') => {
+    const { error } = await supabase.from('transactions').update({ status }).eq('id', dep.id)
     if (!error) {
       if (status === 'approved') {
-        const targetWallet = wallets.find((w) => w.user_id === deposit.user_id)
+        const targetWallet = wallets.find((w: any) => w.user_id === dep.user_id)
         const currentBal = targetWallet ? Number(targetWallet.balance) : 0
         await supabase
           .from('wallets')
-          .update({ balance: currentBal + Number(deposit.amount) })
-          .eq('user_id', deposit.user_id)
+          .update({ balance: currentBal + Number(dep.amount || dep.total_amount || 0) })
+          .eq('user_id', dep.user_id)
       }
-      alert(`Deposit $${deposit.amount} ကို ${status.toUpperCase()} လုပ်ပြီးပါပြီ။`)
+      alert(`Deposit ကို ${status.toUpperCase()} လုပ်ပြီးပါပြီ။`)
       fetchAllData()
     }
   }
 
-  const handleWithdrawalAction = async (withdrawal: any, status: 'approved' | 'rejected') => {
-    const { error } = await supabase.from('withdrawals').update({ status }).eq('id', withdrawal.id)
+  const handleWithdrawalAction = async (wd: any, status: 'approved' | 'rejected') => {
+    const { error } = await supabase.from('withdrawals').update({ status }).eq('id', wd.id)
     if (!error) {
       if (status === 'rejected') {
-        const targetWallet = wallets.find((w) => w.user_id === withdrawal.user_id)
+        const targetWallet = wallets.find((w: any) => w.user_id === wd.user_id)
         const currentBal = targetWallet ? Number(targetWallet.balance) : 0
         await supabase
           .from('wallets')
-          .update({ balance: currentBal + Number(withdrawal.amount) })
-          .eq('user_id', withdrawal.user_id)
+          .update({ balance: currentBal + Number(wd.amount) })
+          .eq('user_id', wd.user_id)
       }
-      alert(`Withdrawal $${withdrawal.amount} ကို ${status.toUpperCase()} လုပ်ပြီးပါပြီ။`)
+      alert(`Withdrawal ကို ${status.toUpperCase()} လုပ်ပြီးပါပြီ။`)
       fetchAllData()
     }
   }
@@ -216,9 +221,9 @@ export default function MasterAdminControlPage() {
     const text = replyText.trim()
     setReplyText('')
 
-    const targetMsg = messages.find((m) => m.user_id === selectedUserId)
+    const targetMsg = messages.find((m: any) => m.user_id === selectedUserId)
 
-    const { data, error } = await supabase
+    const { data, error }: any = await supabase
       .from('support_messages')
       .insert([
         {
@@ -233,8 +238,8 @@ export default function MasterAdminControlPage() {
       .single()
 
     if (!error && data) {
-      setMessages((prev) => {
-        if (prev.some((m) => m.id === data.id)) return prev
+      setMessages((prev: any[]) => {
+        if (prev.some((m: any) => m.id === data.id)) return prev
         return [...prev, data]
       })
     }
@@ -306,11 +311,11 @@ export default function MasterAdminControlPage() {
     )
   }
 
-  const totalBalance = wallets.reduce((sum, w) => sum + Number(w.balance || 0), 0)
-  const pendingDeposits = deposits.filter((d) => d.status === 'pending')
-  const pendingWithdrawals = withdrawals.filter((w) => w.status === 'pending')
-  const unreadMessagesCount = messages.filter((m) => m.sender === 'user' && !m.is_read).length
-  const chatUserIds = Array.from(new Set(messages.map((m) => m.user_id)))
+  const totalBalance = wallets.reduce((sum, w: any) => sum + Number(w.balance || 0), 0)
+  const pendingDeposits = deposits.filter((d: any) => (d.status || 'pending') === 'pending')
+  const pendingWithdrawals = withdrawals.filter((w: any) => (w.status || 'pending') === 'pending')
+  const unreadMessagesCount = messages.filter((m: any) => m.sender === 'user' && !m.is_read).length
+  const chatUserIds = Array.from(new Set(messages.map((m: any) => m.user_id)))
 
   return (
     <div className="min-h-screen bg-gray-100 font-sans pb-12">
@@ -332,7 +337,6 @@ export default function MasterAdminControlPage() {
       </header>
 
       <div className="max-w-6xl mx-auto p-4 space-y-5">
-        {/* Top Summary Cards with Notification Badges */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <div className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-emerald-500">
             <div className="text-xs text-gray-500 flex justify-between"><span>စုစုပေါင်း User များ</span><Users size={16} className="text-emerald-600" /></div>
@@ -343,36 +347,25 @@ export default function MasterAdminControlPage() {
             <div className="text-2xl font-bold text-gray-900 mt-1">${totalBalance.toFixed(2)}</div>
           </div>
           <div onClick={() => setActiveTab('deposits')} className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-amber-500 cursor-pointer hover:bg-amber-50 transition">
-            <div className="text-xs text-gray-500 flex justify-between">
-              <span>ငွေသွင်း စောင့်ဆိုင်းဆဲ</span>
-              <ArrowDownCircle size={16} className="text-amber-600" />
-            </div>
+            <div className="text-xs text-gray-500 flex justify-between"><span>ငွေသွင်း စောင့်ဆိုင်းဆဲ</span><ArrowDownCircle size={16} className="text-amber-600" /></div>
             <div className="flex items-center justify-between mt-1">
               <div className="text-2xl font-bold text-amber-600">{pendingDeposits.length}</div>
               {pendingDeposits.length > 0 && (
-                <span className="bg-amber-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full animate-bounce">
-                  New Deposit!
-                </span>
+                <span className="bg-amber-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full animate-bounce">New!</span>
               )}
             </div>
           </div>
           <div onClick={() => setActiveTab('withdrawals')} className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-purple-500 cursor-pointer hover:bg-purple-50 transition">
-            <div className="text-xs text-gray-500 flex justify-between">
-              <span>ငွေထုတ် စောင့်ဆိုင်းဆဲ</span>
-              <ArrowUpCircle size={16} className="text-purple-600" />
-            </div>
+            <div className="text-xs text-gray-500 flex justify-between"><span>ငွေထုတ် စောင့်ဆိုင်းဆဲ</span><ArrowUpCircle size={16} className="text-purple-600" /></div>
             <div className="flex items-center justify-between mt-1">
               <div className="text-2xl font-bold text-purple-600">{pendingWithdrawals.length}</div>
               {pendingWithdrawals.length > 0 && (
-                <span className="bg-purple-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full animate-bounce">
-                  New Withdrawal!
-                </span>
+                <span className="bg-purple-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full animate-bounce">New!</span>
               )}
             </div>
           </div>
         </div>
 
-        {/* Navigation Tabs */}
         <div className="flex space-x-2 overflow-x-auto bg-white p-2 rounded-xl shadow-sm">
           {[
             { id: 'overview', label: 'အားလုံးကြည့်ရန်', icon: ShieldCheck },
@@ -387,32 +380,27 @@ export default function MasterAdminControlPage() {
             return (
               <button
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id as any)}
+                onClick={() => setActiveTab(tab.id)}
                 className={`relative flex items-center space-x-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
                   activeTab === tab.id ? 'bg-emerald-600 text-white shadow' : 'text-gray-600 hover:bg-gray-100'
                 }`}
               >
                 <Icon size={14} />
                 <span>{tab.label}</span>
-                {tab.alert && (
-                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-red-500 rounded-full ring-2 ring-white"></span>
-                )}
+                {tab.alert && <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-red-500 rounded-full ring-2 ring-white"></span>}
               </button>
             )
           })}
         </div>
 
-        {/* DEPOSITS APPROVAL SECTION */}
+        {/* DEPOSITS */}
         {(activeTab === 'deposits' || activeTab === 'overview') && (
           <div className="bg-white rounded-xl shadow-sm overflow-hidden">
             <div className="px-5 py-3.5 border-b border-gray-100 bg-amber-50/50 flex justify-between items-center">
               <h2 className="font-bold text-gray-800 text-sm flex items-center gap-2">
-                <ArrowDownCircle size={16} className="text-amber-600" />
-                ငွေသွင်းခြင်း အတည်ပြုရန် (Deposit Approvals)
+                <ArrowDownCircle size={16} className="text-amber-600" /> ငွေသွင်းခြင်း အတည်ပြုရန် (Deposit Approvals)
               </h2>
-              <span className="text-xs bg-amber-100 text-amber-800 font-bold px-2.5 py-0.5 rounded-full">
-                Pending: {pendingDeposits.length}
-              </span>
+              <span className="text-xs bg-amber-100 text-amber-800 font-bold px-2.5 py-0.5 rounded-full">Pending: {pendingDeposits.length}</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -420,6 +408,7 @@ export default function MasterAdminControlPage() {
                   <tr>
                     <th className="px-5 py-3">User ID</th>
                     <th className="px-5 py-3">ပမာဏ (Amount)</th>
+                    <th className="px-5 py-3">အမျိုးအစား / Coin</th>
                     <th className="px-5 py-3">အချိန်</th>
                     <th className="px-5 py-3">အခြေအနေ</th>
                     <th className="px-5 py-3 text-right">လုပ်ဆောင်ချက်</th>
@@ -427,20 +416,21 @@ export default function MasterAdminControlPage() {
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {deposits.length === 0 ? (
-                    <tr><td colSpan={5} className="px-5 py-6 text-center text-gray-400">ငွေသွင်းမှတ်တမ်း မရှိသေးပါ။</td></tr>
+                    <tr><td colSpan={6} className="px-5 py-6 text-center text-gray-400">ငွေသွင်းမှတ်တမ်း မရှိသေးပါ။</td></tr>
                   ) : (
-                    deposits.map((dep) => (
+                    deposits.map((dep: any) => (
                       <tr key={dep.id} className="hover:bg-gray-50">
                         <td className="px-5 py-3 font-bold">{dep.user_id?.slice(0, 8).toUpperCase()}</td>
-                        <td className="px-5 py-3 font-bold text-emerald-600 text-sm">${Number(dep.amount).toFixed(2)}</td>
+                        <td className="px-5 py-3 font-bold text-emerald-600 text-sm">${Number(dep.amount || 0).toFixed(2)}</td>
+                        <td className="px-5 py-3 text-gray-600">{dep.coin || 'USDT'} ({dep.network || 'TRC20'})</td>
                         <td className="px-5 py-3 text-gray-500">{new Date(dep.created_at).toLocaleString()}</td>
                         <td className="px-5 py-3">
-                          <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${dep.status === 'approved' ? 'bg-emerald-100 text-emerald-700' : dep.status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700 animate-pulse'}`}>
-                            {dep.status.toUpperCase()}
+                          <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${dep.status === 'approved' ? 'bg-emerald-100 text-emerald-700' : dep.status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>
+                            {(dep.status || 'pending').toUpperCase()}
                           </span>
                         </td>
                         <td className="px-5 py-3 text-right space-x-2">
-                          {dep.status === 'pending' && (
+                          {(!dep.status || dep.status === 'pending') && (
                             <>
                               <button onClick={() => handleDepositAction(dep, 'approved')} className="inline-flex items-center space-x-1 bg-emerald-600 text-white px-3 py-1.5 rounded-lg hover:bg-emerald-700 font-medium shadow-sm"><CheckCircle size={13} /><span>အတည်ပြုမည်</span></button>
                               <button onClick={() => handleDepositAction(dep, 'rejected')} className="inline-flex items-center space-x-1 bg-red-600 text-white px-3 py-1.5 rounded-lg hover:bg-red-700 font-medium shadow-sm"><XCircle size={13} /><span>ပယ်ဖျက်မည်</span></button>
@@ -456,17 +446,14 @@ export default function MasterAdminControlPage() {
           </div>
         )}
 
-        {/* WITHDRAWALS APPROVAL SECTION */}
+        {/* WITHDRAWALS */}
         {(activeTab === 'withdrawals' || activeTab === 'overview') && (
           <div className="bg-white rounded-xl shadow-sm overflow-hidden">
             <div className="px-5 py-3.5 border-b border-gray-100 bg-purple-50/50 flex justify-between items-center">
               <h2 className="font-bold text-gray-800 text-sm flex items-center gap-2">
-                <ArrowUpCircle size={16} className="text-purple-600" />
-                ငွေထုတ်ခြင်း အတည်ပြုရန် (Withdrawal Approvals)
+                <ArrowUpCircle size={16} className="text-purple-600" /> ငွေထုတ်ခြင်း အတည်ပြုရန် (Withdrawal Approvals)
               </h2>
-              <span className="text-xs bg-purple-100 text-purple-800 font-bold px-2.5 py-0.5 rounded-full">
-                Pending: {pendingWithdrawals.length}
-              </span>
+              <span className="text-xs bg-purple-100 text-purple-800 font-bold px-2.5 py-0.5 rounded-full">Pending: {pendingWithdrawals.length}</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -484,19 +471,19 @@ export default function MasterAdminControlPage() {
                   {withdrawals.length === 0 ? (
                     <tr><td colSpan={6} className="px-5 py-6 text-center text-gray-400">ငွေထုတ်မှတ်တမ်း မရှိသေးပါ။</td></tr>
                   ) : (
-                    withdrawals.map((wd) => (
+                    withdrawals.map((wd: any) => (
                       <tr key={wd.id} className="hover:bg-gray-50">
                         <td className="px-5 py-3 font-bold">{wd.user_id?.slice(0, 8).toUpperCase()}</td>
                         <td className="px-5 py-3 font-bold text-red-600 text-sm">${Number(wd.amount).toFixed(2)}</td>
                         <td className="px-5 py-3 font-mono text-gray-600">{wd.address || wd.wallet_address || '-'}</td>
                         <td className="px-5 py-3 text-gray-500">{new Date(wd.created_at).toLocaleString()}</td>
                         <td className="px-5 py-3">
-                          <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${wd.status === 'approved' ? 'bg-emerald-100 text-emerald-700' : wd.status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700 animate-pulse'}`}>
-                            {wd.status.toUpperCase()}
+                          <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${wd.status === 'approved' ? 'bg-emerald-100 text-emerald-700' : wd.status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>
+                            {(wd.status || 'pending').toUpperCase()}
                           </span>
                         </td>
                         <td className="px-5 py-3 text-right space-x-2">
-                          {wd.status === 'pending' && (
+                          {(!wd.status || wd.status === 'pending') && (
                             <>
                               <button onClick={() => handleWithdrawalAction(wd, 'approved')} className="inline-flex items-center space-x-1 bg-emerald-600 text-white px-3 py-1.5 rounded-lg hover:bg-emerald-700 font-medium shadow-sm"><CheckCircle size={13} /><span>အတည်ပြုမည်</span></button>
                               <button onClick={() => handleWithdrawalAction(wd, 'rejected')} className="inline-flex items-center space-x-1 bg-red-600 text-white px-3 py-1.5 rounded-lg hover:bg-red-700 font-medium shadow-sm"><XCircle size={13} /><span>ငွေပြန်အမ်းမည်</span></button>
@@ -512,7 +499,7 @@ export default function MasterAdminControlPage() {
           </div>
         )}
 
-        {/* CUSTOMER SERVICE CHAT */}
+        {/* CHAT */}
         {(activeTab === 'chat' || activeTab === 'overview') && (
           <div className="bg-white rounded-xl shadow-sm overflow-hidden">
             <div className="px-5 py-3.5 border-b border-gray-100 flex justify-between items-center">
@@ -527,8 +514,8 @@ export default function MasterAdminControlPage() {
                 {chatUserIds.length === 0 ? (
                   <p className="text-xs text-gray-400 px-2 py-4 text-center">မက်ဆေ့ချ် မရှိသေးပါ။</p>
                 ) : (
-                  chatUserIds.map((uid) => {
-                    const unreadCount = messages.filter((m) => m.user_id === uid && m.sender === 'user' && !m.is_read).length
+                  chatUserIds.map((uid: any) => {
+                    const unreadCount = messages.filter((m: any) => m.user_id === uid && m.sender === 'user' && !m.is_read).length
                     return (
                       <button
                         key={uid}
@@ -537,14 +524,8 @@ export default function MasterAdminControlPage() {
                           selectedUserId === uid ? 'bg-emerald-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-100'
                         }`}
                       >
-                        <div>
-                          <div>ID: {uid?.slice(0, 8).toUpperCase()}</div>
-                        </div>
-                        {unreadCount > 0 && (
-                          <span className="bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
-                            {unreadCount}
-                          </span>
-                        )}
+                        <div><div>ID: {uid?.slice(0, 8).toUpperCase()}</div></div>
+                        {unreadCount > 0 && <span className="bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">{unreadCount}</span>}
                       </button>
                     )
                   })
@@ -554,22 +535,16 @@ export default function MasterAdminControlPage() {
               <div className="md:col-span-2 flex flex-col justify-between p-4 bg-gray-50/30">
                 <div className="space-y-3 max-h-[350px] overflow-y-auto mb-3 pr-2">
                   {!selectedUserId ? (
-                    <div className="flex items-center justify-center h-48 text-gray-400 text-xs">
-                      ဘယ်ဘက်မှ ကုန်သည်တစ်ဦးကို ရွေးချယ်ပါ
-                    </div>
+                    <div className="flex items-center justify-center h-48 text-gray-400 text-xs">ဘယ်ဘက်မှ ကုန်သည်တစ်ဦးကို ရွေးချယ်ပါ</div>
                   ) : (
                     messages
-                      .filter((m) => m.user_id === selectedUserId)
-                      .map((msg) => (
+                      .filter((m: any) => m.user_id === selectedUserId)
+                      .map((msg: any) => (
                         <div key={msg.id} className={`flex flex-col ${msg.sender === 'admin' ? 'items-end' : 'items-start'}`}>
                           <span className="text-[10px] text-gray-400 mb-0.5 px-1 font-medium">
                             {msg.sender === 'admin' ? 'Admin (You)' : `Customer (${msg.user_id?.slice(0, 8).toUpperCase()})`}
                           </span>
-                          <div
-                            className={`px-4 py-2.5 rounded-2xl text-xs max-w-sm shadow-sm ${
-                              msg.sender === 'admin' ? 'bg-emerald-600 text-white rounded-br-none' : 'bg-white text-gray-800 border border-gray-200 rounded-bl-none'
-                            }`}
-                          >
+                          <div className={`px-4 py-2.5 rounded-2xl text-xs max-w-sm shadow-sm ${msg.sender === 'admin' ? 'bg-emerald-600 text-white rounded-br-none' : 'bg-white text-gray-800 border border-gray-200 rounded-bl-none'}`}>
                             {msg.image_url ? (
                               <a href={msg.image_url} target="_blank" rel="noopener noreferrer">
                                 <img src={msg.image_url} alt="Attachment" className="max-w-[200px] rounded-lg object-cover" />
@@ -600,8 +575,7 @@ export default function MasterAdminControlPage() {
                     disabled={!selectedUserId || !replyText.trim()}
                     className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 text-white px-4 py-2 rounded-xl text-xs font-semibold flex items-center space-x-1 shadow"
                   >
-                    <Send size={14} />
-                    <span>စာပို့မည်</span>
+                    <Send size={14} /><span>စာပို့မည်</span>
                   </button>
                 </form>
               </div>
@@ -609,7 +583,7 @@ export default function MasterAdminControlPage() {
           </div>
         )}
 
-        {/* USERS MANAGER */}
+        {/* USERS */}
         {(activeTab === 'users' || activeTab === 'overview') && (
           <div className="bg-white rounded-xl shadow-sm overflow-hidden">
             <div className="px-5 py-3.5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -630,7 +604,7 @@ export default function MasterAdminControlPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {wallets.filter((w) => w.user_id?.toLowerCase().includes(searchQuery.toLowerCase())).map((wallet) => (
+                  {wallets.filter((w: any) => w.user_id?.toLowerCase().includes(searchQuery.toLowerCase())).map((wallet: any) => (
                     <tr key={wallet.user_id} className="hover:bg-gray-50">
                       <td className="px-5 py-3 font-bold text-gray-800">{wallet.user_id?.slice(0, 8).toUpperCase()}</td>
                       <td className="px-5 py-3 font-mono text-gray-500">{wallet.user_id}</td>
@@ -663,7 +637,7 @@ export default function MasterAdminControlPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {orders.map((order) => (
+                  {orders.map((order: any) => (
                     <tr key={order.id}>
                       <td className="px-5 py-3 font-mono">{order.id?.toString().slice(0, 8)}</td>
                       <td className="px-5 py-3 font-bold">{order.user_id?.slice(0, 8).toUpperCase()}</td>
@@ -717,11 +691,11 @@ export default function MasterAdminControlPage() {
               <div>လက်ရှိ Balance: <span className="font-bold text-emerald-600">${Number(editingWallet.balance || 0).toFixed(2)}</span></div>
             </div>
             <div>
-              <label className="text-xs font-semibold text-gray-600 block mb-1">နည်းလမ်း (၁) — ငွေပမာဏ အသစ်ထပ်ပေါင်းထည့်ရန် (+ Add Deposit $)</label>
+              <label className="text-xs font-semibold text-gray-600 block mb-1">ငွေပမာဏ ထပ်ပေါင်းထည့်ရန် (+ Add Deposit $)</label>
               <input type="number" step="0.01" placeholder="ဥပမာ - 100" value={addAmount} onChange={(e) => setAddAmount(e.target.value)} className="w-full px-3 py-2 border border-emerald-300 rounded-lg text-sm font-bold text-emerald-700" />
             </div>
             <div>
-              <label className="text-xs font-semibold text-gray-600 block mb-1">နည်းလမ်း (၂) — စုစုပေါင်း Balance ကို တိုက်ရိုက်ပြောင်းရန် ($)</label>
+              <label className="text-xs font-semibold text-gray-600 block mb-1">စုစုပေါင်း Balance ကို တိုက်ရိုက်ပြောင်းရန် ($)</label>
               <input type="number" step="0.01" value={newBalance} disabled={addAmount !== ''} onChange={(e) => setNewBalance(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm font-bold disabled:bg-gray-100" />
             </div>
             <div className="flex justify-end space-x-2 pt-2">
