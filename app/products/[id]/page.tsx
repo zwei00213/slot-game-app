@@ -1,6 +1,3 @@
-'use client'
-
-import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabase'
 import Link from 'next/link'
 import { ChevronLeft, Store, MessageCircle } from 'lucide-react'
@@ -39,48 +36,26 @@ const PRODUCT_GALLERIES: { [key: string]: string[] } = {
   ]
 }
 
-export default function ProductDetailPage({ params }: { params: { id: string } }) {
+export default async function ProductDetailPage({ params }: { params: { id: string } }) {
   const { id } = params
-  const [product, setProduct] = useState<any>(null)
-  const [loading, setLoading] = useState(true)
-  const [selectedImage, setSelectedImage] = useState<string>('')
 
-  useEffect(() => {
-    async function fetchProduct() {
-      if (!id) return
+  // Supabase မှ URL ထဲက id ဖြင့် တိုက်ရိုက်ဆွဲထုတ်ခြင်း
+  let { data: product, error } = await supabase
+    .from('products')
+    .select('*')
+    .eq('id', id)
+    .single()
 
-      // URL မှ ရလာသော id ဖြင့် Supabase မှ တိကျသေချာစွာ ဆွဲထုတ်ခြင်း
-      const { data, error } = await supabase
-        .from('products')
-        .select('*')
-        .eq('id', id)
-        .single()
-
-      if (data && !error) {
-        setProduct(data)
-        const name = data.name?.toLowerCase() || ''
-        let images = PRODUCT_GALLERIES.default
-
-        if (name.includes('legging') || name.includes('pant') || name.includes('trousers')) {
-          images = PRODUCT_GALLERIES.leggings
-        } else if (name.includes('shoe') || name.includes('sneaker') || name.includes('boot') || name.includes('footwear')) {
-          images = PRODUCT_GALLERIES.shoes
-        } else if (name.includes('watch') || name.includes('clock')) {
-          images = PRODUCT_GALLERIES.watch
-        } else if (name.includes('bag') || name.includes('backpack') || name.includes('purse')) {
-          images = PRODUCT_GALLERIES.bag
-        } else if (data.image_url) {
-          images = [data.image_url, ...PRODUCT_GALLERIES.default.slice(1)]
-        }
-        setSelectedImage(images[0])
-      }
-      setLoading(false)
+  // အကယ်၍ အဲ့ဒီ id ဖြင့် မတွေ့ပါက ပထမဆုံးရနိုင်သော product ကို ယူမည်
+  if (error || !product) {
+    const { data: allProducts } = await supabase
+      .from('products')
+      .select('*')
+      .limit(1)
+    
+    if (allProducts && allProducts.length > 0) {
+      product = allProducts[0]
     }
-    fetchProduct()
-  }, [id])
-
-  if (loading) {
-    return <div className="min-h-screen bg-gray-50 flex items-center justify-center text-xs text-gray-500 font-sans">Loading...</div>
   }
 
   if (!product) {
@@ -94,8 +69,10 @@ export default function ProductDetailPage({ params }: { params: { id: string } }
     )
   }
 
+  // အမျိုးအစားအလိုက် ပုံ ၄ ပုံ ရွေးချယ်ခြင်း
   const name = product.name?.toLowerCase() || ''
   let images = PRODUCT_GALLERIES.default
+
   if (name.includes('legging') || name.includes('pant') || name.includes('trousers')) {
     images = PRODUCT_GALLERIES.leggings
   } else if (name.includes('shoe') || name.includes('sneaker') || name.includes('boot') || name.includes('footwear')) {
@@ -117,21 +94,20 @@ export default function ProductDetailPage({ params }: { params: { id: string } }
         </Link>
       </div>
 
-      {/* အဓိက ပုံပြသမှု Gallery */}
+      {/* အဓိက ပုံပြသမှု Gallery (Server Component ဖြစ်၍ ပထမပုံကို အဓိကပြမည်) */}
       <div className="bg-white">
         <div className="w-full h-80 bg-gray-200 relative">
           <img
-            src={selectedImage}
+            src={images[0]}
             alt={product.name}
-            className="w-full h-full object-cover transition-all duration-300"
+            className="w-full h-full object-cover"
           />
         </div>
         <div className="grid grid-cols-4 gap-1 p-2 bg-white">
           {images.map((img: string, idx: number) => (
             <div 
               key={idx} 
-              onClick={() => setSelectedImage(img)}
-              className={`h-16 bg-gray-100 rounded overflow-hidden border-2 cursor-pointer transition ${selectedImage === img ? 'border-green-600 scale-95' : 'border-gray-200 hover:opacity-80'}`}
+              className="h-16 bg-gray-100 rounded overflow-hidden border-2 border-gray-200"
             >
               <img src={img} alt="" className="w-full h-full object-cover" />
             </div>
