@@ -15,16 +15,20 @@ export default function WalletPage() {
     async function fetchWalletData() {
       const { data: { session } } = await supabase.auth.getSession()
       if (session?.user) {
+        // available_balance အစား balance ကိုသာ တိုက်ရိုက်ဆွဲထုတ်သုံးစွဲမည်
         const { data: walletData, error } = await supabase
           .from('wallets')
-          .select('balance, margin, available_balance')
+          .select('balance, margin')
           .eq('user_id', session.user.id)
           .single()
 
         if (walletData && !error) {
-          setTotalBalance(walletData.balance.toString())
-          setMargin(walletData.margin.toString())
-          setAvailableBalance(walletData.available_balance.toString())
+          const bal = walletData.balance ? walletData.balance.toString() : '0.00'
+          const mag = walletData.margin ? walletData.margin.toString() : '0.00'
+          
+          setTotalBalance(bal)
+          setMargin(mag)
+          setAvailableBalance(bal) // ဆိုင်၏ balance တိုင်းသည် available balance ဖြစ်စေရန်
         }
       }
       setLoading(false)
