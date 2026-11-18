@@ -3,6 +3,7 @@
 import { useState, useEffect, use } from 'react'
 import { supabase } from '@/lib/supabase'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { ChevronLeft, Store, MessageCircle } from 'lucide-react'
 
 // Admin မှ ပုံလုံးဝမထည့်ခဲ့မှသာ ပြသမည့် ပုံသေပုံများ
@@ -16,6 +17,7 @@ const DEFAULT_FALLBACK = [
 export default function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params)
   const id = resolvedParams.id
+  const router = useRouter()
 
   const [product, setProduct] = useState<any>(null)
   const [loading, setLoading] = useState(true)
@@ -36,15 +38,12 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
         setProduct(data)
         
         let productImages: string[] = []
-        
-        // Admin တင်လိုက်သော ပုံ field အမျိုးမျိုးကို ရှာဖွေခြင်း
         const rawImages = data.images || data.image_url || data.image
 
         if (rawImages) {
           if (Array.isArray(rawImages)) {
             productImages = rawImages.map(img => String(img).trim()).filter(Boolean)
           } else if (typeof rawImages === 'string') {
-            // ကော်မာ (,) သို့မဟုတ် အဖြတ်အတောက်များဖြင့် ခွဲထုတ်ခြင်း
             productImages = rawImages
               .split(/[,,\n]+/)
               .map(img => img.trim())
@@ -52,7 +51,6 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
           }
         }
 
-        // အကယ်၍ ပုံ ၁ ပုံသာပါပါက ထိုပုံကိုပင် ၄ ခုအဖြစ် ဖြန့်ကျက်ပြမည် (သို့မဟုတ် fallback နှင့်တွဲမည်)
         if (productImages.length === 1) {
           productImages = [productImages[0], productImages[0], productImages[0], productImages[0]]
         } else if (productImages.length === 2) {
@@ -71,6 +69,15 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
     fetchProduct()
   }, [id])
 
+  // Back ခလုတ်ကို နှိပ်တဲ့အခါ Wholesale ကလာရင် Wholesale ကိုပြန်မည်၊ မဟုတ်ရင် router.back() သို့မဟုတ် '/' သို့သွားမည်
+  const handleBack = () => {
+    if (typeof window !== 'undefined' && document.referrer.includes('/wholesale')) {
+      router.push('/wholesale')
+    } else {
+      router.back()
+    }
+  }
+
   if (loading) {
     return <div className="min-h-screen bg-gray-50 flex items-center justify-center text-xs text-gray-500 font-sans">Loading...</div>
   }
@@ -88,11 +95,14 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="min-h-screen bg-gray-100 pb-24 max-w-md mx-auto relative shadow-xl font-sans">
-      {/* နှာခေါင်းစီး Header & Back Button */}
+      {/* နှာခေါင်းစီး Header & Back Button (Wholesale သို့ ပြန်ရန် ချိန်ညှိထားသည်) */}
       <div className="absolute top-3 left-3 z-20">
-        <Link href="/" className="w-8 h-8 bg-white/80 backdrop-blur rounded-full flex items-center justify-center shadow text-gray-700">
+        <button 
+          onClick={handleBack}
+          className="w-8 h-8 bg-white/80 backdrop-blur rounded-full flex items-center justify-center shadow text-gray-700 hover:bg-white transition cursor-pointer"
+        >
           <ChevronLeft size={20} />
-        </Link>
+        </button>
       </div>
 
       {/* အဓိက ပုံပြသမှု Gallery */}
