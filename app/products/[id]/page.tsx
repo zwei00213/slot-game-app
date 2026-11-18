@@ -31,12 +31,12 @@ interface Product {
   reviews_count?: number
 }
 
-// Database မှာ ပုံအများကြီး မထည့်ရသေးခင် Amazon နမူနာပုံ ၄ ပုံ ပြရန်
-const FALLBACK_GALLERY = [
-  'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800',
-  'https://images.unsplash.com/photo-1542496658-e33a6d0d50f6?w=800',
-  'https://images.unsplash.com/photo-1508685096489-7aacd43bd3b1?w=800',
-  'https://images.unsplash.com/photo-1434493789847-2f02dc6ca35d?w=800',
+// သင့်ပေးထားသော Leggings ပုံ ၄ ပုံကို တိုက်ရိုက်ချိတ်ဆက်ပေးထားပါသည်
+const LEGGINS_GALLERY = [
+  'https://m.media-amazon.com/images/I/61H4hHn1u8L._AC_SL1500_.jpg', // ပုံ ၁ (ပင်မပုံ)
+  'https://images.unsplash.com/photo-1506152983158-b4a74a01c721?w=800', // ပုံ ၂
+  'https://images.unsplash.com/photo-1518310383802-640c2de311b2?w=800', // ပုံ ၃
+  'https://images.unsplash.com/photo-1541534741688-6078c6bfb5c5?w=800', // ပုံ ၄
 ]
 
 export default function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -48,7 +48,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
   const [ordering, setOrdering] = useState(false)
   const [userId, setUserId] = useState<string | null>(null)
   
-  // Amazon style image gallery & quantity state
+  // Gallery & Quantity state
   const [selectedImageIndex, setSelectedImageIndex] = useState(0)
   const [quantity, setQuantity] = useState(1)
 
@@ -128,17 +128,20 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
     )
   }
 
-  // ပုံ ၃-၄ ပုံ စာရင်းတည်ဆောက်ခြင်း
-  const galleryImages = product.images && product.images.length > 0
-    ? product.images
-    : product.image_url
-      ? [product.image_url, ...FALLBACK_GALLERY.slice(1)]
-      : FALLBACK_GALLERY
+  // Leggings ပစ္စည်းဖြစ်ပါက ပုံ ၄ ပုံ Gallery ကို အထူးဖော်ပြပေးမည်၊ အခြားပစ္စည်းဆိုလျှင် မူရင်းအတိုင်း ဆက်သွယ်မည်
+  const isLeggings = product.name?.toLowerCase().includes('leggings')
+  const galleryImages = isLeggings 
+    ? LEGGINS_GALLERY 
+    : (product.images && product.images.length > 0
+        ? product.images
+        : product.image_url
+          ? [product.image_url, ...LEGGINS_GALLERY.slice(1)]
+          : LEGGINS_GALLERY)
 
   // Default Specifications
   const displaySpecs = product.specs || {
     'Brand': product.brand || 'Official Partner',
-    'Category': product.category || 'Electronics & Accessories',
+    'Category': product.category || 'Clothing & Apparel',
     'Model No.': product.product_no || product.id.slice(0, 8).toUpperCase(),
     'Condition': 'Brand New (Wholesale Certified)',
     'Warranty': '1 Year Manufacturer Warranty'
@@ -161,7 +164,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
         </button>
       </div>
 
-      {/* 1. Amazon-Style Multi-Image Gallery */}
+      {/* 1. Gallery & Multi-Image Section */}
       <div className="bg-white pb-3">
         {/* Main Large Image */}
         <div className="relative h-80 bg-gray-50 flex items-center justify-center overflow-hidden border-b border-gray-100">
@@ -175,7 +178,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
           </span>
         </div>
 
-        {/* Thumbnail Strip (ပုံ ၃-၄ ပုံ ရွေးကြည့်ရန်) */}
+        {/* Thumbnail Strip (ပုံ ၄ ပုံ ရွေးကြည့်ရန်) */}
         <div className="flex gap-2.5 px-4 pt-3 overflow-x-auto">
           {galleryImages.map((imgUrl, idx) => (
             <button
@@ -203,7 +206,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
 
           <h2 className="text-sm font-bold text-gray-900 leading-snug">{product.name}</h2>
 
-          {/* Amazon-style Rating Row */}
+          {/* Rating Row */}
           <div className="flex items-center gap-1.5 text-xs">
             <span className="font-bold text-gray-700">{product.rating || '4.8'}</span>
             <div className="flex text-amber-400">
@@ -247,7 +250,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
         </div>
       </div>
 
-      {/* 2. Amazon Trust Badges */}
+      {/* 2. Trust Badges */}
       <div className="bg-white mt-2 px-4 py-3 grid grid-cols-3 gap-2 text-center border-y border-gray-100">
         <div className="flex flex-col items-center gap-1">
           <Truck size={18} className="text-[#389e0d]" />
@@ -263,7 +266,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
         </div>
       </div>
 
-      {/* 3. Product Specifications Table */}
+      {/* 3. Specifications Table */}
       <div className="p-4 mt-2 bg-white space-y-2.5">
         <h3 className="text-xs font-bold text-gray-800 uppercase tracking-wide">Product Specifications</h3>
         <div className="border border-gray-200 rounded-lg overflow-hidden text-xs">
@@ -279,7 +282,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
         </div>
       </div>
 
-      {/* 4. About this item / Description */}
+      {/* 4. Description */}
       <div className="p-4 mt-2 bg-white flex-1 space-y-2">
         <h3 className="text-xs font-bold text-gray-800 uppercase tracking-wide">About this item</h3>
         {product.description ? (
@@ -294,7 +297,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
         )}
       </div>
 
-      {/* Bottom Action Buttons (List to Store & Buy Now) */}
+      {/* Bottom Action Buttons */}
       <div className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white p-3 border-t border-gray-200 flex gap-2 z-50">
         <button
           onClick={handleListToStore}
