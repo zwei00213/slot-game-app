@@ -105,13 +105,13 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
         </button>
       </div>
 
-      {/* အဓိက ပုံပြသမှု Gallery */}
+      {/* အဓိက ပုံပြသမှု Gallery (object-contain ဖြင့် ပုံအပြည့်အစုံပေါ်စေရန် ပြင်ဆင်ထားသည်) */}
       <div className="bg-white">
-        <div className="w-full h-80 bg-gray-200 relative">
+        <div className="w-full h-80 bg-white relative flex items-center justify-center overflow-hidden border-b border-gray-100">
           <img
             src={selectedImage || images[0]}
             alt={product.name}
-            className="w-full h-full object-cover transition-all duration-300"
+            className="w-full h-full object-contain transition-all duration-300"
           />
         </div>
         {images.length > 0 && (
@@ -120,9 +120,9 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
               <div 
                 key={idx} 
                 onClick={() => setSelectedImage(img)}
-                className={`h-16 bg-gray-100 rounded overflow-hidden border-2 cursor-pointer transition ${selectedImage === img ? 'border-green-600 scale-95' : 'border-gray-200 hover:opacity-80'}`}
+                className={`h-16 bg-white rounded overflow-hidden border-2 cursor-pointer flex items-center justify-center transition ${selectedImage === img ? 'border-green-600 scale-95 shadow-sm' : 'border-gray-200 hover:opacity-80'}`}
               >
-                <img src={img} alt="" className="w-full h-full object-cover" />
+                <img src={img} alt="" className="w-full h-full object-contain" />
               </div>
             ))}
           </div>
@@ -130,23 +130,23 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
       </div>
 
       {/* ကုန်ပစ္စည်းအသေးစိတ် အချက်အလက်များ */}
-      <div className="p-3 bg-white mt-2 space-y-2">
+      <div className="p-3 bg-white mt-2 space-y-2 shadow-sm">
         <div className="flex items-baseline justify-between">
           <span className="text-2xl font-black text-red-600">${product.price}</span>
           <span className="text-[10px] text-gray-400">Stock: {product.stock || 'In Stock'}</span>
         </div>
         <h1 className="text-sm font-bold text-gray-900 leading-snug">{product.name}</h1>
-        <p className="text-xs text-gray-600">{product.description || 'High quality product available for wholesale and retail.'}</p>
+        <p className="text-xs text-gray-600 leading-relaxed">{product.description || 'High quality product available for wholesale and retail.'}</p>
       </div>
 
       {/* အောက်ဆုံး Action Bar */}
-      <div className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t border-gray-200 p-2.5 flex items-center justify-between z-50">
+      <div className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t border-gray-200 p-2.5 flex items-center justify-between z-50 shadow-lg">
         <div className="flex space-x-4 text-gray-500 text-[10px] px-2">
-          <div className="flex flex-col items-center cursor-pointer">
+          <div className="flex flex-col items-center cursor-pointer hover:text-green-600 transition">
             <Store size={18} />
             <span>Store</span>
           </div>
-          <div className="flex flex-col items-center cursor-pointer">
+          <div className="flex flex-col items-center cursor-pointer hover:text-green-600 transition">
             <MessageCircle size={18} />
             <span>Chat</span>
           </div>
