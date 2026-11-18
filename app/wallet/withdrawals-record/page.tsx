@@ -11,18 +11,22 @@ export default function WithdrawalsRecordPage() {
 
   useEffect(() => {
     const fetchWithdrawals = async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session?.user) {
         setLoading(false)
         return
       }
-      const { data } = await supabase
-        .from('transactions')
+
+      // transactions အစား withdrawals table မှ တိုက်ရိုက်ဆွဲထုတ်ခြင်း
+      const { data, error } = await supabase
+        .from('withdrawals')
         .select('*')
-        .eq('user_id', user.id)
-        .eq('type', 'withdraw')
+        .eq('user_id', session.user.id)
         .order('created_at', { ascending: false })
-      setRecords(data || [])
+
+      if (!error && data) {
+        setRecords(data)
+      }
       setLoading(false)
     }
     fetchWithdrawals()
@@ -45,13 +49,13 @@ export default function WithdrawalsRecordPage() {
           <p className="text-center text-xs text-gray-400 py-10">No withdrawal records yet.</p>
         ) : (
           records.map((item) => (
-            <div key={item.id} className="bg-white p-3.5 rounded-xl border border-gray-200 space-y-1.5">
+            <div key={item.id} className="bg-white p-3.5 rounded-xl border border-gray-200 space-y-1.5 shadow-sm">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-gray-800">
-                  -{item.amount} {item.coin}
+                  -${Number(item.amount || 0).toFixed(2)}
                 </span>
                 <span
-                  className={`text-xs px-2 py-0.5 rounded-full font-medium capitalize ${
+                  className={`text-xs px-2.5 py-0.5 rounded-full font-medium capitalize ${
                     item.status === 'approved'
                       ? 'bg-green-100 text-green-700'
                       : item.status === 'rejected'
@@ -59,10 +63,10 @@ export default function WithdrawalsRecordPage() {
                       : 'bg-amber-100 text-amber-700'
                   }`}
                 >
-                  {item.status}
+                  {item.status || 'pending'}
                 </span>
               </div>
-              <div className="text-xs text-gray-500 break-all font-mono">To: {item.wallet_address}</div>
+              <div className="text-xs text-gray-500 break-all font-mono">To: {item.address || item.wallet_address || '-'}</div>
               <div className="text-[11px] text-gray-400">
                 {new Date(item.created_at).toLocaleString()}
               </div>
