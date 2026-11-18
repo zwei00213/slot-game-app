@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase'
 import Link from 'next/link'
 import { ChevronLeft, Store, MessageCircle } from 'lucide-react'
 
-// ထုတ်ကုန်အမျိုးအစားအလိုက် သီးသန့် ရှုထောင့်ပုံ ၄ ပုံစီ (Gallery)
+// ထုတ်ကုန်အမျိုးအစားအလိုက် ရှုထောင့်ပုံ ၄ ပုံစီ သီးသန့် Gallery
 const PRODUCT_GALLERIES: { [key: string]: string[] } = {
   leggings: [
     'https://images.unsplash.com/photo-1506630448388-4e683c67ddb0',
@@ -47,27 +47,20 @@ export default function ProductDetailPage({ params }: { params: { id: string } }
 
   useEffect(() => {
     async function fetchProduct() {
-      let { data, error } = await supabase
+      if (!id) return
+
+      // URL မှ ရလာသော id ဖြင့် Supabase မှ တိကျသေချာစွာ ဆွဲထုတ်ခြင်း
+      const { data, error } = await supabase
         .from('products')
         .select('*')
         .eq('id', id)
         .single()
 
-      if (error || !data) {
-        const { data: allProducts } = await supabase
-          .from('products')
-          .select('*')
-          .limit(1)
-        if (allProducts && allProducts.length > 0) {
-          data = allProducts[0]
-        }
-      }
-
-      if (data) {
+      if (data && !error) {
         setProduct(data)
         const name = data.name?.toLowerCase() || ''
         let images = PRODUCT_GALLERIES.default
-        
+
         if (name.includes('legging') || name.includes('pant') || name.includes('trousers')) {
           images = PRODUCT_GALLERIES.leggings
         } else if (name.includes('shoe') || name.includes('sneaker') || name.includes('boot') || name.includes('footwear')) {
