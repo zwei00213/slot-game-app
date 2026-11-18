@@ -20,23 +20,23 @@ interface Product {
   name: string
   price: number
   image_url?: string
-  images?: string[] // ပုံအများကြီးသိမ်းရန် (Supabase column: text[] or jsonb)
+  images?: string[]
   product_no?: string
   category?: string
   brand?: string
   description?: string
-  specs?: Record<string, string> // ဥပမာ- { "Material": "Aluminum", "Weight": "200g" }
+  specs?: Record<string, string>
   stock?: number
   rating?: number
   reviews_count?: number
 }
 
-// သင့်ပေးထားသော Leggings ပုံ ၄ ပုံကို တိုက်ရိုက်ချိတ်ဆက်ပေးထားပါသည်
+// သင့်ဘက်က ပေးပို့လာသော တိကျမှန်ကန်သော Leggings ပုံ ၄ ပုံ (Cloudinary URLs)
 const LEGGINS_GALLERY = [
-  'https://m.media-amazon.com/images/I/61H4hHn1u8L._AC_SL1500_.jpg', // ပုံ ၁ (ပင်မပုံ)
-  'https://images.unsplash.com/photo-1506152983158-b4a74a01c721?w=800', // ပုံ ၂
-  'https://images.unsplash.com/photo-1518310383802-640c2de311b2?w=800', // ပုံ ၃
-  'https://images.unsplash.com/photo-1541534741688-6078c6bfb5c5?w=800', // ပုံ ၄
+  'https://res.cloudinary.com/edsmh1bg/image/upload/f_auto,q_auto/61uH-BSPnHL._AC_SX342_',
+  'https://res.cloudinary.com/edsmh1bg/image/upload/f_auto,q_auto/61b9-DU5OlL._AC_SX342_',
+  'https://res.cloudinary.com/edsmh1bg/image/upload/f_auto,q_auto/61oMTuMqpdL._AC_SX342_',
+  'https://res.cloudinary.com/edsmh1bg/image/upload/f_auto,q_auto/61NvOsRXSAL._AC_SX342_',
 ]
 
 export default function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -48,7 +48,6 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
   const [ordering, setOrdering] = useState(false)
   const [userId, setUserId] = useState<string | null>(null)
   
-  // Gallery & Quantity state
   const [selectedImageIndex, setSelectedImageIndex] = useState(0)
   const [quantity, setQuantity] = useState(1)
 
@@ -128,7 +127,6 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
     )
   }
 
-  // Leggings ပစ္စည်းဖြစ်ပါက ပုံ ၄ ပုံ Gallery ကို အထူးဖော်ပြပေးမည်၊ အခြားပစ္စည်းဆိုလျှင် မူရင်းအတိုင်း ဆက်သွယ်မည်
   const isLeggings = product.name?.toLowerCase().includes('leggings')
   const galleryImages = isLeggings 
     ? LEGGINS_GALLERY 
@@ -138,7 +136,6 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
           ? [product.image_url, ...LEGGINS_GALLERY.slice(1)]
           : LEGGINS_GALLERY)
 
-  // Default Specifications
   const displaySpecs = product.specs || {
     'Brand': product.brand || 'Official Partner',
     'Category': product.category || 'Clothing & Apparel',
@@ -166,7 +163,6 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
 
       {/* 1. Gallery & Multi-Image Section */}
       <div className="bg-white pb-3">
-        {/* Main Large Image */}
         <div className="relative h-80 bg-gray-50 flex items-center justify-center overflow-hidden border-b border-gray-100">
           <img
             src={galleryImages[selectedImageIndex]}
@@ -178,7 +174,6 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
           </span>
         </div>
 
-        {/* Thumbnail Strip (ပုံ ၄ ပုံ ရွေးကြည့်ရန်) */}
         <div className="flex gap-2.5 px-4 pt-3 overflow-x-auto">
           {galleryImages.map((imgUrl, idx) => (
             <button
@@ -195,7 +190,6 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
           ))}
         </div>
 
-        {/* Brand, Title, Rating & Price */}
         <div className="p-4 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-medium text-[#389e0d] hover:underline">
@@ -206,7 +200,6 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
 
           <h2 className="text-sm font-bold text-gray-900 leading-snug">{product.name}</h2>
 
-          {/* Rating Row */}
           <div className="flex items-center gap-1.5 text-xs">
             <span className="font-bold text-gray-700">{product.rating || '4.8'}</span>
             <div className="flex text-amber-400">
@@ -225,7 +218,6 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
             </span>
           </div>
 
-          {/* Stock & Quantity Selector */}
           <div className="pt-2 flex items-center justify-between">
             <span className="text-xs font-semibold text-emerald-600">
               {product.stock === 0 ? 'Out of Stock' : 'In Stock (Ready to Ship)'}
