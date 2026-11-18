@@ -11,24 +11,35 @@ export default function WithdrawalsRecordPage() {
 
   useEffect(() => {
     const fetchWithdrawals = async () => {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session?.user) {
+      try {
+        // session သို့မဟုတ် user ကို သေချာစစ်ဆေးခြင်း
+        const { data: { session } } = await supabase.auth.getSession()
+        const userId = session?.user?.id
+
+        if (!userId) {
+          setLoading(false)
+          return
+        }
+
+        // withdrawals table မှ user_id ဖြင့် တိုက်ရိုက်ဆွဲထုတ်ခြင်း
+        const { data, error } = await supabase
+          .from('withdrawals')
+          .select('*')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false })
+
+        if (error) {
+          console.error('Error fetching withdrawals:', error)
+        } else if (data) {
+          setRecords(data)
+        }
+      } catch (err) {
+        console.error('Unexpected error:', err)
+      } finally {
         setLoading(false)
-        return
       }
-
-      // transactions အစား withdrawals table မှ တိုက်ရိုက်ဆွဲထုတ်ခြင်း
-      const { data, error } = await supabase
-        .from('withdrawals')
-        .select('*')
-        .eq('user_id', session.user.id)
-        .order('created_at', { ascending: false })
-
-      if (!error && data) {
-        setRecords(data)
-      }
-      setLoading(false)
     }
+
     fetchWithdrawals()
   }, [])
 
