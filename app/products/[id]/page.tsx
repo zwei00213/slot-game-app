@@ -1,35 +1,77 @@
+'use client'
+
+import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabase'
 import Link from 'next/link'
 import { ChevronLeft, Store, MessageCircle } from 'lucide-react'
 
-// Leggings အတွက် သီးသန့် ဓာတ်ပုံ ၄ ပုံ (Gallery)
-const LEGGINS_GALLERY = [
-  'https://images.unsplash.com/photo-1506630448388-4e683c67ddb0',
-  'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f',
-  'https://images.unsplash.com/photo-1539109136881-3be0616acf4b',
-  'https://images.unsplash.com/photo-1550639525-c97d455acf70',
-]
+// ထုတ်ကုန်အမျိုးအစားအလိုက် သီးသန့် ရှုထောင့်ပုံ ၄ ပုံစီ (Gallery)
+const PRODUCT_GALLERIES: { [key: string]: string[] } = {
+  leggings: [
+    'https://images.unsplash.com/photo-1506630448388-4e683c67ddb0',
+    'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f',
+    'https://images.unsplash.com/photo-1539109136881-3be0616acf4b',
+    'https://images.unsplash.com/photo-1550639525-c97d455acf70',
+  ],
+  watch: [
+    'https://images.unsplash.com/photo-1523275335684-37898b6baf30',
+    'https://images.unsplash.com/photo-1524805444758-089113d48a6d',
+    'https://images.unsplash.com/photo-1533139502658-0198f920d8e8',
+    'https://images.unsplash.com/photo-1508685096489-7aacd43bd3b1',
+  ],
+  default: [
+    'https://images.unsplash.com/photo-1523275335684-37898b6baf30',
+    'https://images.unsplash.com/photo-1505740420928-5e560c06d30e',
+    'https://images.unsplash.com/photo-1542291026-7eec264c27ff',
+    'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f',
+  ]
+}
 
-export default async function ProductDetailPage({ params }: { params: { id: string } }) {
+export default function ProductDetailPage({ params }: { params: { id: string } }) {
   const { id } = params
+  const [product, setProduct] = useState<any>(null)
+  const [loading, setLoading] = useState(true)
+  const [selectedImage, setSelectedImage] = useState<string>('')
 
-  // Supabase မှ သက်ဆိုင်ရာ Product အချက်အလက်ကို ID ဖြင့် ရှာဖွေခြင်း (မတွေ့ပါက ပထမဆုံး Product ကို ယူမည်)
-  let { data: product, error } = await supabase
-    .from('products')
-    .select('*')
-    .eq('id', id)
-    .single()
+  useEffect(() => {
+    async function fetchProduct() {
+      let { data, error } = await supabase
+        .from('products')
+        .select('*')
+        .eq('id', id)
+        .single()
 
-  // အကယ်၍ ID ဖြင့် တိုက်ရိုက်မတွေ့ပါက (URL ပုံစံပြဿနာရှိလျှင်) products အားလုံးထဲမှ ပထမဆုံးတစ်ခုကို ယူဆောင်ပြသမည်
-  if (error || !product) {
-    const { data: allProducts } = await supabase
-      .from('products')
-      .select('*')
-      .limit(1)
-    
-    if (allProducts && allProducts.length > 0) {
-      product = allProducts[0]
+      if (error || !data) {
+        const { data: allProducts } = await supabase
+          .from('products')
+          .select('*')
+          .limit(1)
+        if (allProducts && allProducts.length > 0) {
+          data = allProducts[0]
+        }
+      }
+
+      if (data) {
+        setProduct(data)
+        // Product နာမည်အပေါ်မူတည်၍ သင့်လျော်သော Gallery ကို ရွေးမည်
+        const name = data.name?.toLowerCase() || ''
+        let images = PRODUCT_GALLERIES.default
+        if (name.includes('legging') || name.includes('pant')) {
+          images = PRODUCT_GALLERIES.leggings
+        } else if (name.includes('watch') || name.includes('clock')) {
+          images = PRODUCT_GALLERIES.watch
+        } else if (data.image_url) {
+          images = [data.image_url, ...PRODUCT_GALLERIES.default.slice(1)]
+        }
+        setSelectedImage(images[0])
+      }
+      setLoading(false)
     }
+    fetchProduct()
+  }, [id])
+
+  if (loading) {
+    return <div className="min-h-screen bg-gray-50 flex items-center justify-center text-xs text-gray-500 font-sans">Loading...</div>
   }
 
   if (!product) {
@@ -43,14 +85,15 @@ export default async function ProductDetailPage({ params }: { params: { id: stri
     )
   }
 
-  // Product နာမည် သို့မဟုတ် ဖော်ပြချက်တွင် Leggings ပါမှသာ Leggings Gallery ကိုသုံးမည်
-  const isLeggings = 
-    product.name?.toLowerCase().includes('legging') || 
-    product.description?.toLowerCase().includes('legging')
-
-  const images = isLeggings 
-    ? LEGGINS_GALLERY 
-    : [product.image_url || product.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30']
+  const name = product.name?.toLowerCase() || ''
+  let images = PRODUCT_GALLERIES.default
+  if (name.includes('legging') || name.includes('pant')) {
+    images = PRODUCT_GALLERIES.leggings
+  } else if (name.includes('watch') || name.includes('clock')) {
+    images = PRODUCT_GALLERIES.watch
+  } else if (product.image_url) {
+    images = [product.image_url, ...PRODUCT_GALLERIES.default.slice(1)]
+  }
 
   return (
     <div className="min-h-screen bg-gray-100 pb-24 max-w-md mx-auto relative shadow-xl font-sans">
@@ -61,24 +104,26 @@ export default async function ProductDetailPage({ params }: { params: { id: stri
         </Link>
       </div>
 
-      {/* ပုံပြသမှု Gallery */}
+      {/* အဓိက ပုံပြသမှု Gallery (ပုံငယ်များကို နှိပ်၍ ပြောင်းလဲနိုင်သည်) */}
       <div className="bg-white">
         <div className="w-full h-80 bg-gray-200 relative">
           <img
-            src={images[0]}
+            src={selectedImage}
             alt={product.name}
-            className="w-full h-full object-cover"
+            className="w-full h-full object-cover transition-all duration-300"
           />
         </div>
-        {images.length > 1 && (
-          <div className="grid grid-cols-4 gap-1 p-2 bg-white">
-            {images.map((img: string, idx: number) => (
-              <div key={idx} className="h-16 bg-gray-100 rounded overflow-hidden border border-gray-200">
-                <img src={img} alt="" className="w-full h-full object-cover" />
-              </div>
-            ))}
-          </div>
-        )}
+        <div className="grid grid-cols-4 gap-1 p-2 bg-white">
+          {images.map((img: string, idx: number) => (
+            <div 
+              key={idx} 
+              onClick={() => setSelectedImage(img)}
+              className={`h-16 bg-gray-100 rounded overflow-hidden border-2 cursor-pointer transition ${selectedImage === img ? 'border-green-600 scale-95' : 'border-gray-200 hover:opacity-80'}`}
+            >
+              <img src={img} alt="" className="w-full h-full object-cover" />
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* ကုန်ပစ္စည်းအသေးစိတ် အချက်အလက်များ */}
