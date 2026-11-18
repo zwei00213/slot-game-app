@@ -1,10 +1,15 @@
 import './globals.css'
 
 export const metadata = {
-  title: 'Amazon',
+  title: {
+    default: 'Amazon',
+    template: '%s | Amazon',
+  },
   description: 'Global Product Wholesale Platform',
   icons: {
     icon: 'https://www.amazon.com/favicon.ico',
+    shortcut: 'https://www.amazon.com/favicon.ico',
+    apple: 'https://www.amazon.com/favicon.ico',
   },
 }
 
@@ -15,6 +20,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
+      <head>
+        {/* Browser တိုင်းတွင် လိုဂိုနှင့် Title ကို အချိန်မီဆွဲယူဖော်ပြရန် */}
+        <link rel="icon" href="https://www.amazon.com/favicon.ico" sizes="any" />
+      </head>
       <body>{children}</body>
     </html>
   )
