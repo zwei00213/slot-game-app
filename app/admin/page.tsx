@@ -187,7 +187,6 @@ export default function MasterAdminControlPage() {
     }
   }
 
-  // Database ထဲမှ မူလ Balance ကို တိုက်ရိုက်ဆွဲထုတ်ပြီး ပေါင်းထည့်ပေးသော Deposit အတည်ပြုခြင်း
   const handleDepositAction = async (dep: any, status: 'approved' | 'rejected') => {
     const { error } = await supabase.from('transactions').update({ status }).eq('id', dep.id)
     if (!error) {
@@ -221,10 +220,25 @@ export default function MasterAdminControlPage() {
     }
   }
 
+  // Withdraw Approve လုပ်လျှင် Balance နှုတ်ယူပေးမည့် Function အသစ်
   const handleWithdrawalAction = async (wd: any, status: 'approved' | 'rejected') => {
     const { error } = await supabase.from('withdrawals').update({ status }).eq('id', wd.id)
     if (!error) {
-      if (status === 'rejected') {
+      if (status === 'approved') {
+        const { data: walletData } = await supabase
+          .from('wallets')
+          .select('balance')
+          .eq('user_id', wd.user_id)
+          .single()
+
+        const currentBal = walletData ? Number(walletData.balance || 0) : 0
+        const withdrawAmount = Number(wd.amount || 0)
+        
+        await supabase
+          .from('wallets')
+          .update({ balance: Math.max(0, currentBal - withdrawAmount) })
+          .eq('user_id', wd.user_id)
+      } else if (status === 'rejected') {
         const { data: walletData } = await supabase
           .from('wallets')
           .select('balance')
@@ -234,11 +248,13 @@ export default function MasterAdminControlPage() {
         const currentBal = walletData ? Number(walletData.balance || 0) : 0
         await supabase
           .from('wallets')
-          .update({ balance: currentBal + Number(wd.amount) })
+          .update({ balance: currentBal + Number(wd.amount || 0) })
           .eq('user_id', wd.user_id)
       }
       alert(`Withdrawal ကို ${status.toUpperCase()} လုပ်ပြီးပါပြီ။`)
       fetchAllData()
+    } else {
+      alert('Error updating withdrawal: ' + error.message)
     }
   }
 
