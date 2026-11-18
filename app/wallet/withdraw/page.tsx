@@ -38,17 +38,17 @@ export default function WithdrawPage() {
     const withdrawAmount = Number(amount)
 
     if (!address.trim()) {
-      alert('ကျေးဇူးပြု၍ Wallet လိပ်စာ ထည့်သွင်းပါ။')
+      alert('Please enter your wallet address.')
       return
     }
 
     if (isNaN(withdrawAmount) || withdrawAmount <= 0) {
-      alert('ကျေးဇူးပြု၍ မှန်ကန်သော ငွေထုတ်ပမာဏ ထည့်သွင်းပါ။')
+      alert('Please enter a valid withdrawal amount.')
       return
     }
 
     if (withdrawAmount > availableBalance) {
-      alert('ငွေလက်ကျန် မလုံလောက်ပါ။')
+      alert('Insufficient balance.')
       return
     }
 
@@ -56,12 +56,11 @@ export default function WithdrawPage() {
     try {
       const { data: { session } } = await supabase.auth.getSession()
       if (!session?.user) {
-        alert('ကျေးဇူးပြု၍ အရင် Login ဝင်ပါ။')
+        alert('Please login first.')
         router.push('/login')
         return
       }
 
-      // Database ထဲတွင် အသေအချာရှိသော Column များကိုသာ ပို့ပေးခြင်း (network နှင့် coin ကို ဖယ်ထားသည်)
       const { error: wdError } = await supabase.from('withdrawals').insert([
         {
           user_id: session.user.id,
@@ -73,10 +72,10 @@ export default function WithdrawPage() {
 
       if (wdError) throw wdError
 
-      alert('ငွေထုတ်ယူရန် လျှောက်ထားမှု အောင်မြင်ပါသည်။ Admin အတည်ပြုချက်ကို စောင့်ဆိုင်းပါ။')
+      alert('Withdrawal request successful. Please wait for admin approval.')
       router.push('/wallet/withdrawals-record')
     } catch (err: any) {
-      alert('အမှားအယွင်းရှိနေပါသည်: ' + (err.message || 'မအောင်မြင်ပါ။'))
+      alert('Error: ' + (err.message || 'Operation failed.'))
     } finally {
       setLoading(false)
     }
