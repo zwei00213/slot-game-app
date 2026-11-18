@@ -31,7 +31,7 @@ interface Product {
   reviews_count?: number
 }
 
-// သင့်ဘက်က ပေးပို့လာသော တိကျမှန်ကန်သော Leggings ပုံ ၄ ပုံ (Cloudinary URLs)
+// သင့်ဘက်မှ ပေးပို့လာသော တိကျမှန်ကန်သော Leggings ပုံ ၄ ပုံ (Cloudinary URLs)
 const LEGGINS_GALLERY = [
   'https://res.cloudinary.com/edsmh1bg/image/upload/f_auto,q_auto/61uH-BSPnHL._AC_SX342_',
   'https://res.cloudinary.com/edsmh1bg/image/upload/f_auto,q_auto/61b9-DU5OlL._AC_SX342_',
