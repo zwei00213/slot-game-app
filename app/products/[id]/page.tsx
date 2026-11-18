@@ -5,8 +5,8 @@ import { supabase } from '@/lib/supabase'
 import Link from 'next/link'
 import { ChevronLeft, Store, MessageCircle } from 'lucide-react'
 
-// fallback ပုံများ (Admin မှ ပုံမထည့်ထားမှသာ သုံးမည်)
-const FALLBACK_GALLERY = [
+// Admin မှ ပုံလုံးဝမထည့်ခဲ့မှသာ ပြသမည့် ပုံသေပုံများ
+const DEFAULT_FALLBACK = [
   'https://images.unsplash.com/photo-1523275335684-37898b6baf30',
   'https://images.unsplash.com/photo-1505740420928-5e560c06d30e',
   'https://images.unsplash.com/photo-1542291026-7eec264c27ff',
@@ -35,33 +35,32 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
       if (data && !error) {
         setProduct(data)
         
-        // Admin မှ တင်ထားသော ပုံ (image_url သို့မဟုတ် image) ကို ဦးစားပေးယူမည်
         let productImages: string[] = []
         
-        const mainImg = data.image_url || data.image
-        if (mainImg) {
-          // အကယ်၍ Admin က ပုံ ၁ ပုံထက်ပို၍ ထည့်ထားလျှင် (ကော်မာဖြင့် ခြားထားခြင်း သို့မဟုတ် Array ဖြစ်လျှင်)
-          if (typeof mainImg === 'string' && mainImg.includes(',')) {
-            productImages = mainImg.split(',').map((img: string) => img.trim())
-          } else if (typeof mainImg === 'string') {
-            // ပုံ ၁ ပုံသာပါပါက ၄ ပုံပြည့်အောင် အဆိုပါပုံကိုပင် ၄ ခု (သို့မဟုတ်) fallback နှင့် တွဲမည်
-            productImages = [mainImg, ...FALLBACK_GALLERY.slice(1)]
+        // Admin တင်လိုက်သော ပုံ field အမျိုးမျိုးကို ရှာဖွေခြင်း
+        const rawImages = data.images || data.image_url || data.image
+
+        if (rawImages) {
+          if (Array.isArray(rawImages)) {
+            productImages = rawImages.map(img => String(img).trim()).filter(Boolean)
+          } else if (typeof rawImages === 'string') {
+            // ကော်မာ (,) သို့မဟုတ် အဖြတ်အတောက်များဖြင့် ခွဲထုတ်ခြင်း
+            productImages = rawImages
+              .split(/[,,\n]+/)
+              .map(img => img.trim())
+              .filter(img => img.startsWith('http'))
           }
         }
 
-        // Admin ပုံ လုံးဝမရှိမှသာ အမျိုးအစားအလိုက် သို့မဟုတ် fallback ကိုသုံးမည်
-        if (productImages.length === 0) {
-          const name = data.name?.toLowerCase() || ''
-          if (name.includes('legging') || name.includes('pant')) {
-            productImages = [
-              'https://images.unsplash.com/photo-1506630448388-4e683c67ddb0',
-              'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f',
-              'https://images.unsplash.com/photo-1539109136881-3be0616acf4b',
-              'https://images.unsplash.com/photo-1550639525-c97d455acf70',
-            ]
-          } else {
-            productImages = FALLBACK_GALLERY
-          }
+        // အကယ်၍ ပုံ ၁ ပုံသာပါပါက ထိုပုံကိုပင် ၄ ခုအဖြစ် ဖြန့်ကျက်ပြမည် (သို့မဟုတ် fallback နှင့်တွဲမည်)
+        if (productImages.length === 1) {
+          productImages = [productImages[0], productImages[0], productImages[0], productImages[0]]
+        } else if (productImages.length === 2) {
+          productImages = [productImages[0], productImages[1], productImages[0], productImages[1]]
+        } else if (productImages.length === 3) {
+          productImages = [productImages[0], productImages[1], productImages[2], productImages[0]]
+        } else if (productImages.length === 0) {
+          productImages = DEFAULT_FALLBACK
         }
 
         setImages(productImages)
@@ -96,7 +95,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
         </Link>
       </div>
 
-      {/* အဓိက ပုံပြသမှု Gallery (Admin ထည့်ထားသော ပုံများ) */}
+      {/* အဓိက ပုံပြသမှု Gallery */}
       <div className="bg-white">
         <div className="w-full h-80 bg-gray-200 relative">
           <img
@@ -105,7 +104,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
             className="w-full h-full object-cover transition-all duration-300"
           />
         </div>
-        {images.length > 1 && (
+        {images.length > 0 && (
           <div className="grid grid-cols-4 gap-1 p-2 bg-white">
             {images.map((img: string, idx: number) => (
               <div 
