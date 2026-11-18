@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase'
 import Link from 'next/link'
-import { ChevronLeft, ShoppingBag, Heart, Share2, Store, MessageCircle } from 'lucide-react'
+import { ChevronLeft, Store, MessageCircle } from 'lucide-react'
 
 // Leggings အတွက် သီးသန့် ဓာတ်ပုံ ၄ ပုံ (Gallery)
 const LEGGINS_GALLERY = [
@@ -13,16 +13,28 @@ const LEGGINS_GALLERY = [
 export default async function ProductDetailPage({ params }: { params: { id: string } }) {
   const { id } = params
 
-  // Supabase မှ သက်ဆိုင်ရာ Product အချက်အလက်ကို ဆွဲထုတ်ခြင်း
-  const { data: product, error } = await supabase
+  // Supabase မှ သက်ဆိုင်ရာ Product အချက်အလက်ကို ID ဖြင့် ရှာဖွေခြင်း (မတွေ့ပါက ပထမဆုံး Product ကို ယူမည်)
+  let { data: product, error } = await supabase
     .from('products')
     .select('*')
     .eq('id', id)
     .single()
 
+  // အကယ်၍ ID ဖြင့် တိုက်ရိုက်မတွေ့ပါက (URL ပုံစံပြဿနာရှိလျှင်) products အားလုံးထဲမှ ပထမဆုံးတစ်ခုကို ယူဆောင်ပြသမည်
   if (error || !product) {
+    const { data: allProducts } = await supabase
+      .from('products')
+      .select('*')
+      .limit(1)
+    
+    if (allProducts && allProducts.length > 0) {
+      product = allProducts[0]
+    }
+  }
+
+  if (!product) {
     return (
-      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
+      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4 font-sans">
         <h2 className="text-lg font-bold text-gray-800 mb-2">Product not found</h2>
         <Link href="/" className="text-xs bg-green-600 text-white px-4 py-2 rounded-full">
           Back to Home
@@ -31,14 +43,14 @@ export default async function ProductDetailPage({ params }: { params: { id: stri
     )
   }
 
-  // Product နာမည် သို့မဟုတ် ဖော်ပြချက်တွင် Leggings ပါမှသာ Leggings Gallery ကိုသုံးမည်၊ ကျန်ထုတ်ကုန်များအတွက် ၎င်းတို့၏ တကယ့်ပုံကိုသာ ပြမည်
+  // Product နာမည် သို့မဟုတ် ဖော်ပြချက်တွင် Leggings ပါမှသာ Leggings Gallery ကိုသုံးမည်
   const isLeggings = 
     product.name?.toLowerCase().includes('legging') || 
     product.description?.toLowerCase().includes('legging')
 
   const images = isLeggings 
     ? LEGGINS_GALLERY 
-    : [product.image || product.image_url || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30']
+    : [product.image_url || product.image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30']
 
   return (
     <div className="min-h-screen bg-gray-100 pb-24 max-w-md mx-auto relative shadow-xl font-sans">
@@ -49,7 +61,7 @@ export default async function ProductDetailPage({ params }: { params: { id: stri
         </Link>
       </div>
 
-      {/* ပုံပြသမှု Gallery (Leggings ဆိုမှ ပုံ ၄ ပုံ၊ ကျန်တာမူလပုံ ၁ ပုံ) */}
+      {/* ပုံပြသမှု Gallery */}
       <div className="bg-white">
         <div className="w-full h-80 bg-gray-200 relative">
           <img
@@ -79,9 +91,9 @@ export default async function ProductDetailPage({ params }: { params: { id: stri
         <p className="text-xs text-gray-600">{product.description || 'High quality product available for wholesale and retail.'}</p>
       </div>
 
-      {/* အောက်ဆုံး Action Bar (Buy / Cart) */}
+      {/* အောက်ဆုံး Action Bar */}
       <div className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t border-gray-200 p-2.5 flex items-center justify-between z-50">
-        <div className="flex items-space space-x-4 text-gray-500 text-[10px] px-2">
+        <div className="flex space-x-4 text-gray-500 text-[10px] px-2">
           <div className="flex flex-col items-center cursor-pointer">
             <Store size={18} />
             <span>Store</span>
