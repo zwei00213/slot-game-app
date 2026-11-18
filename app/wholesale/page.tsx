@@ -128,7 +128,8 @@ export default function WholesalePage() {
                 key={item.id}
                 className="bg-white rounded-2xl p-3 shadow-sm border border-gray-100 flex gap-3 items-center"
               >
-                <div className="w-24 h-24 bg-gray-100 rounded-xl overflow-hidden shrink-0">
+                {/* ပုံကိုနှိပ်ပါက Product Detail သို့သွားရန် Link ထည့်သွင်းထားသည် */}
+                <Link href={`/products/${item.id}`} className="w-24 h-24 bg-gray-100 rounded-xl overflow-hidden shrink-0 block hover:opacity-90 transition">
                   <img
                     src={
                       item.image_url ||
@@ -137,13 +138,16 @@ export default function WholesalePage() {
                     alt={item.name}
                     className="w-full h-full object-cover"
                   />
-                </div>
+                </Link>
 
                 <div className="flex-1 flex flex-col justify-between">
                   <div>
-                    <h4 className="text-xs font-bold text-gray-800 line-clamp-2">
-                      {item.name}
-                    </h4>
+                    {/* ထုတ်ကုန်နာမည်ကို နှိပ်ပါက Product Detail သို့သွားရန် Link ထည့်သွင်းထားသည် */}
+                    <Link href={`/products/${item.id}`}>
+                      <h4 className="text-xs font-bold text-gray-800 line-clamp-2 hover:text-emerald-600 transition">
+                        {item.name}
+                      </h4>
+                    </Link>
                     <span className="text-[10px] text-gray-400">
                       #{item.product_no || item.id.slice(0, 4)}
                     </span>
