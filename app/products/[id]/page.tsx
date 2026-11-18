@@ -36,29 +36,19 @@ const PRODUCT_GALLERIES: { [key: string]: string[] } = {
   ]
 }
 
-export default async function ProductDetailPage({ params }: { params: { id: string } }) {
-  const { id } = params
+export default async function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  // Next.js App Router အသစ်များအတွက် params ကို await လုပ်ခြင်း
+  const resolvedParams = await params
+  const productId = resolvedParams.id
 
-  // Supabase မှ URL ထဲက id ဖြင့် တိုက်ရိုက်ဆွဲထုတ်ခြင်း
-  let { data: product, error } = await supabase
+  // Supabase မှ သက်ဆိုင်ရာ id ဖြင့် တိကျစွာ ဆွဲထုတ်ခြင်း
+  const { data: product, error } = await supabase
     .from('products')
     .select('*')
-    .eq('id', id)
+    .eq('id', productId)
     .single()
 
-  // အကယ်၍ အဲ့ဒီ id ဖြင့် မတွေ့ပါက ပထမဆုံးရနိုင်သော product ကို ယူမည်
   if (error || !product) {
-    const { data: allProducts } = await supabase
-      .from('products')
-      .select('*')
-      .limit(1)
-    
-    if (allProducts && allProducts.length > 0) {
-      product = allProducts[0]
-    }
-  }
-
-  if (!product) {
     return (
       <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4 font-sans">
         <h2 className="text-lg font-bold text-gray-800 mb-2">Product not found</h2>
@@ -69,7 +59,7 @@ export default async function ProductDetailPage({ params }: { params: { id: stri
     )
   }
 
-  // အမျိုးအစားအလိုက် ပုံ ၄ ပုံ ရွေးချယ်ခြင်း
+  // ထုတ်ကုန်အမည်အလိုက် သက်ဆိုင်ရာ အမျိုးအစားပုံ ၄ ပုံ ရွေးချယ်ခြင်း
   const name = product.name?.toLowerCase() || ''
   let images = PRODUCT_GALLERIES.default
 
@@ -94,7 +84,7 @@ export default async function ProductDetailPage({ params }: { params: { id: stri
         </Link>
       </div>
 
-      {/* အဓိက ပုံပြသမှု Gallery (Server Component ဖြစ်၍ ပထမပုံကို အဓိကပြမည်) */}
+      {/* အဓိက ပုံပြသမှု Gallery */}
       <div className="bg-white">
         <div className="w-full h-80 bg-gray-200 relative">
           <img
