@@ -13,11 +13,23 @@ const PRODUCT_GALLERIES: { [key: string]: string[] } = {
     'https://images.unsplash.com/photo-1539109136881-3be0616acf4b',
     'https://images.unsplash.com/photo-1550639525-c97d455acf70',
   ],
+  shoes: [
+    'https://images.unsplash.com/photo-1542291026-7eec264c27ff',
+    'https://images.unsplash.com/photo-1608256246200-53e635b5b65f',
+    'https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a',
+    'https://images.unsplash.com/photo-1560769629-975ec94e6a86',
+  ],
   watch: [
     'https://images.unsplash.com/photo-1523275335684-37898b6baf30',
     'https://images.unsplash.com/photo-1524805444758-089113d48a6d',
     'https://images.unsplash.com/photo-1533139502658-0198f920d8e8',
     'https://images.unsplash.com/photo-1508685096489-7aacd43bd3b1',
+  ],
+  bag: [
+    'https://images.unsplash.com/photo-1553062407-98eeb64c6a62',
+    'https://images.unsplash.com/photo-1548036328-c9fa89d128fa',
+    'https://images.unsplash.com/photo-1590874103328-eac38a683ce7',
+    'https://images.unsplash.com/photo-1584917865442-de89df76afd3',
   ],
   default: [
     'https://images.unsplash.com/photo-1523275335684-37898b6baf30',
@@ -53,13 +65,17 @@ export default function ProductDetailPage({ params }: { params: { id: string } }
 
       if (data) {
         setProduct(data)
-        // Product နာမည်အပေါ်မူတည်၍ သင့်လျော်သော Gallery ကို ရွေးမည်
         const name = data.name?.toLowerCase() || ''
         let images = PRODUCT_GALLERIES.default
-        if (name.includes('legging') || name.includes('pant')) {
+        
+        if (name.includes('legging') || name.includes('pant') || name.includes('trousers')) {
           images = PRODUCT_GALLERIES.leggings
+        } else if (name.includes('shoe') || name.includes('sneaker') || name.includes('boot') || name.includes('footwear')) {
+          images = PRODUCT_GALLERIES.shoes
         } else if (name.includes('watch') || name.includes('clock')) {
           images = PRODUCT_GALLERIES.watch
+        } else if (name.includes('bag') || name.includes('backpack') || name.includes('purse')) {
+          images = PRODUCT_GALLERIES.bag
         } else if (data.image_url) {
           images = [data.image_url, ...PRODUCT_GALLERIES.default.slice(1)]
         }
@@ -87,10 +103,14 @@ export default function ProductDetailPage({ params }: { params: { id: string } }
 
   const name = product.name?.toLowerCase() || ''
   let images = PRODUCT_GALLERIES.default
-  if (name.includes('legging') || name.includes('pant')) {
+  if (name.includes('legging') || name.includes('pant') || name.includes('trousers')) {
     images = PRODUCT_GALLERIES.leggings
+  } else if (name.includes('shoe') || name.includes('sneaker') || name.includes('boot') || name.includes('footwear')) {
+    images = PRODUCT_GALLERIES.shoes
   } else if (name.includes('watch') || name.includes('clock')) {
     images = PRODUCT_GALLERIES.watch
+  } else if (name.includes('bag') || name.includes('backpack') || name.includes('purse')) {
+    images = PRODUCT_GALLERIES.bag
   } else if (product.image_url) {
     images = [product.image_url, ...PRODUCT_GALLERIES.default.slice(1)]
   }
@@ -104,7 +124,7 @@ export default function ProductDetailPage({ params }: { params: { id: string } }
         </Link>
       </div>
 
-      {/* အဓိက ပုံပြသမှု Gallery (ပုံငယ်များကို နှိပ်၍ ပြောင်းလဲနိုင်သည်) */}
+      {/* အဓိက ပုံပြသမှု Gallery */}
       <div className="bg-white">
         <div className="w-full h-80 bg-gray-200 relative">
           <img
