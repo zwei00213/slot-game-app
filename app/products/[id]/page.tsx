@@ -1,324 +1,104 @@
-'use client'
-
-import { useState, useEffect, use } from 'react'
-import { useRouter } from 'next/navigation'
-import { 
-  ChevronLeft, 
-  Check, 
-  Plus, 
-  ShoppingCart, 
-  Star, 
-  ShieldCheck, 
-  Truck, 
-  RotateCcw,
-  Share2
-} from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import Link from 'next/link'
+import { ChevronLeft, ShoppingBag, Heart, Share2, Store, MessageCircle } from 'lucide-react'
 
-interface Product {
-  id: string
-  name: string
-  price: number
-  image_url?: string
-  images?: string[]
-  product_no?: string
-  category?: string
-  brand?: string
-  description?: string
-  specs?: Record<string, string>
-  stock?: number
-  rating?: number
-  reviews_count?: number
-}
-
-// သင့်ဘက်မှ ပေးပို့လာသော တိကျမှန်ကန်သော Leggings ပုံ ၄ ပုံ (Cloudinary URLs)
+// Leggings အတွက် သီးသန့် ဓာတ်ပုံ ၄ ပုံ (Gallery)
 const LEGGINS_GALLERY = [
-  'https://res.cloudinary.com/edsmh1bg/image/upload/f_auto,q_auto/61uH-BSPnHL._AC_SX342_',
-  'https://res.cloudinary.com/edsmh1bg/image/upload/f_auto,q_auto/61b9-DU5OlL._AC_SX342_',
-  'https://res.cloudinary.com/edsmh1bg/image/upload/f_auto,q_auto/61oMTuMqpdL._AC_SX342_',
-  'https://res.cloudinary.com/edsmh1bg/image/upload/f_auto,q_auto/61NvOsRXSAL._AC_SX342_',
+  'https://images.unsplash.com/photo-1506630448388-4e683c67ddb0',
+  'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f',
+  'https://images.unsplash.com/photo-1539109136881-3be0616acf4b',
+  'https://images.unsplash.com/photo-1550639525-c97d455acf70',
 ]
 
-export default function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const resolvedParams = use(params)
-  const router = useRouter()
-  const [product, setProduct] = useState<Product | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [isListed, setIsListed] = useState(false)
-  const [ordering, setOrdering] = useState(false)
-  const [userId, setUserId] = useState<string | null>(null)
-  
-  const [selectedImageIndex, setSelectedImageIndex] = useState(0)
-  const [quantity, setQuantity] = useState(1)
+export default async function ProductDetailPage({ params }: { params: { id: string } }) {
+  const { id } = params
 
-  useEffect(() => {
-    async function loadProduct() {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (session?.user) {
-        setUserId(session.user.id)
-        const { data: listed } = await supabase
-          .from('user_products')
-          .select('*')
-          .eq('user_id', session.user.id)
-          .eq('product_id', resolvedParams.id)
-          .single()
-        if (listed) setIsListed(true)
-      }
+  // Supabase မှ သက်ဆိုင်ရာ Product အချက်အလက်ကို ဆွဲထုတ်ခြင်း
+  const { data: product, error } = await supabase
+    .from('products')
+    .select('*')
+    .eq('id', id)
+    .single()
 
-      const { data } = await supabase
-        .from('products')
-        .select('*')
-        .eq('id', resolvedParams.id)
-        .single()
-
-      if (data) setProduct(data)
-      setLoading(false)
-    }
-    loadProduct()
-  }, [resolvedParams.id])
-
-  const handleListToStore = async () => {
-    if (!userId || !product || isListed) return
-    const { error } = await supabase
-      .from('user_products')
-      .insert({ user_id: userId, product_id: product.id })
-    if (!error) setIsListed(true)
-  }
-
-  const handleBuyNow = async () => {
-    if (!userId || !product) {
-      router.push('/login')
-      return
-    }
-
-    setOrdering(true)
-    const { error } = await supabase.from('orders').insert({
-      user_id: userId,
-      product_id: product.id,
-      product_name: product.name,
-      price: product.price * quantity,
-      quantity: quantity,
-      status: 'Pending'
-    })
-
-    setOrdering(false)
-
-    if (!error) {
-      alert('Order placed successfully!')
-      router.push('/orders')
-    } else {
-      alert('Failed to place order. Please try again.')
-    }
-  }
-
-  if (loading) {
+  if (error || !product) {
     return (
-      <div className="min-h-screen bg-gray-100 flex items-center justify-center text-xs text-gray-500">
-        Loading product details...
+      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
+        <h2 className="text-lg font-bold text-gray-800 mb-2">Product not found</h2>
+        <Link href="/" className="text-xs bg-green-600 text-white px-4 py-2 rounded-full">
+          Back to Home
+        </Link>
       </div>
     )
   }
 
-  if (!product) {
-    return (
-      <div className="min-h-screen bg-gray-100 flex items-center justify-center text-xs text-gray-500">
-        Product not found.
-      </div>
-    )
-  }
+  // Product နာမည် သို့မဟုတ် ဖော်ပြချက်တွင် Leggings ပါမှသာ Leggings Gallery ကိုသုံးမည်၊ ကျန်ထုတ်ကုန်များအတွက် ၎င်းတို့၏ တကယ့်ပုံကိုသာ ပြမည်
+  const isLeggings = 
+    product.name?.toLowerCase().includes('legging') || 
+    product.description?.toLowerCase().includes('legging')
 
-  const isLeggings = product.name?.toLowerCase().includes('leggings')
-  const galleryImages = isLeggings 
+  const images = isLeggings 
     ? LEGGINS_GALLERY 
-    : (product.images && product.images.length > 0
-        ? product.images
-        : product.image_url
-          ? [product.image_url, ...LEGGINS_GALLERY.slice(1)]
-          : LEGGINS_GALLERY)
-
-  const displaySpecs = product.specs || {
-    'Brand': product.brand || 'Official Partner',
-    'Category': product.category || 'Clothing & Apparel',
-    'Model No.': product.product_no || product.id.slice(0, 8).toUpperCase(),
-    'Condition': 'Brand New (Wholesale Certified)',
-    'Warranty': '1 Year Manufacturer Warranty'
-  }
+    : [product.image || product.image_url || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30']
 
   return (
-    <div className="min-h-screen bg-gray-100 max-w-md mx-auto font-sans shadow-xl flex flex-col pb-24">
-      {/* Top Header */}
-      <div className="bg-[#389e0d] text-white px-4 py-3.5 flex items-center justify-between sticky top-0 z-20 shadow-md">
-        <button onClick={() => router.back()} className="p-1 hover:bg-white/10 rounded-full transition">
-          <ChevronLeft size={22} />
-        </button>
-        <h1 className="text-sm font-bold truncate px-2">Product Details</h1>
-        <button 
-          onClick={() => navigator.clipboard?.writeText(window.location.href)}
-          className="p-1 hover:bg-white/10 rounded-full transition"
-          title="Copy Link"
-        >
-          <Share2 size={18} />
-        </button>
+    <div className="min-h-screen bg-gray-100 pb-24 max-w-md mx-auto relative shadow-xl font-sans">
+      {/* နှာခေါင်းစီး Header & Back Button */}
+      <div className="absolute top-3 left-3 z-20">
+        <Link href="/" className="w-8 h-8 bg-white/80 backdrop-blur rounded-full flex items-center justify-center shadow text-gray-700">
+          <ChevronLeft size={20} />
+        </Link>
       </div>
 
-      {/* 1. Gallery & Multi-Image Section */}
-      <div className="bg-white pb-3">
-        <div className="relative h-80 bg-gray-50 flex items-center justify-center overflow-hidden border-b border-gray-100">
+      {/* ပုံပြသမှု Gallery (Leggings ဆိုမှ ပုံ ၄ ပုံ၊ ကျန်တာမူလပုံ ၁ ပုံ) */}
+      <div className="bg-white">
+        <div className="w-full h-80 bg-gray-200 relative">
           <img
-            src={galleryImages[selectedImageIndex]}
-            alt={`${product.name} - view ${selectedImageIndex + 1}`}
-            className="w-full h-full object-contain p-2 transition-all duration-300"
+            src={images[0]}
+            alt={product.name}
+            className="w-full h-full object-cover"
           />
-          <span className="absolute bottom-2 right-3 bg-black/60 text-white text-[10px] px-2 py-0.5 rounded-full">
-            {selectedImageIndex + 1} / {galleryImages.length}
-          </span>
         </div>
-
-        <div className="flex gap-2.5 px-4 pt-3 overflow-x-auto">
-          {galleryImages.map((imgUrl, idx) => (
-            <button
-              key={idx}
-              onClick={() => setSelectedImageIndex(idx)}
-              className={`w-16 h-16 rounded-lg overflow-hidden border-2 flex-shrink-0 transition ${
-                selectedImageIndex === idx
-                  ? 'border-[#389e0d] ring-2 ring-emerald-500/20'
-                  : 'border-gray-200 opacity-70 hover:opacity-100'
-              }`}
-            >
-              <img src={imgUrl} alt={`Thumbnail ${idx + 1}`} className="w-full h-full object-cover" />
-            </button>
-          ))}
-        </div>
-
-        <div className="p-4 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-[#389e0d] hover:underline">
-              Visit the {product.brand || 'Official'} Store
-            </span>
-            <span className="text-[10px] text-gray-400">#{product.product_no || product.id.slice(0, 6)}</span>
+        {images.length > 1 && (
+          <div className="grid grid-cols-4 gap-1 p-2 bg-white">
+            {images.map((img: string, idx: number) => (
+              <div key={idx} className="h-16 bg-gray-100 rounded overflow-hidden border border-gray-200">
+                <img src={img} alt="" className="w-full h-full object-cover" />
+              </div>
+            ))}
           </div>
-
-          <h2 className="text-sm font-bold text-gray-900 leading-snug">{product.name}</h2>
-
-          <div className="flex items-center gap-1.5 text-xs">
-            <span className="font-bold text-gray-700">{product.rating || '4.8'}</span>
-            <div className="flex text-amber-400">
-              {[...Array(5)].map((_, i) => (
-                <Star key={i} size={13} fill="currentColor" />
-              ))}
-            </div>
-            <span className="text-gray-400 text-[11px]">({product.reviews_count || 128} ratings)</span>
-          </div>
-
-          <div className="pt-1 border-t border-gray-100 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-emerald-700">${product.price.toFixed(2)}</span>
-            <span className="text-xs text-gray-400 line-through">${(product.price * 1.2).toFixed(2)}</span>
-            <span className="text-[10px] font-bold bg-red-100 text-red-600 px-1.5 py-0.5 rounded">
-              -17% OFF
-            </span>
-          </div>
-
-          <div className="pt-2 flex items-center justify-between">
-            <span className="text-xs font-semibold text-emerald-600">
-              {product.stock === 0 ? 'Out of Stock' : 'In Stock (Ready to Ship)'}
-            </span>
-
-            <div className="flex items-center border border-gray-300 rounded-lg overflow-hidden text-xs">
-              <button
-                onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                className="px-2.5 py-1 bg-gray-50 hover:bg-gray-100 font-bold"
-              >
-                -
-              </button>
-              <span className="px-3 py-1 font-semibold bg-white">{quantity}</span>
-              <button
-                onClick={() => setQuantity(quantity + 1)}
-                className="px-2.5 py-1 bg-gray-50 hover:bg-gray-100 font-bold"
-              >
-                +
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Trust Badges */}
-      <div className="bg-white mt-2 px-4 py-3 grid grid-cols-3 gap-2 text-center border-y border-gray-100">
-        <div className="flex flex-col items-center gap-1">
-          <Truck size={18} className="text-[#389e0d]" />
-          <span className="text-[10px] text-gray-600 font-medium">Fast Delivery</span>
-        </div>
-        <div className="flex flex-col items-center gap-1">
-          <ShieldCheck size={18} className="text-[#389e0d]" />
-          <span className="text-[10px] text-gray-600 font-medium">Verified Quality</span>
-        </div>
-        <div className="flex flex-col items-center gap-1">
-          <RotateCcw size={18} className="text-[#389e0d]" />
-          <span className="text-[10px] text-gray-600 font-medium">7-Day Return</span>
-        </div>
-      </div>
-
-      {/* 3. Specifications Table */}
-      <div className="p-4 mt-2 bg-white space-y-2.5">
-        <h3 className="text-xs font-bold text-gray-800 uppercase tracking-wide">Product Specifications</h3>
-        <div className="border border-gray-200 rounded-lg overflow-hidden text-xs">
-          {Object.entries(displaySpecs).map(([key, value], index) => (
-            <div 
-              key={key} 
-              className={`flex ${index % 2 === 0 ? 'bg-gray-50' : 'bg-white'} border-b last:border-b-0 border-gray-200`}
-            >
-              <div className="w-2/5 p-2.5 font-medium text-gray-600 border-r border-gray-200">{key}</div>
-              <div className="w-3/5 p-2.5 text-gray-800">{value}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* 4. Description */}
-      <div className="p-4 mt-2 bg-white flex-1 space-y-2">
-        <h3 className="text-xs font-bold text-gray-800 uppercase tracking-wide">About this item</h3>
-        {product.description ? (
-          <p className="text-xs text-gray-600 leading-relaxed whitespace-pre-line">{product.description}</p>
-        ) : (
-          <ul className="list-disc pl-4 space-y-1.5 text-xs text-gray-600 leading-relaxed">
-            <li>Official wholesale certified product with strict quality inspection.</li>
-            <li>Premium build durability designed for daily commercial and personal use.</li>
-            <li>Direct merchant synchronization and fast order fulfillment support.</li>
-            <li>Includes standard manufacturer packaging and user manual.</li>
-          </ul>
         )}
       </div>
 
-      {/* Bottom Action Buttons */}
-      <div className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white p-3 border-t border-gray-200 flex gap-2 z-50">
-        <button
-          onClick={handleListToStore}
-          disabled={isListed}
-          className={`flex-1 py-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition shadow-sm ${
-            isListed
-              ? 'bg-red-600 text-white cursor-not-allowed'
-              : 'bg-emerald-50 text-[#389e0d] hover:bg-emerald-100 border border-emerald-200'
-          }`}
-        >
-          {isListed ? (
-            <>
-              <Check size={15} /> Listed
-            </>
-          ) : (
-            <>
-              <Plus size={15} /> List to Store
-            </>
-          )}
-        </button>
+      {/* ကုန်ပစ္စည်းအသေးစိတ် အချက်အလက်များ */}
+      <div className="p-3 bg-white mt-2 space-y-2">
+        <div className="flex items-baseline justify-between">
+          <span className="text-2xl font-black text-red-600">${product.price}</span>
+          <span className="text-[10px] text-gray-400">Stock: {product.stock || 'In Stock'}</span>
+        </div>
+        <h1 className="text-sm font-bold text-gray-900 leading-snug">{product.name}</h1>
+        <p className="text-xs text-gray-600">{product.description || 'High quality product available for wholesale and retail.'}</p>
+      </div>
 
-        <button
-          onClick={handleBuyNow}
-          disabled={ordering}
-          className="flex-1 py-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 bg-[#389e0d] hover:bg-emerald-700 text-white transition shadow-sm"
-        >
-          <ShoppingCart size={15} />
-          {ordering ? 'Processing...' : `Buy Now ($${(product.price * quantity).toFixed(2)})`}
-        </button>
+      {/* အောက်ဆုံး Action Bar (Buy / Cart) */}
+      <div className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t border-gray-200 p-2.5 flex items-center justify-between z-50">
+        <div className="flex items-space space-x-4 text-gray-500 text-[10px] px-2">
+          <div className="flex flex-col items-center cursor-pointer">
+            <Store size={18} />
+            <span>Store</span>
+          </div>
+          <div className="flex flex-col items-center cursor-pointer">
+            <MessageCircle size={18} />
+            <span>Chat</span>
+          </div>
+        </div>
+        <div className="flex space-x-2">
+          <button className="bg-amber-500 text-white text-xs font-bold px-4 py-2 rounded-full shadow hover:bg-amber-600 transition">
+            Add to Cart
+          </button>
+          <button className="bg-red-600 text-white text-xs font-bold px-5 py-2 rounded-full shadow hover:bg-red-700 transition">
+            Buy Now
+          </button>
+        </div>
       </div>
     </div>
   )
