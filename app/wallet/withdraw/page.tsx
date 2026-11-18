@@ -19,7 +19,6 @@ export default function WithdrawPage() {
     async function fetchBalance() {
       const { data: { session } } = await supabase.auth.getSession()
       if (session?.user) {
-        // wallets table မှ balance ကို တိုက်ရိုက်ဆွဲထုတ်ခြင်း
         const { data, error } = await supabase
           .from('wallets')
           .select('balance')
@@ -62,12 +61,11 @@ export default function WithdrawPage() {
         return
       }
 
-      // Withdrawals ဇယားထဲသို့ ထည့်သွင်းခြင်း
+      // 'coin' column မပါဘဲ withdrawals ဇယားသို့ ဒေတာထည့်သွင်းခြင်း
       const { error: wdError } = await supabase.from('withdrawals').insert([
         {
           user_id: session.user.id,
           amount: withdrawAmount,
-          coin: selectedCurrency,
           network: network,
           address: address,
           status: 'pending'
