@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import {
   Users, Wallet, ShoppingBag, ArrowDownCircle, ArrowUpCircle,
   MessageSquare, CheckCircle, XCircle, Search, RefreshCw,
-  ShieldCheck, DollarSign, LogOut, Edit3, Lock, UserCheck, Send, Settings
+  ShieldCheck, DollarSign, LogOut, Edit3, Lock, UserCheck, Send, Settings, Image as ImageIcon, Loader2
 } from 'lucide-react'
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
@@ -38,6 +38,8 @@ export default function MasterAdminControlPage() {
 
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
   const [replyText, setReplyText] = useState('')
+  const [isUploadingImage, setIsUploadingImage] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
   const chatBottomRef = useRef<HTMLDivElement | null>(null)
 
   const [depositAddress, setDepositAddress] = useState('TRC20: Txxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
@@ -61,7 +63,10 @@ export default function MasterAdminControlPage() {
         { event: '*', schema: 'public', table: 'support_messages' },
         (payload: any) => {
           if (payload.eventType === 'INSERT') {
-            setMessages((prev: any[]) => [...prev, payload.new])
+            setMessages((prev: any[]) => {
+              if (prev.some((m: any) => m.id === payload.new.id)) return prev
+              return [...prev, payload.new]
+            })
           }
         }
       )
@@ -182,19 +187,37 @@ export default function MasterAdminControlPage() {
     }
   }
 
+  // Database ထဲမှ မူလ Balance ကို တိုက်ရိုက်ဆွဲထုတ်ပြီး ပေါင်းထည့်ပေးသော Deposit အတည်ပြုခြင်း
   const handleDepositAction = async (dep: any, status: 'approved' | 'rejected') => {
     const { error } = await supabase.from('transactions').update({ status }).eq('id', dep.id)
     if (!error) {
       if (status === 'approved') {
-        const targetWallet = wallets.find((w: any) => w.user_id === dep.user_id)
-        const currentBal = targetWallet ? Number(targetWallet.balance) : 0
-        await supabase
+        const depositAmount = Number(dep.amount || dep.total_amount || 0)
+
+        const { data: walletData, error: walletErr } = await supabase
           .from('wallets')
-          .update({ balance: currentBal + Number(dep.amount || dep.total_amount || 0) })
+          .select('balance')
           .eq('user_id', dep.user_id)
+          .single()
+
+        if (walletData && !walletErr) {
+          const currentBal = Number(walletData.balance || 0)
+          const updatedBal = currentBal + depositAmount
+
+          await supabase
+            .from('wallets')
+            .update({ balance: updatedBal })
+            .eq('user_id', dep.user_id)
+        } else {
+          await supabase
+            .from('wallets')
+            .insert([{ user_id: dep.user_id, balance: depositAmount }])
+        }
       }
       alert(`Deposit ကို ${status.toUpperCase()} လုပ်ပြီးပါပြီ။`)
       fetchAllData()
+    } else {
+      alert('Error updating transaction: ' + error.message)
     }
   }
 
@@ -202,8 +225,13 @@ export default function MasterAdminControlPage() {
     const { error } = await supabase.from('withdrawals').update({ status }).eq('id', wd.id)
     if (!error) {
       if (status === 'rejected') {
-        const targetWallet = wallets.find((w: any) => w.user_id === wd.user_id)
-        const currentBal = targetWallet ? Number(targetWallet.balance) : 0
+        const { data: walletData } = await supabase
+          .from('wallets')
+          .select('balance')
+          .eq('user_id', wd.user_id)
+          .single()
+
+        const currentBal = walletData ? Number(walletData.balance || 0) : 0
         await supabase
           .from('wallets')
           .update({ balance: currentBal + Number(wd.amount) })
@@ -242,6 +270,67 @@ export default function MasterAdminControlPage() {
         if (prev.some((m: any) => m.id === data.id)) return prev
         return [...prev, data]
       })
+    }
+  }
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file || !selectedUserId) return
+
+    setIsUploadingImage(true)
+    try {
+      const fileExt = file.name.split('.').pop()
+      const fileName = `admin_${Date.now()}.${fileExt}`
+      const filePath = `chat/${fileName}`
+
+      let bucketName = 'chat-images'
+      let { error: uploadError } = await supabase.storage
+        .from(bucketName)
+        .upload(filePath, file)
+
+      if (uploadError) {
+        bucketName = 'products'
+        const retry = await supabase.storage
+          .from(bucketName)
+          .upload(filePath, file)
+        if (retry.error) throw retry.error
+      }
+
+      const { data: publicUrlData } = supabase.storage
+        .from(bucketName)
+        .getPublicUrl(filePath)
+
+      const imageUrl = publicUrlData.publicUrl
+      const targetMsg = messages.find((m: any) => m.user_id === selectedUserId)
+
+      const { data, error }: any = await supabase
+        .from('support_messages')
+        .insert([
+          {
+            user_id: selectedUserId,
+            user_email: targetMsg?.user_email || 'customer@wholesale.com',
+            sender: 'admin',
+            message: '[Image]',
+            image_url: imageUrl,
+            is_read: false,
+          },
+        ])
+        .select()
+        .single()
+
+      if (error) throw error
+
+      if (data) {
+        setMessages((prev: any[]) => {
+          if (prev.some((m: any) => m.id === data.id)) return prev
+          return [...prev, data]
+        })
+      }
+    } catch (err: any) {
+      alert('ပုံပို့ရာတွင် အခက်အခဲရှိနေပါသည်: ' + (err.message || 'Storage bucket စစ်ဆေးပါ'))
+    } finally {
+      setIsUploadingImage(false)
+      if (fileInputRef.current) fileInputRef.current.value = ''
     }
   }
 
@@ -562,7 +651,24 @@ export default function MasterAdminControlPage() {
                   <div ref={chatBottomRef} />
                 </div>
 
-                <form onSubmit={handleSendReply} className="flex space-x-2 border-t pt-3 bg-white p-2 rounded-xl shadow-sm">
+                <form onSubmit={handleSendReply} className="flex items-center space-x-2 border-t pt-3 bg-white p-2 rounded-xl shadow-sm">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    ref={fileInputRef}
+                    onChange={handleImageUpload}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={!selectedUserId || isUploadingImage}
+                    onClick={() => fileInputRef.current?.click()}
+                    title="ပုံပို့မည်"
+                    className="p-2 text-gray-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-xl transition disabled:opacity-40"
+                  >
+                    {isUploadingImage ? <Loader2 size={18} className="animate-spin text-emerald-600" /> : <ImageIcon size={18} />}
+                  </button>
+
                   <input
                     type="text"
                     placeholder="ကုန်သည်ထံသို့ စာပြန်ရန် ရိုက်ထည့်ပါ..."
@@ -633,26 +739,36 @@ export default function MasterAdminControlPage() {
                     <th className="px-5 py-3">Order ID</th>
                     <th className="px-5 py-3">User ID</th>
                     <th className="px-5 py-3">ပမာဏ</th>
-                    <th className="px-5 py-3">Status ပြောင်းရန်</th>
+                    <th className="px-5 py-3">အခြေအနေ</th>
+                    <th className="px-5 py-3 text-right">ပြောင်းလဲရန်</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {orders.map((order: any) => (
-                    <tr key={order.id}>
-                      <td className="px-5 py-3 font-mono">{order.id?.toString().slice(0, 8)}</td>
-                      <td className="px-5 py-3 font-bold">{order.user_id?.slice(0, 8).toUpperCase()}</td>
-                      <td className="px-5 py-3 font-bold">${Number(order.total_amount || order.price || 0).toFixed(2)}</td>
-                      <td className="px-5 py-3">
-                        <select value={order.status || 'payment'} onChange={(e) => handleOrderStatusChange(order.id, e.target.value)} className="border border-gray-300 rounded px-2.5 py-1 text-xs">
-                          <option value="payment">Payment</option>
-                          <option value="shipment">Shipment</option>
-                          <option value="delivery">Delivery</option>
-                          <option value="review">Review</option>
-                          <option value="refund">Refund</option>
-                        </select>
-                      </td>
-                    </tr>
-                  ))}
+                  {orders.length === 0 ? (
+                    <tr><td colSpan={5} className="px-5 py-6 text-center text-gray-400">အော်ဒါမှတ်တမ်း မရှိသေးပါ။</td></tr>
+                  ) : (
+                    orders.map((ord: any) => (
+                      <tr key={ord.id} className="hover:bg-gray-50">
+                        <td className="px-5 py-3 font-mono">{ord.id?.slice(0, 8)}</td>
+                        <td className="px-5 py-3 font-bold">{ord.user_id?.slice(0, 8).toUpperCase()}</td>
+                        <td className="px-5 py-3 font-bold text-emerald-600">${Number(ord.total_amount || ord.amount || 0).toFixed(2)}</td>
+                        <td className="px-5 py-3">{ord.status || 'pending'}</td>
+                        <td className="px-5 py-3 text-right">
+                          <select
+                            value={ord.status || 'pending'}
+                            onChange={(e) => handleOrderStatusChange(ord.id, e.target.value)}
+                            className="border border-gray-300 rounded-lg px-2 py-1 text-xs"
+                          >
+                            <option value="pending">Pending</option>
+                            <option value="processing">Processing</option>
+                            <option value="shipped">Shipped</option>
+                            <option value="completed">Completed</option>
+                            <option value="cancelled">Cancelled</option>
+                          </select>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -662,45 +778,40 @@ export default function MasterAdminControlPage() {
         {/* SETTINGS */}
         {activeTab === 'settings' && (
           <div className="bg-white rounded-xl shadow-sm p-5 space-y-4">
-            <h2 className="font-bold text-gray-800 text-sm border-b pb-3">Admin လုပ်ပိုင်ခွင့်နှင့် ငွေသွင်းဆက်တင်များ</h2>
+            <h2 className="font-bold text-gray-800 text-sm">Admin ဆက်တင်များ</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
               <div>
-                <label className="font-semibold text-gray-600 block mb-1">လက်ရှိ Admin Username</label>
-                <input type="text" disabled value={ADMIN_CREDENTIALS.username} className="w-full px-3 py-2 bg-gray-100 border rounded-lg font-bold text-gray-700" />
+                <label className="block text-gray-600 mb-1">Deposit Wallet Address</label>
+                <input type="text" value={depositAddress} onChange={(e) => setDepositAddress(e.target.value)} className="w-full border border-gray-300 rounded-lg px-3 py-2" />
               </div>
               <div>
-                <label className="font-semibold text-gray-600 block mb-1">အနည်းဆုံး ငွေသွင်းပမာဏ (Min Deposit $)</label>
-                <input type="number" value={minDeposit} onChange={(e) => setMinDeposit(e.target.value)} className="w-full px-3 py-2 border rounded-lg" />
-              </div>
-              <div className="md:col-span-2">
-                <label className="font-semibold text-gray-600 block mb-1">ဆိုင်၏ Crypto Deposit Wallet လိပ်စာ</label>
-                <input type="text" value={depositAddress} onChange={(e) => setDepositAddress(e.target.value)} className="w-full px-3 py-2 border rounded-lg font-mono" />
+                <label className="block text-gray-600 mb-1">Minimum Deposit ($)</label>
+                <input type="number" value={minDeposit} onChange={(e) => setMinDeposit(e.target.value)} className="w-full border border-gray-300 rounded-lg px-3 py-2" />
               </div>
             </div>
-            <button onClick={() => alert('Admin ဆက်တင်များ သိမ်းဆည်းပြီးပါပြီ။')} className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-xs font-semibold hover:bg-emerald-700">ဆက်တင်များ သိမ်းဆည်းမည်</button>
           </div>
         )}
       </div>
 
+      {/* EDIT BALANCE MODAL */}
       {editingWallet && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl space-y-4">
-            <h3 className="font-bold text-gray-900 text-base">User Balance & Deposit ပမာဏ ပြင်ဆင်ရန်</h3>
-            <div className="bg-gray-50 p-3 rounded-xl text-xs space-y-1">
-              <div>User ID: <span className="font-bold">{editingWallet.user_id?.slice(0, 8).toUpperCase()}</span></div>
-              <div>လက်ရှိ Balance: <span className="font-bold text-emerald-600">${Number(editingWallet.balance || 0).toFixed(2)}</span></div>
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-gray-600 block mb-1">ငွေပမာဏ ထပ်ပေါင်းထည့်ရန် (+ Add Deposit $)</label>
-              <input type="number" step="0.01" placeholder="ဥပမာ - 100" value={addAmount} onChange={(e) => setAddAmount(e.target.value)} className="w-full px-3 py-2 border border-emerald-300 rounded-lg text-sm font-bold text-emerald-700" />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-gray-600 block mb-1">စုစုပေါင်း Balance ကို တိုက်ရိုက်ပြောင်းရန် ($)</label>
-              <input type="number" step="0.01" value={newBalance} disabled={addAmount !== ''} onChange={(e) => setNewBalance(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm font-bold disabled:bg-gray-100" />
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-xl">
+            <h3 className="font-bold text-gray-900 text-sm">User Balance ပြင်ဆင်ရန်</h3>
+            <p className="text-xs text-gray-500">User: {editingWallet.user_id?.slice(0, 8).toUpperCase()}</p>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block text-gray-600 mb-1">တိုက်ရိုက်ပြောင်းလဲမည့် ပမာဏ ($)</label>
+                <input type="number" value={newBalance} onChange={(e) => { setNewBalance(e.target.value); setAddAmount('') }} className="w-full border border-gray-300 rounded-lg px-3 py-2" />
+              </div>
+              <div>
+                <label className="block text-gray-600 mb-1">သို့မဟုတ် လက်ကျန်ပေါ် ထပ်ပေါင်းမည့် ပမာဏ (+ $)</label>
+                <input type="number" placeholder="ဥပမာ - 500" value={addAmount} onChange={(e) => setAddAmount(e.target.value)} className="w-full border border-gray-300 rounded-lg px-3 py-2" />
+              </div>
             </div>
             <div className="flex justify-end space-x-2 pt-2">
-              <button onClick={() => setEditingWallet(null)} className="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg">ပယ်ဖျက်မည်</button>
-              <button onClick={handleSaveBalance} className="px-4 py-2 text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 rounded-lg">အတည်ပြု သိမ်းဆည်းမည်</button>
+              <button onClick={() => setEditingWallet(null)} className="px-4 py-2 text-xs text-gray-600 hover:bg-gray-100 rounded-lg">ပယ်ဖျက်မည်</button>
+              <button onClick={handleSaveBalance} className="px-4 py-2 text-xs bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-700">သိမ်းဆည်းမည်</button>
             </div>
           </div>
         </div>
