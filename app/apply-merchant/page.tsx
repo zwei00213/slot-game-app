@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { ChevronLeft, Image as ImageIcon, Loader2, CheckCircle2, Clock, AlertCircle } from 'lucide-react'
 
-// Admin သတ်မှတ်ထားသော သီးသန့် Invitation Code
 const ADMIN_INVITATION_CODE = 'AMZ1994'
 
 export default function ApplyMerchantPage() {
@@ -107,7 +106,7 @@ export default function ApplyMerchantPage() {
       onUploaded(data.publicUrl)
     } catch (err: any) {
       setIsError(true)
-      setMessage('ပုံတင်ရာတွင် အမှားရှိနေပါသည်: ' + (err.message || 'Upload failed'))
+      setMessage('Image upload failed: ' + (err.message || 'Upload failed'))
     } finally {
       setUploadingField(null)
     }
@@ -119,19 +118,19 @@ export default function ApplyMerchantPage() {
 
     if (!businessName.trim() || !contact.trim() || !idNumber.trim() || !merchantClassification.trim() || !address.trim()) {
       setIsError(true)
-      setMessage('လိုအပ်သော အချက်အလက်များကို ပြည့်စုံစွာ ဖြည့်သွင်းပါ။')
+      setMessage('Please fill in all required fields.')
       return
     }
 
     if (!invitationCode.trim()) {
       setIsError(true)
-      setMessage('Admin Invitation Code ထည့်သွင်းရန် လိုအပ်ပါသည်။')
+      setMessage('Please enter the invitation code.')
       return
     }
 
     if (invitationCode.trim().toUpperCase() !== ADMIN_INVITATION_CODE.toUpperCase()) {
       setIsError(true)
-      setMessage('Invitation Code မှားယွင်းနေပါသည်။ Admin ပေးထားသော ကုတ်အမှန်ကိုသာ ထည့်သွင်းပါ။')
+      setMessage('Invalid invitation code. Please enter a valid invitation code.')
       return
     }
 
@@ -175,10 +174,12 @@ export default function ApplyMerchantPage() {
       }
 
       setIsError(false)
-      setMessage('လျှောက်လွှာ တင်သွင်းပြီးပါပြီ။ Admin အတည်ပြုပြီးမှ Verified ဖြစ်ပြီး Wholesale ကို အသုံးပြုနိုင်ပါမည်။')
+      setMessage(
+        'Your application has been submitted. Once verified with the invitation code, you will become Verified and able to use Wholesale. It will be approved within a few minutes.'
+      )
     } catch (err: any) {
       setIsError(true)
-      setMessage('တင်သွင်းရာတွင် အမှားရှိနေပါသည်: ' + (err.message || 'Submit failed'))
+      setMessage('Submission failed: ' + (err.message || 'Submit failed'))
     } finally {
       setSubmitting(false)
     }
@@ -203,13 +204,13 @@ export default function ApplyMerchantPage() {
         {existingApp?.status === 'approved' && (
           <div className="px-4 py-3 bg-emerald-50 text-emerald-700 flex items-center gap-2 font-semibold">
             <CheckCircle2 size={16} />
-            <span>Merchant Verified (Admin Confirmed)</span>
+            <span>Merchant Verified</span>
           </div>
         )}
         {existingApp?.status === 'pending' && (
           <div className="px-4 py-3 bg-amber-50 text-amber-700 flex items-center gap-2 font-semibold">
             <Clock size={16} />
-            <span>Pending Admin Confirmation</span>
+            <span>Pending Verification</span>
           </div>
         )}
 
@@ -276,7 +277,7 @@ export default function ApplyMerchantPage() {
             type="text"
             value={invitationCode}
             onChange={(e) => setInvitationCode(e.target.value)}
-            placeholder="Enter Admin invitation code"
+            placeholder="Please enter the invitation code"
             className="flex-1 bg-transparent text-gray-800 placeholder-gray-300 focus:outline-none font-mono"
           />
         </div>
