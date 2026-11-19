@@ -2,8 +2,8 @@
 
 import { useState, useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { ChevronLeft, Share2, Check, Store, Package, Eye, Star, ShoppingBag, Ban } from 'lucide-react'
 import Link from 'next/link'
-import { ChevronLeft, Share2, Check, Store, Package, Eye, Star, ShoppingBag } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 
 interface Product {
@@ -25,6 +25,7 @@ function StoreContent() {
   const [browseCount, setBrowseCount] = useState(0)
   const [storeProducts, setStoreProducts] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
+  const [isRemovedStore, setIsRemovedStore] = useState(false)
 
   useEffect(() => {
     async function loadStoreData() {
@@ -34,8 +35,10 @@ function StoreContent() {
       let targetUid = currentUid
 
       if (sharedShortId) {
-        const { data: statsList } = await supabase.from('store_stats').select('user_id, browse_count')
-        const matched = statsList?.find(s => s.user_id.startsWith(sharedShortId))
+        const { data: statsList } = await supabase
+          .from('store_stats')
+          .select('user_id, browse_count, is_removed')
+        const matched = statsList?.find((s: any) => String(s.user_id || '').startsWith(sharedShortId))
         if (matched) {
           targetUid = matched.user_id
         }
@@ -49,29 +52,45 @@ function StoreContent() {
       setStoreId(targetUid)
       setStoreName(`Store #${targetUid.slice(0, 6)}`)
 
+      // store_stats စစ်ဆေးခြင်း (is_removed ဖြစ်နေပါက ဆိုင်မရှိတော့ကြောင်း ပြရန်)
       const { data: stats } = await supabase
         .from('store_stats')
-        .select('browse_count')
+        .select('browse_count, is_removed')
         .eq('user_id', targetUid)
-        .single()
+        .maybeSingle()
 
-      if (stats) {
-        setBrowseCount(stats.browse_count || 0)
-        await supabase
-          .from('store_stats')
-          .update({ browse_count: (stats.browse_count || 0) + 1 })
-          .eq('user_id', targetUid)
-      } else {
-        await supabase.from('store_stats').upsert({ user_id: targetUid, browse_count: 1 })
+      if (stats?.is_removed) {
+        setIsRemovedStore(true)
+        setStoreProducts([])
+        setLoading(false)
+        return
       }
 
+      // user_products ရှိ/မရှိ စစ်ဆေးခြင်း
       const { data: userProds } = await supabase
         .from('user_products')
         .select('product_id')
         .eq('user_id', targetUid)
 
+      // store_stats row မရှိဘဲ user_products လည်း မရှိပါက ဆိုင်ဖယ်ရှားခံထားရသော/မဖွင့်ရသေးသော အခြေအနေအဖြစ် သတ်မှတ်ခြင်း
+      if (!stats && (!userProds || userProds.length === 0)) {
+        setIsRemovedStore(true)
+        setStoreProducts([])
+        setLoading(false)
+        return
+      }
+
+      if (stats) {
+        const currentViews = Number(stats.browse_count || 0)
+        setBrowseCount(currentViews)
+        await supabase
+          .from('store_stats')
+          .update({ browse_count: currentViews + 1 })
+          .eq('user_id', targetUid)
+      }
+
       if (userProds && userProds.length > 0) {
-        const prodIds = userProds.map(up => up.product_id)
+        const prodIds = userProds.map((up: any) => up.product_id)
         const { data: prodsData } = await supabase
           .from('products')
           .select('*')
@@ -80,6 +99,8 @@ function StoreContent() {
         if (prodsData) {
           setStoreProducts(prodsData)
         }
+      } else {
+        setStoreProducts([])
       }
 
       setLoading(false)
@@ -91,7 +112,7 @@ function StoreContent() {
   const handleShareLink = async () => {
     const shortId = storeId ? storeId.slice(0, 8) : ''
     const storeUrl = `${window.location.origin}/store-details?s=${shortId}`
-    
+
     try {
       await navigator.clipboard.writeText(storeUrl)
       setCopied(true)
@@ -105,6 +126,33 @@ function StoreContent() {
     return (
       <div className="min-h-screen bg-gray-100 flex items-center justify-center text-xs text-gray-500">
         Loading store catalog...
+      </div>
+    )
+  }
+
+  if (isRemovedStore) {
+    return (
+      <div className="min-h-screen bg-gray-100 max-w-md mx-auto font-sans shadow-xl flex flex-col">
+        <div className="bg-[#389e0d] text-white px-4 py-3.5 flex items-center justify-between shadow-md">
+          <button
+            onClick={() => router.back()}
+            className="p-1 hover:bg-white/10 rounded-full transition"
+          >
+            <ChevronLeft size={22} />
+          </button>
+          <h1 className="text-sm font-bold">Store Details</h1>
+          <div className="w-7" />
+        </div>
+
+        <div className="flex-1 flex items-center justify-center p-6">
+          <div className="bg-white rounded-2xl p-8 text-center border border-gray-100 shadow-sm max-w-xs w-full">
+            <Ban size={40} className="mx-auto text-red-400 mb-3" />
+            <h2 className="text-sm font-bold text-gray-800">ဆိုင်မရှိတော့ပါ (Store Removed)</h2>
+            <p className="text-xs text-gray-500 mt-1.5">
+              ဤဆိုင်ကို Admin မှ ဖယ်ရှားလိုက်ပါသဖြင့် အသုံးပြု၍ မရတော့ပါ။
+            </p>
+          </div>
+        </div>
       </div>
     )
   }
