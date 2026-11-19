@@ -180,8 +180,8 @@ export default function WholesalePage() {
               </h2>
               <p className="text-xs text-gray-600 leading-relaxed">
                 {merchantStatus === 'pending'
-                  ? 'သင့်ကုန်သည်လျှောက်လွှာကို Admin က အတည်ပြုပေးရန် စောင့်ဆိုင်းနေပါသည်။ Admin Confirm လုပ်ပြီးမှသာ Wholesale ကို အသုံးပြုနိုင်ပါမည်။'
-                  : 'Wholesale ကို အသုံးပြုရန် Apply မှတစ်ဆင့် Admin ကုတ်ဖြင့် လျှောက်လွှာတင်ပြီး Admin အတည်ပြုချက် ရယူရန် လိုအပ်ပါသည်။'}
+                  ? 'Your merchant application is currently pending Admin approval. You can access Wholesale once approved.'
+                  : 'To access Wholesale, please submit an application via Apply with a valid invitation code and wait for Admin approval.'}
               </p>
             </div>
 
