@@ -103,24 +103,24 @@ export default function ApprovedShopPage() {
         }
       }
 
-      // store-details နှင့်တူညီစွာ user_products မှ product_id များ ဆွဲထုတ်ပြီး products မှ ယူခြင်း
-      const { data: userProds } = await supabase
+      // user_products မှ product_id များ ဆွဲထုတ်ခြင်း
+      const { data: userProds, error: upError } = await supabase
         .from('user_products')
         .select('product_id')
         .eq('user_id', appByUser.user_id)
 
-      if (userProds && userProds.length > 0) {
+      if (!upError && userProds && userProds.length > 0) {
         const prodIds = Array.from(
           new Set(userProds.map((up: any) => up.product_id).filter(Boolean))
         )
 
         if (prodIds.length > 0) {
-          const { data: prodsData } = await supabase
+          const { data: prodsData, error: pError } = await supabase
             .from('products')
             .select('id, name, price, image_url, category, product_no')
             .in('id', prodIds)
 
-          if (prodsData && isMounted) {
+          if (!pError && prodsData && isMounted) {
             setProducts(prodsData)
           }
         }
