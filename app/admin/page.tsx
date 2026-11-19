@@ -31,7 +31,6 @@ export default function MasterAdminControlPage() {
   const [orders, setOrders] = useState<any[]>([])
   const [messages, setMessages] = useState<any[]>([])
   const [shops, setShops] = useState<any[]>([])
-  const [shopTableName, setShopTableName] = useState<string>('store_stats')
   const [shopSearch, setShopSearch] = useState('')
   const [removingShopKey, setRemovingShopKey] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -92,6 +91,11 @@ export default function MasterAdminControlPage() {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'store_stats' },
+        () => { fetchAllData() }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'profiles' },
         () => { fetchAllData() }
       )
       .subscribe()
@@ -158,36 +162,100 @@ export default function MasterAdminControlPage() {
         }
       }
 
-      // store_stats table မှ ဆိုင်များစာရင်း ဆွဲထုတ်ခြင်း (မရှိပါက user_products မှ user_id အလိုက် စုစည်းခြင်း)
-      const { data: sData, error: sErr } = await supabase.from('store_stats').select('*')
-      if (!sErr && sData && sData.length > 0) {
-        setShopTableName('store_stats')
-        setShops(sData as any)
-      } else {
-        const { data: upData, error: upErr } = await supabase.from('user_products').select('*')
-        if (!upErr && upData && upData.length > 0) {
-          setShopTableName('user_products')
-          const grouped = new Map<string, any>()
-          upData.forEach((row: any) => {
-            const uid = String(row.user_id || row.owner_id || '').trim()
-            if (!uid) return
-            if (!grouped.has(uid)) {
-              grouped.set(uid, {
-                id: row.id,
-                user_id: uid,
-                shop_name: row.shop_name || row.store_name || `Shop (${uid.slice(0, 8)})`,
-                created_at: row.created_at,
-                item_count: 1,
-              })
-            } else {
-              grouped.get(uid).item_count += 1
-            }
+      // ဆိုင်/အကောင့် မှတ်တမ်းအားလုံးကို table များစွာမှ စုစည်းဆွဲထုတ်ခြင်း
+      const shopMap = new Map<string, any>()
+
+      const upsertShopRecord = (
+        uid: any,
+        shopName: any,
+        sourceTable: string,
+        rowId?: any,
+        createdAt?: any,
+        extraNote?: string
+      ) => {
+        if (!uid) return
+        const cleanUid = String(uid).trim()
+        if (!cleanUid) return
+        const key = cleanUid.toLowerCase()
+        const derivedName =
+          shopName && String(shopName).trim() !== ''
+            ? String(shopName).trim()
+            : `Shop (${cleanUid.slice(0, 8)})`
+
+        if (!shopMap.has(key)) {
+          shopMap.set(key, {
+            key,
+            id: rowId || null,
+            user_id: cleanUid,
+            shop_name: derivedName,
+            source_table: sourceTable,
+            created_at: createdAt || null,
+            note: extraNote || '',
           })
-          setShops(Array.from(grouped.values()))
         } else {
-          setShops([])
+          const existing = shopMap.get(key)
+          if (shopName && String(shopName).trim() !== '') {
+            existing.shop_name = String(shopName).trim()
+          }
+          if (rowId && !existing.id) {
+            existing.id = rowId
+          }
+          if (sourceTable === 'store_stats') {
+            existing.source_table = 'store_stats'
+          }
+          if (extraNote) {
+            existing.note = existing.note ? `${existing.note} • ${extraNote}` : extraNote
+          }
         }
       }
+
+      // 1. profiles table
+      const { data: pData } = await supabase.from('profiles').select('*')
+      if (pData && Array.isArray(pData)) {
+        pData.forEach((p: any) => {
+          const uid = p.user_id || p.id
+          const sName = p.shop_name || p.store_name || p.business_name || p.full_name || p.email
+          upsertShopRecord(uid, sName, 'profiles', p.id, p.created_at, 'profile')
+        })
+      }
+
+      // 2. store_stats table
+      const { data: sData } = await supabase.from('store_stats').select('*')
+      if (sData && Array.isArray(sData)) {
+        sData.forEach((s: any) => {
+          const uid = s.user_id || s.owner_id || s.id
+          const sName = s.shop_name || s.store_name || s.name
+          upsertShopRecord(uid, sName, 'store_stats', s.id, s.created_at, 'store_stats')
+        })
+      }
+
+      // 3. user_products & seller_products
+      const { data: upData } = await supabase.from('user_products').select('*')
+      if (upData && Array.isArray(upData)) {
+        upData.forEach((row: any) => {
+          const uid = row.user_id || row.owner_id
+          const sName = row.shop_name || row.store_name
+          upsertShopRecord(uid, sName, 'user_products', row.id, row.created_at, 'products')
+        })
+      }
+
+      const { data: spData } = await supabase.from('seller_products').select('*')
+      if (spData && Array.isArray(spData)) {
+        spData.forEach((row: any) => {
+          const uid = row.user_id || row.owner_id || row.seller_id
+          const sName = row.shop_name || row.store_name
+          upsertShopRecord(uid, sName, 'seller_products', row.id, row.created_at, 'seller')
+        })
+      }
+
+      // 4. wallets / deposits / withdrawals / orders / messages ထဲက user_id များ
+      if (wData) wData.forEach((w: any) => upsertShopRecord(w.user_id, w.shop_name || w.store_name, 'wallets', w.id, w.created_at))
+      if (txData) txData.forEach((d: any) => upsertShopRecord(d.user_id, d.shop_name, 'transactions', d.id, d.created_at))
+      if (wdData) wdData.forEach((wd: any) => upsertShopRecord(wd.user_id, wd.shop_name, 'withdrawals', wd.id, wd.created_at))
+      if (oData) oData.forEach((o: any) => upsertShopRecord(o.user_id, o.shop_name, 'orders', o.id, o.created_at))
+      if (mData) mData.forEach((m: any) => upsertShopRecord(m.user_id, m.shop_name, 'support_messages', m.id, m.created_at))
+
+      setShops(Array.from(shopMap.values()))
     } catch (err) {
       console.error('Error fetching data:', err)
     } finally {
@@ -195,48 +263,39 @@ export default function MasterAdminControlPage() {
     }
   }
 
-  // ဆိုင်ဖယ်ရှားခြင်း (စာရင်းဇယားမှ ဖျက်ခြင်း + အသုံးပြုနေသော User ဘက်မှ ဆိုင်/ပစ္စည်း ရှင်းလင်းခြင်း)
+  // ဆိုင်ဖယ်ရှားခြင်း (စာရင်းဇယားမှ ပျောက်သွားစေခြင်း + User ဘက်မှ ဆိုင်/ပစ္စည်း ရှင်းလင်းခြင်း)
   const handleRemoveShop = async (shop: any) => {
-    const uid = shop.user_id || shop.owner_id
-    const shopLabel = shop.shop_name || shop.name || shop.store_name || (uid ? `Shop (${String(uid).slice(0, 8)})` : shop.id)
+    const uid = shop.user_id
+    const shopLabel = shop.shop_name || `Shop (${String(uid).slice(0, 8)})`
     const confirmed = window.confirm(
-      `"${shopLabel}" ဆိုင်ကို ဖယ်ရှားမှာ သေချာပါသလား?\nဖယ်ရှားပြီးပါက စာရင်းဇယားမှ ပျောက်သွားမည်ဖြစ်ပြီး အသုံးပြုနေသော User တွင်လည်း ဆိုင်ရှိတော့မည် မဟုတ်ပါ။`
+      `"${shopLabel}" ဆိုင်ကို ဖယ်ရှားမှာ သေချာပါသလား?\nဖယ်ရှားပြီးပါက စာရင်းဇယားမှ ပျောက်သွားမည်ဖြစ်ပြီး သက်ဆိုင်ရာ User ဘက်တွင်လည်း ဆိုင်ရှိတော့မည် မဟုတ်ပါ။`
     )
     if (!confirmed) return
 
-    const rowKey = String(shop.id || uid)
+    const rowKey = String(shop.key || shop.id || uid)
     setRemovingShopKey(rowKey)
 
     try {
-      // ၁။ သက်ဆိုင်ရာ User ၏ user_products / seller_products များ ရှိပါက ရှင်းလင်းခြင်း
       if (uid) {
+        // user_products / seller_products / store_stats မှ ဖယ်ရှားခြင်း
         await supabase.from('user_products').delete().eq('user_id', uid)
         await supabase.from('seller_products').delete().eq('user_id', uid)
+        await supabase.from('store_stats').delete().eq('user_id', uid)
+
+        // profiles ထဲတွင် shop_name / store_name column ရှိပါက null ပြောင်းခြင်း
+        await supabase
+          .from('profiles')
+          .update({ shop_name: null, store_name: null })
+          .eq('id', uid)
       }
 
-      // ၂။ store_stats သို့မဟုတ် သက်ဆိုင်ရာ table ထဲမှ ဖျက်ခြင်း
-      if (shopTableName === 'store_stats') {
-        if (shop.id) {
-          await supabase.from('store_stats').delete().eq('id', shop.id)
-        }
-        if (uid) {
-          await supabase.from('store_stats').delete().eq('user_id', uid)
-        }
-      } else if (shopTableName === 'user_products' && uid) {
-        await supabase.from('user_products').delete().eq('user_id', uid)
-      } else if (shop.id) {
-        await supabase.from(shopTableName).delete().eq('id', shop.id)
+      if (shop.id && shop.source_table === 'store_stats') {
+        await supabase.from('store_stats').delete().eq('id', shop.id)
       }
 
-      setShops((prev: any[]) =>
-        prev.filter((item: any) => {
-          const itemKey = String(item.id || item.user_id || item.owner_id)
-          return itemKey !== rowKey
-        })
-      )
-
+      // စာရင်းဇယားမှ ချက်ချင်း ဖယ်ရှားခြင်း
+      setShops((prev: any[]) => prev.filter((item: any) => String(item.key || item.user_id) !== rowKey))
       alert(`"${shopLabel}" ဆိုင်ကို ဖယ်ရှားပြီးပါပြီ။`)
-      await fetchAllData()
     } catch (err: any) {
       alert('ဆိုင်ဖယ်ရှားရာတွင် အမှားရှိနေပါသည်: ' + (err.message || 'Unknown error'))
     } finally {
@@ -603,10 +662,9 @@ export default function MasterAdminControlPage() {
   const filteredShops = shops.filter((s: any) => {
     const q = shopSearch.trim().toLowerCase()
     if (!q) return true
-    const nameMatch = String(s.shop_name || s.name || s.store_name || '').toLowerCase().includes(q)
-    const userMatch = String(s.user_id || s.owner_id || '').toLowerCase().includes(q)
-    const idMatch = String(s.id || '').toLowerCase().includes(q)
-    return nameMatch || userMatch || idMatch
+    const nameMatch = String(s.shop_name || '').toLowerCase().includes(q)
+    const userMatch = String(s.user_id || '').toLowerCase().includes(q)
+    return nameMatch || userMatch
   })
 
   return (
@@ -699,7 +757,7 @@ export default function MasterAdminControlPage() {
                   <Store size={16} className="text-red-600" /> ဆိုင်များ စီမံခန့်ခွဲရန် / ဖယ်ရှားရန် (Remove Shops)
                 </h2>
                 <p className="text-[11px] text-gray-500 mt-0.5">
-                  ဖယ်ရှားလိုက်ပါက စာရင်းဇယားမှ ပျောက်သွားမည်ဖြစ်ပြီး အသုံးပြုနေသော User ဘက်တွင်လည်း ဆိုင်ရှိတော့မည် မဟုတ်ပါ။
+                  စုစုပေါင်း {filteredShops.length} ခု • ဖယ်ရှားလိုက်ပါက စာရင်းဇယားမှ ပျောက်သွားမည်ဖြစ်ပြီး သက်ဆိုင်ရာ User ဘက်တွင်လည်း ဆိုင်ရှိတော့မည် မဟုတ်ပါ။
                 </p>
               </div>
               <div className="relative">
@@ -732,19 +790,19 @@ export default function MasterAdminControlPage() {
                     </tr>
                   ) : (
                     filteredShops.map((shop: any) => {
-                      const uid = shop.user_id || shop.owner_id || '-'
-                      const rowKey = String(shop.id || uid)
+                      const uid = shop.user_id || '-'
+                      const rowKey = String(shop.key || uid)
                       const isRemoving = removingShopKey === rowKey
                       return (
                         <tr key={rowKey} className="hover:bg-gray-50">
                           <td className="px-5 py-3 font-bold text-gray-800">
-                            {shop.shop_name || shop.name || shop.store_name || (uid !== '-' ? `Shop (${String(uid).slice(0, 8)})` : 'Unnamed Shop')}
+                            {shop.shop_name}
                           </td>
                           <td className="px-5 py-3 font-mono text-gray-600">
                             {uid !== '-' ? `${String(uid).slice(0, 8).toUpperCase()} (${uid})` : '-'}
                           </td>
                           <td className="px-5 py-3 text-gray-500">
-                            {shop.item_count ? `${shop.item_count} items` : shop.created_at ? new Date(shop.created_at).toLocaleDateString() : '-'}
+                            {shop.note || shop.source_table || '-'}
                           </td>
                           <td className="px-5 py-3 text-right">
                             <button
