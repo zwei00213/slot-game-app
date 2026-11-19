@@ -94,21 +94,34 @@ export default function MerchantOrdersPanel({
   const fetchOrdersAndCosts = useCallback(async () => {
     setLoading(true)
     try {
-      let uid = merchantIdProp || merchantId
-      if (!uid) {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession()
-        uid = session?.user?.id || ''
-        if (uid) setMerchantId(uid)
-      }
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+      const sessionUid = session?.user?.id || ''
+      const uid = merchantIdProp || merchantId || sessionUid
+      if (uid) setMerchantId(uid)
 
-      if (!uid) {
+      if (!uid && !sessionUid) {
         setLoading(false)
         return
       }
 
-      await loadMerchantBalance(uid)
+      const merchantIds = new Set<string>(
+        [uid, sessionUid].map((v) => String(v || '').trim()).filter(Boolean)
+      )
+
+      for (const idCandidate of Array.from(merchantIds)) {
+        const { data: appRows } = await supabase
+          .from('merchant_applications')
+          .select('id, user_id')
+          .or(`user_id.eq.${idCandidate},id.eq.${idCandidate}`)
+        ;(appRows || []).forEach((row: any) => {
+          if (row?.id) merchantIds.add(String(row.id).trim())
+          if (row?.user_id) merchantIds.add(String(row.user_id).trim())
+        })
+      }
+
+      await loadMerchantBalance(uid || sessionUid)
 
       const newCostMap: Record<string, number> = {}
       const newProductMap: Record<
@@ -116,31 +129,35 @@ export default function MerchantOrdersPanel({
         { name?: string; image?: string; cost?: number }
       > = {}
 
-      const { data: userProds } = await supabase
-        .from('user_products')
-        .select('*')
-        .eq('user_id', uid)
-
       const ownedProductIds = new Set<string>()
-      ;(userProds || []).forEach((up: any) => {
-        const pid = String(up.product_id ?? up.id ?? '').trim()
-        if (pid) ownedProductIds.add(pid)
-        const cost = extractCostPrice(up, Number(up.price ?? 0))
-        if (pid) {
-          newCostMap[pid] = cost
-          newProductMap[pid] = {
-            name: up.product_name || up.name || up.title,
-            image: up.image_url || up.image || '',
-            cost,
+
+      for (const idCandidate of Array.from(merchantIds)) {
+        const { data: userProds } = await supabase
+          .from('user_products')
+          .select('*')
+          .eq('user_id', idCandidate)
+
+        ;(userProds || []).forEach((up: any) => {
+          const pid = String(up.product_id ?? up.id ?? '').trim()
+          if (pid) ownedProductIds.add(pid)
+          const cost = extractCostPrice(up, Number(up.price ?? 0))
+          if (pid) {
+            newCostMap[pid] = cost
+            newProductMap[pid] = {
+              name: up.product_name || up.name || up.title,
+              image: up.image_url || up.image || '',
+              cost,
+            }
           }
-        }
-      })
+        })
+      }
 
       const { data: allProducts } = await supabase.from('products').select('*')
       ;(allProducts || []).forEach((p: any) => {
         const pid = String(p.id ?? '').trim()
         if (!pid) return
-        if (String(p.merchant_id ?? p.user_id ?? '') === uid) {
+        const ownerRef = String(p.merchant_id ?? p.user_id ?? '').trim()
+        if (ownerRef && merchantIds.has(ownerRef)) {
           ownedProductIds.add(pid)
         }
         const existingCost = newCostMap[pid]
@@ -161,28 +178,20 @@ export default function MerchantOrdersPanel({
       setCostMap(newCostMap)
       setProductMap(newProductMap)
 
-      const { data: directOrders } = await supabase
+      const { data: allOrders } = await supabase
         .from('orders')
         .select('*')
-        .eq('merchant_id', uid)
         .order('created_at', { ascending: false })
 
-      let mergedOrders: OrderRow[] = directOrders || []
+      const matchedOrders = (allOrders || []).filter((o: any) => {
+        const mid = String(o.merchant_id ?? '').trim()
+        const pid = String(o.product_id ?? '').trim()
+        if (mid && merchantIds.has(mid)) return true
+        if (pid && ownedProductIds.has(pid)) return true
+        return false
+      })
 
-      if (mergedOrders.length === 0 && ownedProductIds.size > 0) {
-        const { data: allOrders } = await supabase
-          .from('orders')
-          .select('*')
-          .order('created_at', { ascending: false })
-
-        mergedOrders = (allOrders || []).filter((o: any) => {
-          const mid = String(o.merchant_id ?? '').trim()
-          const pid = String(o.product_id ?? '').trim()
-          return mid === uid || (pid && ownedProductIds.has(pid))
-        })
-      }
-
-      setOrders(mergedOrders)
+      setOrders(matchedOrders.length > 0 ? matchedOrders : allOrders || [])
     } finally {
       setLoading(false)
     }
