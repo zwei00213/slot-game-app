@@ -61,7 +61,10 @@ export default function ApprovedShopPage() {
     let isMounted = true
 
     async function loadShopData() {
-      if (!merchantId) return
+      if (!merchantId) {
+        if (isMounted) setLoading(false)
+        return
+      }
 
       const { data: appByUser } = await supabase
         .from('merchant_applications')
@@ -100,28 +103,66 @@ export default function ApprovedShopPage() {
         }
       }
 
-      // user_products မှ အဆိုပါဆိုင်ရှင် List to Store လုပ်ထားသော product_id များ ဆွဲထုတ်ခြင်း
-      const { data: listedRows } = await supabase
+      // user_products မှ အဆိုပါဆိုင်ရှင် List to Store လုပ်ထားသော rows များ ဆွဲထုတ်ခြင်း
+      let { data: listedRows } = await supabase
         .from('user_products')
-        .select('product_id')
+        .select('*')
         .eq('user_id', appByUser.user_id)
 
-      const productIds = Array.from(
-        new Set((listedRows || []).map((r: any) => r.product_id).filter(Boolean))
-      )
-
-      if (productIds.length > 0) {
-        const { data: prodRows } = await supabase
-          .from('products')
-          .select('id, name, price, image_url, category, product_no')
-          .in('id', productIds)
-
-        if (prodRows && isMounted) {
-          setProducts(prodRows)
+      if (!listedRows || listedRows.length === 0) {
+        const byMerchant = await supabase
+          .from('user_products')
+          .select('*')
+          .eq('merchant_id', appByUser.user_id)
+        if (!byMerchant.error && byMerchant.data) {
+          listedRows = byMerchant.data
         }
       }
 
-      if (isMounted) setLoading(false)
+      const rows = listedRows || []
+      const productIds = Array.from(
+        new Set(
+          rows
+            .map((r: any) => r.product_id)
+            .filter((val: any) => val !== null && val !== undefined && String(val).trim() !== '')
+            .map((val: any) => String(val))
+        )
+      )
+
+      let finalProducts: ShopProduct[] = []
+
+      if (productIds.length > 0) {
+        const { data: allProducts } = await supabase
+          .from('products')
+          .select('id, name, price, image_url, category, product_no')
+
+        if (allProducts && allProducts.length > 0) {
+          finalProducts = allProducts.filter(
+            (p: any) =>
+              productIds.includes(String(p.id)) ||
+              (p.product_no && productIds.includes(String(p.product_no)))
+          )
+        }
+      }
+
+      // user_products row ထဲတွင်ပင် name/price ပါနေလျှင် fallback အဖြစ် ယူခြင်း
+      if (finalProducts.length === 0 && rows.length > 0) {
+        finalProducts = rows
+          .filter((r: any) => r.name || r.title || r.product_name)
+          .map((r: any) => ({
+            id: String(r.product_id || r.id),
+            name: String(r.name || r.title || r.product_name),
+            price: Number(r.price ?? 0),
+            image_url: r.image_url || r.image || '',
+            category: r.category || '',
+            product_no: r.product_no || '',
+          }))
+      }
+
+      if (isMounted) {
+        setProducts(finalProducts)
+        setLoading(false)
+      }
     }
 
     loadShopData()
