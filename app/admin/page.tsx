@@ -182,7 +182,6 @@ export default function MasterAdminControlPage() {
 
     const targetUid = String(editingWallet.user_id)
 
-    // wallets ထဲတွင် ရှိပြီးသား row ရှိမရှိ စစ်ဆေးခြင်း (case-insensitive)
     const matchedWallet = wallets.find(
       (w: any) => String(w.user_id || '').toLowerCase() === targetUid.toLowerCase()
     )
@@ -448,8 +447,11 @@ export default function MasterAdminControlPage() {
     if (!uid) return
     const rawId = String(uid).trim()
     const key = rawId.toLowerCase()
+    const numBal = Number(bal || 0)
     if (!userMap.has(key)) {
-      userMap.set(key, { user_id: rawId, balance: Number(bal || 0) })
+      userMap.set(key, { user_id: rawId, balance: numBal })
+    } else if (numBal > 0) {
+      userMap.set(key, { user_id: userMap.get(key)!.user_id, balance: numBal })
     }
   }
 
@@ -464,7 +466,7 @@ export default function MasterAdminControlPage() {
   const userBalancesList = Array.from(userMap.values())
   const totalUsersCount = userBalancesList.length
 
-  // User တစ်ယောက်ချင်းစီ၏ balance များကိုသာ တိုက်ရိုက်ပေါင်းသော User Total Balance
+  // User တစ်ယောက်ချင်းစီ၏ balance များကို ပေါင်းထားသော User Total Balance
   const totalBalance = userBalancesList.reduce((sum, item) => sum + Number(item.balance || 0), 0)
 
   const pendingDeposits = deposits.filter((d: any) => (d.status || 'pending') === 'pending')
