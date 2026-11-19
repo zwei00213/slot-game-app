@@ -209,6 +209,7 @@ export default function MasterAdminControlPage() {
     })
 
     sData.forEach((s: any) => {
+      if (s?.is_removed) return
       const uid = s.user_id || s.owner_id || s.id
       const sName = s.shop_name || s.store_name || s.name
       upsertShopRecord(uid, sName, 'store_stats', s.id, s.created_at, 'store_stats')
@@ -281,6 +282,18 @@ export default function MasterAdminControlPage() {
       setUserProducts(safeUserProducts)
       setSellerProducts(safeSellerProducts)
 
+      const dbRemovedIds = safeStoreStats
+        .filter((s: any) => s?.is_removed && s?.user_id)
+        .map((s: any) => String(s.user_id).trim().toLowerCase())
+
+      const mergedRemoved = Array.from(new Set([...activeRemoved, ...dbRemovedIds]))
+      setRemovedUserIds(mergedRemoved)
+      try {
+        localStorage.setItem(REMOVED_SHOPS_STORAGE_KEY, JSON.stringify(mergedRemoved))
+      } catch (e) {
+        console.error('Error syncing removed shops storage:', e)
+      }
+
       if (!selectedUserId && safeMsgs.length > 0) {
         const userMsgs = safeMsgs.filter((m: any) => m.sender === 'user')
         if (userMsgs.length > 0) {
@@ -301,7 +314,7 @@ export default function MasterAdminControlPage() {
           safeWd,
           safeOrders,
           safeMsgs,
-          activeRemoved
+          mergedRemoved
         )
       )
     } catch (err) {
@@ -326,15 +339,13 @@ export default function MasterAdminControlPage() {
       if (uid) {
         await supabase.from('user_products').delete().eq('user_id', uid)
         await supabase.from('seller_products').delete().eq('user_id', uid)
-        await supabase.from('store_stats').delete().eq('user_id', uid)
+        await supabase
+          .from('store_stats')
+          .upsert({ user_id: uid, is_removed: true }, { onConflict: 'user_id' })
         await supabase
           .from('profiles')
           .update({ shop_name: null, store_name: null })
           .eq('id', uid)
-      }
-
-      if (shop.id && shop.source_table === 'store_stats') {
-        await supabase.from('store_stats').delete().eq('id', shop.id)
       }
 
       const cleanUid = String(uid || '').trim().toLowerCase()
@@ -850,7 +861,6 @@ export default function MasterAdminControlPage() {
           })}
         </div>
 
-        {/* SHOPS MANAGEMENT (REMOVE & RESTORE SHOPS) */}
         {(activeTab === 'shops' || activeTab === 'overview') && (
           <div className="bg-white rounded-xl shadow-sm overflow-hidden">
             <div className="px-5 py-3.5 border-b border-gray-100 bg-red-50/40 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2">
@@ -900,7 +910,6 @@ export default function MasterAdminControlPage() {
               </div>
             )}
 
-            {/* REMOVED SHOPS HISTORY & RESTORE */}
             <div className="p-5 border-t border-gray-200 bg-gray-50/70">
               <h3 className="font-bold text-gray-800 text-sm mb-3">
                 Remove လုပ်ထားသော ဆိုင်မှတ်တမ်းများ ({removedUserIds.length})
