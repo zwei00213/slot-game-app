@@ -21,12 +21,81 @@ export default function MinePage() {
     shipment: 0,
     refund: 0,
     total: 0,
+    unreadNoti: 0,
   })
+
+  const refreshOrdersAndWallet = useCallback(async (uid: string) => {
+    const [walletRes, appRes, userProdsRes, allOrdersRes] = await Promise.all([
+      supabase
+        .from('wallets')
+        .select('balance')
+        .eq('user_id', uid)
+        .maybeSingle(),
+      supabase
+        .from('merchant_applications')
+        .select('id, user_id')
+        .or(`user_id.eq.${uid},id.eq.${uid}`),
+      supabase
+        .from('user_products')
+        .select('product_id')
+        .eq('user_id', uid),
+      supabase
+        .from('orders')
+        .select('id, user_id, merchant_id, product_id, status'),
+    ])
+
+    if (walletRes.data && !walletRes.error && walletRes.data.balance !== undefined) {
+      setBalance(String(walletRes.data.balance))
+    }
+
+    const merchantIds = new Set<string>([uid])
+    ;(appRes.data || []).forEach((row: any) => {
+      if (row?.id) merchantIds.add(String(row.id).trim())
+      if (row?.user_id) merchantIds.add(String(row.user_id).trim())
+    })
+
+    const ownedProductIds = new Set<string>()
+    ;(userProdsRes.data || []).forEach((up: any) => {
+      const pid = String(up?.product_id ?? '').trim()
+      if (pid) ownedProductIds.add(pid)
+    })
+
+    if (allOrdersRes.data && !allOrdersRes.error) {
+      const relevantOrders = allOrdersRes.data.filter((o: any) => {
+        const buyerId = String(o.user_id ?? '').trim()
+        const mid = String(o.merchant_id ?? '').trim()
+        const pid = String(o.product_id ?? '').trim()
+
+        if (buyerId === uid) return true
+        if (mid && merchantIds.has(mid)) return true
+        if (pid && ownedProductIds.has(pid)) return true
+        return false
+      })
+
+      const activeList = relevantOrders.length > 0 ? relevantOrders : allOrdersRes.data
+
+      const unconfirmedCount = activeList.filter((o: any) => {
+        const st = String(o.status || 'shipment').toLowerCase()
+        return st !== 'confirmed' && st !== 'approved' && st !== 'completed' && st !== 'cancelled' && st !== 'refund'
+      }).length
+
+      setOrderCounts({
+        shipment: activeList.filter((o: any) => {
+          const st = String(o.status || '').toLowerCase()
+          return st === 'shipment' || st === 'confirmed'
+        }).length,
+        refund: activeList.filter((o: any) => String(o.status || '').toLowerCase() === 'refund').length,
+        total: activeList.length,
+        unreadNoti: unconfirmedCount,
+      })
+    }
+  }, [])
 
   useEffect(() => {
     let isMounted = true
     let statsChannel: ReturnType<typeof supabase.channel> | null = null
     let merchantChannel: ReturnType<typeof supabase.channel> | null = null
+    let ordersChannel: ReturnType<typeof supabase.channel> | null = null
     let currentUid: string | null = null
 
     const checkAndKickIfRemoved = async (uid: string) => {
@@ -71,8 +140,7 @@ export default function MinePage() {
 
       setUserId(session.user.id.slice(0, 8).toUpperCase())
 
-      // Query များကို တစ်ပြိုင်နက် (Parallel) အမြန်ဆွဲထုတ်ခြင်း
-      const [statsRes, merchantRes, walletRes, ordersRes] = await Promise.all([
+      const [statsRes, merchantRes] = await Promise.all([
         supabase
           .from('store_stats')
           .select('is_removed')
@@ -85,15 +153,6 @@ export default function MinePage() {
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle(),
-        supabase
-          .from('wallets')
-          .select('balance')
-          .eq('user_id', currentUid)
-          .maybeSingle(),
-        supabase
-          .from('orders')
-          .select('status')
-          .eq('user_id', currentUid),
       ])
 
       if (!isMounted) return
@@ -108,18 +167,9 @@ export default function MinePage() {
         setIsMerchantVerified(merchantRes.data?.status === 'approved')
       }
 
-      if (walletRes.data && !walletRes.error && walletRes.data.balance !== undefined) {
-        setBalance(String(walletRes.data.balance))
-      }
+      await refreshOrdersAndWallet(currentUid)
 
-      if (ordersRes.data && !ordersRes.error) {
-        setOrderCounts({
-          shipment: ordersRes.data.filter((o) => o.status?.toLowerCase() === 'shipment').length,
-          refund: ordersRes.data.filter((o) => o.status?.toLowerCase() === 'refund').length,
-          total: ordersRes.data.length,
-        })
-      }
-
+      if (!isMounted) return
       setLoading(false)
 
       statsChannel = supabase
@@ -153,6 +203,23 @@ export default function MinePage() {
           }
         )
         .subscribe()
+
+      ordersChannel = supabase
+        .channel(`mine-orders-watch-${currentUid}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'orders',
+          },
+          async () => {
+            if (currentUid && isMounted) {
+              await refreshOrdersAndWallet(currentUid)
+            }
+          }
+        )
+        .subscribe()
     }
 
     const handleVisibilityOrFocus = async () => {
@@ -160,6 +227,7 @@ export default function MinePage() {
         const kicked = await checkAndKickIfRemoved(currentUid)
         if (!kicked) {
           await checkMerchantVerification(currentUid)
+          await refreshOrdersAndWallet(currentUid)
         }
       }
     }
@@ -172,14 +240,11 @@ export default function MinePage() {
       isMounted = false
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
       window.removeEventListener('focus', handleVisibilityOrFocus)
-      if (statsChannel) {
-        supabase.removeChannel(statsChannel)
-      }
-      if (merchantChannel) {
-        supabase.removeChannel(merchantChannel)
-      }
+      if (statsChannel) supabase.removeChannel(statsChannel)
+      if (merchantChannel) supabase.removeChannel(merchantChannel)
+      if (ordersChannel) supabase.removeChannel(ordersChannel)
     }
-  }, [router])
+  }, [router, refreshOrdersAndWallet])
 
   const handleSignOut = useCallback(async () => {
     await supabase.auth.signOut()
@@ -225,9 +290,20 @@ export default function MinePage() {
               </div>
             </div>
           </div>
-          <div className="text-white cursor-pointer">
+
+          <Link
+            href="/orders"
+            prefetch={true}
+            className="text-white cursor-pointer relative p-1.5 hover:bg-white/10 rounded-full transition"
+            aria-label="Order notifications"
+          >
             <MessageSquare size={22} />
-          </div>
+            {orderCounts.unreadNoti > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 bg-red-500 text-white text-[10px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center shadow">
+                {orderCounts.unreadNoti}
+              </span>
+            )}
+          </Link>
         </div>
 
         <div className="grid grid-cols-4 text-center text-xs pt-2">
@@ -342,8 +418,8 @@ export default function MinePage() {
             <Link href="/goods" prefetch={true} className="flex flex-col items-center hover:text-emerald-600"><Package size={22} className="text-emerald-600 mb-1.5" /><span>Goods</span></Link>
             <Link href="/orders" prefetch={true} className="flex flex-col items-center hover:text-emerald-600 relative">
               <FileText size={22} className="text-emerald-600 mb-1.5" />
-              {orderCounts.total > 0 && (
-                <span className="absolute -top-1 right-4 bg-red-500 text-white text-[9px] px-1 rounded-full">{orderCounts.total}</span>
+              {orderCounts.unreadNoti > 0 && (
+                <span className="absolute -top-1 right-4 bg-red-500 text-white text-[9px] px-1 rounded-full">{orderCounts.unreadNoti}</span>
               )}
               <span>Order</span>
             </Link>
