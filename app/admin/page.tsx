@@ -169,10 +169,18 @@ export default function MasterAdminControlPage() {
     )
   }
 
+  // UUID / string user_id ကို မှန်ကန်စွာ ရှာဖွေပေးသော Helper
+  const findExistingWallet = (uid: string) => {
+    const cleanUid = String(uid || '').trim().toLowerCase()
+    return wallets.find((w: any) => String(w.user_id || '').trim().toLowerCase() === cleanUid)
+  }
+
+  // Admin မှ Balance ကို စိတ်ကြိုက်ပြင်ဆင်ခြင်း (+ Add သို့မဟုတ် Set Exact)
   const handleSaveBalance = async () => {
     if (!editingWallet) return
     const currentBal = Number(editingWallet.balance || 0)
-    const finalBalance = addAmount !== ''
+    const hasAddAmount = addAmount.trim() !== ''
+    const finalBalance = hasAddAmount
       ? currentBal + Number(addAmount)
       : Number(newBalance)
 
@@ -181,45 +189,35 @@ export default function MasterAdminControlPage() {
       return
     }
 
-    const targetUid = String(editingWallet.user_id).trim()
-
-    const { data: existingRows, error: selectErr } = await supabase
-      .from('wallets')
-      .select('id, user_id, balance')
-      .ilike('user_id', targetUid)
-
-    if (selectErr) {
-      alert('Error checking wallet: ' + selectErr.message)
-      return
-    }
+    const existing = findExistingWallet(editingWallet.user_id)
+    const targetUserId = existing ? existing.user_id : String(editingWallet.user_id).trim()
 
     let opError: any = null
 
-    if (existingRows && existingRows.length > 0) {
-      const targetRowId = existingRows[0].id
-      const query = targetRowId
-        ? supabase.from('wallets').update({ balance: finalBalance }).eq('id', targetRowId).select()
-        : supabase.from('wallets').update({ balance: finalBalance }).ilike('user_id', targetUid).select()
+    if (existing) {
+      const updateQuery = existing.id
+        ? supabase.from('wallets').update({ balance: finalBalance }).eq('id', existing.id).select()
+        : supabase.from('wallets').update({ balance: finalBalance }).eq('user_id', targetUserId).select()
 
-      const { data: updatedData, error: updErr } = await query
+      const { data: updatedData, error: updErr } = await updateQuery
       if (updErr) {
         opError = updErr
       } else if (!updatedData || updatedData.length === 0) {
         opError = {
-          message: 'Database RLS policy ကြောင့် Balance ကို သိမ်းဆည်းခွင့် မရသေးပါ။ Supabase SQL Editor တွင် wallets policy ကို ဖွင့်ပေးပါ။',
+          message: 'wallets table RLS policy ကြောင့် သိမ်းဆည်းခွင့် မရသေးပါ။ Supabase SQL Editor တွင် policy ဖွင့်ပေးပါ။',
         }
       }
     } else {
       const { data: insertedData, error: insErr } = await supabase
         .from('wallets')
-        .insert([{ user_id: targetUid, balance: finalBalance }])
+        .insert([{ user_id: targetUserId, balance: finalBalance }])
         .select()
 
       if (insErr) {
         opError = insErr
       } else if (!insertedData || insertedData.length === 0) {
         opError = {
-          message: 'Database RLS policy ကြောင့် Balance အသစ် ထည့်သွင်းခွင့် မရသေးပါ။ Supabase SQL Editor တွင် wallets policy ကို ဖွင့်ပေးပါ။',
+          message: 'wallets table RLS policy ကြောင့် အသစ်ထည့်သွင်းခွင့် မရသေးပါ။ Supabase SQL Editor တွင် policy ဖွင့်ပေးပါ။',
         }
       }
     }
@@ -231,80 +229,96 @@ export default function MasterAdminControlPage() {
       setAddAmount('')
       await fetchAllData()
     } else {
-      alert('Error: ' + opError.message)
+      alert('Error saving balance: ' + opError.message)
     }
   }
 
+  // Deposit အတည်ပြုလျှင် မူလ Wallet Balance + Deposit Amount ပေါင်းထည့်ခြင်း
   const handleDepositAction = async (dep: any, status: 'approved' | 'rejected') => {
     const { error } = await supabase.from('transactions').update({ status }).eq('id', dep.id)
-    if (!error) {
-      if (status === 'approved') {
-        const depositAmount = Number(dep.amount || dep.total_amount || 0)
+    if (error) {
+      alert('Error updating transaction: ' + error.message)
+      return
+    }
 
-        const { data: walletRows } = await supabase
+    if (status === 'approved') {
+      const depositAmount = Number(dep.amount || dep.total_amount || 0)
+      const existing = findExistingWallet(dep.user_id)
+      const targetUserId = existing ? existing.user_id : String(dep.user_id).trim()
+
+      const { data: latestWalletRows, error: fetchErr } = await supabase
+        .from('wallets')
+        .select('id, user_id, balance')
+        .eq('user_id', targetUserId)
+
+      if (fetchErr) {
+        alert('Error checking wallet: ' + fetchErr.message)
+        return
+      }
+
+      if (latestWalletRows && latestWalletRows.length > 0) {
+        const currentBal = Number(latestWalletRows[0].balance || 0)
+        const updatedBal = currentBal + depositAmount
+
+        const updateQuery = latestWalletRows[0].id
+          ? supabase.from('wallets').update({ balance: updatedBal }).eq('id', latestWalletRows[0].id)
+          : supabase.from('wallets').update({ balance: updatedBal }).eq('user_id', targetUserId)
+
+        const { error: updErr } = await updateQuery
+        if (updErr) {
+          alert('Error updating wallet balance: ' + updErr.message)
+          return
+        }
+      } else {
+        const { error: insErr } = await supabase
           .from('wallets')
-          .select('id, balance')
-          .ilike('user_id', String(dep.user_id).trim())
+          .insert([{ user_id: targetUserId, balance: depositAmount }])
 
-        if (walletRows && walletRows.length > 0) {
-          const currentBal = Number(walletRows[0].balance || 0)
-          const updatedBal = currentBal + depositAmount
-
-          await supabase
-            .from('wallets')
-            .update({ balance: updatedBal })
-            .eq('id', walletRows[0].id)
-        } else {
-          await supabase
-            .from('wallets')
-            .insert([{ user_id: dep.user_id, balance: depositAmount }])
+        if (insErr) {
+          alert('Error creating wallet: ' + insErr.message)
+          return
         }
       }
-      alert(`Deposit ကို ${status.toUpperCase()} လုပ်ပြီးပါပြီ။`)
-      fetchAllData()
-    } else {
-      alert('Error updating transaction: ' + error.message)
     }
+
+    alert(`Deposit ကို ${status.toUpperCase()} လုပ်ပြီးပါပြီ။`)
+    await fetchAllData()
   }
 
   const handleWithdrawalAction = async (wd: any, status: 'approved' | 'rejected') => {
     const { error } = await supabase.from('withdrawals').update({ status }).eq('id', wd.id)
-    if (!error) {
-      if (status === 'approved') {
-        const { data: walletRows } = await supabase
-          .from('wallets')
-          .select('id, balance')
-          .ilike('user_id', String(wd.user_id).trim())
-
-        const currentBal = walletRows && walletRows.length > 0 ? Number(walletRows[0].balance || 0) : 0
-        const withdrawAmount = Number(wd.amount || 0)
-
-        if (walletRows && walletRows.length > 0) {
-          await supabase
-            .from('wallets')
-            .update({ balance: Math.max(0, currentBal - withdrawAmount) })
-            .eq('id', walletRows[0].id)
-        }
-      } else if (status === 'rejected') {
-        const { data: walletRows } = await supabase
-          .from('wallets')
-          .select('id, balance')
-          .ilike('user_id', String(wd.user_id).trim())
-
-        const currentBal = walletRows && walletRows.length > 0 ? Number(walletRows[0].balance || 0) : 0
-
-        if (walletRows && walletRows.length > 0) {
-          await supabase
-            .from('wallets')
-            .update({ balance: currentBal + Number(wd.amount || 0) })
-            .eq('id', walletRows[0].id)
-        }
-      }
-      alert(`Withdrawal ကို ${status.toUpperCase()} လုပ်ပြီးပါပြီ။`)
-      fetchAllData()
-    } else {
+    if (error) {
       alert('Error updating withdrawal: ' + error.message)
+      return
     }
+
+    const existing = findExistingWallet(wd.user_id)
+    const targetUserId = existing ? existing.user_id : String(wd.user_id).trim()
+
+    const { data: latestWalletRows } = await supabase
+      .from('wallets')
+      .select('id, user_id, balance')
+      .eq('user_id', targetUserId)
+
+    if (latestWalletRows && latestWalletRows.length > 0) {
+      const currentBal = Number(latestWalletRows[0].balance || 0)
+      const wdAmount = Number(wd.amount || 0)
+
+      const nextBal = status === 'approved'
+        ? Math.max(0, currentBal - wdAmount)
+        : status === 'rejected'
+        ? currentBal + wdAmount
+        : currentBal
+
+      const updateQuery = latestWalletRows[0].id
+        ? supabase.from('wallets').update({ balance: nextBal }).eq('id', latestWalletRows[0].id)
+        : supabase.from('wallets').update({ balance: nextBal }).eq('user_id', targetUserId)
+
+      await updateQuery
+    }
+
+    alert(`Withdrawal ကို ${status.toUpperCase()} လုပ်ပြီးပါပြီ။`)
+    await fetchAllData()
   }
 
   const handleSendReply = async (e: React.FormEvent) => {
@@ -465,7 +479,7 @@ export default function MasterAdminControlPage() {
     )
   }
 
-  // Unique user_id စာရင်း (case-insensitive deduplication)
+  // Unique user_id စာရင်း
   const userMap = new Map<string, { user_id: string; balance: number }>()
 
   const registerUser = (uid: any, bal: number) => {
