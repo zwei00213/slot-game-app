@@ -1,7 +1,8 @@
 import { supabase } from '@/lib/supabase'
 import Link from 'next/link'
-import { Search, Bell, Globe, ShoppingBag, Grid, Home, User, Award, Store, Headphones, Info } from 'lucide-react'
+import { Bell, Globe, ShoppingBag, Grid, Home, User, Award, Store, Headphones, Info } from 'lucide-react'
 import PromoBannerSlider from '@/components/PromoBannerSlider'
+import HomeSearchBar from '@/components/HomeSearchBar'
 
 export default async function HomePage() {
   const { data: products, error } = await supabase
@@ -16,16 +17,7 @@ export default async function HomePage() {
     <div className="min-h-screen bg-gray-100 pb-20 max-w-md mx-auto relative shadow-xl font-sans">
       {/* ၁။ အပေါ်ဆုံး Header ပိုင်း */}
       <header className="bg-green-600 px-4 py-3 flex items-center justify-between sticky top-0 z-50">
-        <div className="relative flex-1 mr-3">
-          <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
-            <Search size={16} />
-          </span>
-          <input
-            type="text"
-            placeholder="Enter search content"
-            className="w-full pl-9 pr-4 py-1.5 bg-white rounded-full text-xs focus:outline-none placeholder-gray-400 text-gray-800"
-          />
-        </div>
+        <HomeSearchBar />
         <div className="flex items-center space-x-3 text-white">
           <div className="flex flex-col items-center cursor-pointer">
             <Bell size={18} />
@@ -44,21 +36,21 @@ export default async function HomePage() {
       {/* ၃။ ၄ ခုတွဲ ခလုတ်များ */}
       <div className="px-3 mb-4">
         <div className="bg-white rounded-xl p-3 shadow-sm grid grid-cols-4 gap-2 text-center">
-          <Link href="/orders" className="flex flex-col items-center cursor-pointer">
+          <Link href="/orders" prefetch={true} className="flex flex-col items-center cursor-pointer">
             <div className="w-11 h-11 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mb-1">
               <Award size={20} />
             </div>
             <span className="text-[11px] text-gray-700 font-medium">Management</span>
           </Link>
 
-          <Link href="/store-details" className="flex flex-col items-center cursor-pointer">
+          <Link href="/store-details" prefetch={true} className="flex flex-col items-center cursor-pointer">
             <div className="w-11 h-11 rounded-full bg-emerald-50 text-[#389e0d] flex items-center justify-center mb-1">
               <Store size={20} />
             </div>
             <span className="text-[11px] text-gray-700 font-medium">Shop</span>
           </Link>
 
-          <Link href="/support" className="flex flex-col items-center cursor-pointer">
+          <Link href="/support" prefetch={true} className="flex flex-col items-center cursor-pointer">
             <div className="w-11 h-11 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mb-1">
               <Headphones size={20} />
             </div>
@@ -82,19 +74,22 @@ export default async function HomePage() {
             <Link
               key={item.id}
               href={`/products/${item.id}`}
+              prefetch={true}
               className="bg-white rounded-xl overflow-hidden shadow-sm border border-gray-100 flex flex-col hover:shadow-md transition cursor-pointer"
             >
               <div className="h-36 bg-gray-200 relative">
                 <img
                   src={item.image_url || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30'}
                   alt={item.name}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover"
                 />
               </div>
               <div className="p-2.5 flex-1 flex flex-col justify-between">
                 <div>
                   <h4 className="text-xs font-medium text-gray-800 line-clamp-2">{item.name}</h4>
-                  <span className="text-[10px] text-gray-400">#{item.product_no || item.id.slice(0, 4)}</span>
+                  <span className="text-[10px] text-gray-400">#{item.product_no || String(item.id).slice(0, 4)}</span>
                 </div>
                 <div className="mt-2 font-bold text-emerald-700 text-sm">
                   ${item.price}
@@ -107,19 +102,19 @@ export default async function HomePage() {
 
       {/* ၅။ အောက်ဆုံး Navigation Bar */}
       <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t border-gray-200 flex justify-around py-2.5 z-50 text-[10px] text-gray-500">
-        <Link href="/" className="flex flex-col items-center text-[#389e0d]">
+        <Link href="/" prefetch={true} className="flex flex-col items-center text-[#389e0d]">
           <Home size={20} />
           <span className="mt-0.5">Home</span>
         </Link>
-        <Link href="/wholesale" className="flex flex-col items-center hover:text-emerald-600">
+        <Link href="/wholesale" prefetch={true} className="flex flex-col items-center hover:text-emerald-600">
           <Grid size={20} />
           <span className="mt-0.5">Classification</span>
         </Link>
-        <Link href="/cart" className="flex flex-col items-center hover:text-emerald-600">
+        <Link href="/cart" prefetch={true} className="flex flex-col items-center hover:text-emerald-600">
           <ShoppingBag size={20} />
           <span className="mt-0.5">Cart</span>
         </Link>
-        <Link href="/mine" className="flex flex-col items-center hover:text-emerald-600">
+        <Link href="/mine" prefetch={true} className="flex flex-col items-center hover:text-emerald-600">
           <User size={20} />
           <span className="mt-0.5">Mine</span>
         </Link>
