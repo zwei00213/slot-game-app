@@ -168,18 +168,48 @@ export default function MasterAdminControlPage() {
     )
   }
 
+  // User တစ်ယောက်ချင်းစီ၏ လက်ကျန်ငွေကို တွက်ချက်ပေးသော Helper Function
+  const computeUserBalance = (uid: string, walletRow?: any) => {
+    if (walletRow) {
+      const rawBal = walletRow.balance ?? walletRow.total_balance ?? walletRow.available_balance
+      if (rawBal !== undefined && rawBal !== null && Number(rawBal) > 0) {
+        return Number(rawBal)
+      }
+    }
+
+    const approvedDepSum = deposits
+      .filter((d: any) => String(d.user_id) === String(uid) && String(d.status).toLowerCase() === 'approved')
+      .reduce((acc: number, d: any) => acc + Number(d.amount || d.total_amount || 0), 0)
+
+    const approvedWdSum = withdrawals
+      .filter((wd: any) => String(wd.user_id) === String(uid) && String(wd.status).toLowerCase() === 'approved')
+      .reduce((acc: number, wd: any) => acc + Number(wd.amount || 0), 0)
+
+    const computed = approvedDepSum - approvedWdSum
+    if (computed > 0) return computed
+
+    return Number(walletRow?.balance ?? walletRow?.total_balance ?? 0)
+  }
+
   const handleSaveBalance = async () => {
     if (!editingWallet) return
+    const currentDisplayBal = computeUserBalance(editingWallet.user_id, editingWallet)
     const finalBalance = addAmount
-      ? Number(editingWallet.balance || 0) + Number(addAmount)
+      ? currentDisplayBal + Number(addAmount)
       : Number(newBalance)
 
     if (isNaN(finalBalance)) return
 
-    const { error } = await supabase
-      .from('wallets')
-      .update({ balance: finalBalance })
-      .eq('user_id', editingWallet.user_id)
+    const existingWallet = wallets.find((w: any) => String(w.user_id) === String(editingWallet.user_id))
+
+    const { error } = existingWallet
+      ? await supabase
+          .from('wallets')
+          .update({ balance: finalBalance })
+          .eq('user_id', editingWallet.user_id)
+      : await supabase
+          .from('wallets')
+          .insert([{ user_id: editingWallet.user_id, balance: finalBalance }])
 
     if (!error) {
       alert(`User Balance ကို $${finalBalance.toFixed(2)} သို့ ပြင်ဆင်ပြီးပါပြီ။`)
@@ -420,23 +450,37 @@ export default function MasterAdminControlPage() {
     )
   }
 
-  // wallets အပြင် deposits, withdrawals, orders, messages ထဲက user_id များကိုပါ ပေါင်းစပ်၍ စုစုပေါင်း user ကို တွက်ချက်ခြင်း
-  const allUserIds = new Set<string>()
-  wallets.forEach((w: any) => { if (w.user_id) allUserIds.add(String(w.user_id)) })
-  deposits.forEach((d: any) => { if (d.user_id) allUserIds.add(String(d.user_id)) })
-  withdrawals.forEach((wd: any) => { if (wd.user_id) allUserIds.add(String(wd.user_id)) })
-  orders.forEach((o: any) => { if (o.user_id) allUserIds.add(String(o.user_id)) })
-  messages.forEach((m: any) => { if (m.user_id) allUserIds.add(String(m.user_id)) })
+  // User ID အားလုံးကို စုစည်းခြင်း
+  const allUserIdsSet = new Set<string>()
+  wallets.forEach((w: any) => { if (w.user_id) allUserIdsSet.add(String(w.user_id)) })
+  deposits.forEach((d: any) => { if (d.user_id) allUserIdsSet.add(String(d.user_id)) })
+  withdrawals.forEach((wd: any) => { if (wd.user_id) allUserIdsSet.add(String(wd.user_id)) })
+  orders.forEach((o: any) => { if (o.user_id) allUserIdsSet.add(String(o.user_id)) })
+  messages.forEach((m: any) => { if (m.user_id) allUserIdsSet.add(String(m.user_id)) })
 
-  const totalUsersCount = allUserIds.size
-  const totalBalance = wallets.reduce((sum, w: any) => sum + Number(w.balance ?? w.total_balance ?? 0), 0)
+  const allUserIdsList = Array.from(allUserIdsSet)
+  const totalUsersCount = allUserIdsList.length
+
+  // User တစ်ယောက်ချင်းစီ၏ Balance စာရင်း
+  const userBalancesList = allUserIdsList.map((uid) => {
+    const walletRow = wallets.find((w: any) => String(w.user_id) === uid)
+    const balance = computeUserBalance(uid, walletRow)
+    return {
+      id: walletRow?.id || uid,
+      user_id: uid,
+      balance,
+      walletRow,
+    }
+  })
+
+  const totalBalance = userBalancesList.reduce((sum, item) => sum + Number(item.balance || 0), 0)
   const pendingDeposits = deposits.filter((d: any) => (d.status || 'pending') === 'pending')
   const pendingWithdrawals = withdrawals.filter((w: any) => (w.status || 'pending') === 'pending')
   const unreadMessagesCount = messages.filter((m: any) => m.sender === 'user' && !m.is_read).length
   const chatUserIds = Array.from(new Set(messages.map((m: any) => m.user_id).filter(Boolean)))
 
-  const filteredWallets = wallets.filter((w: any) =>
-    String(w.user_id || '').toLowerCase().includes(searchQuery.trim().toLowerCase())
+  const filteredUserBalances = userBalancesList.filter((item) =>
+    String(item.user_id || '').toLowerCase().includes(searchQuery.trim().toLowerCase())
   )
 
   return (
@@ -464,9 +508,13 @@ export default function MasterAdminControlPage() {
             <div className="text-xs text-gray-500 flex justify-between"><span>စုစုပေါင်း User များ</span><Users size={16} className="text-emerald-600" /></div>
             <div className="text-2xl font-bold text-gray-900 mt-1">{totalUsersCount}</div>
           </div>
-          <div onClick={() => setActiveTab('users')} className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-blue-500 cursor-pointer hover:bg-blue-50/40 transition">
+          <div
+            onClick={() => setActiveTab('users')}
+            title="နှိပ်၍ User အိုင်ဒီများနှင့် လက်ကျန်ငွေများကို ကြည့်ရန်"
+            className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-blue-500 cursor-pointer hover:bg-blue-50/60 transition"
+          >
             <div className="text-xs text-gray-500 flex justify-between"><span>User ငွေလက်ကျန်စုစုပေါင်း</span><DollarSign size={16} className="text-blue-600" /></div>
-            <div className="text-2xl font-bold text-gray-900 mt-1">${totalBalance.toFixed(2)}</div>
+            <div className="text-2xl font-bold text-blue-700 mt-1">${totalBalance.toFixed(2)}</div>
           </div>
           <div onClick={() => setActiveTab('deposits')} className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-amber-500 cursor-pointer hover:bg-amber-50 transition">
             <div className="text-xs text-gray-500 flex justify-between"><span>ငွေသွင်း စောင့်ဆိုင်းဆဲ</span><ArrowDownCircle size={16} className="text-amber-600" /></div>
@@ -726,9 +774,12 @@ export default function MasterAdminControlPage() {
         {activeTab === 'users' && (
           <div className="bg-white rounded-xl shadow-sm overflow-hidden">
             <div className="px-5 py-3.5 border-b border-gray-100 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2">
-              <h2 className="font-bold text-gray-800 text-sm flex items-center gap-2">
-                <Wallet size={16} className="text-blue-600" /> User Balance စီမံခန့်ခွဲရန်
-              </h2>
+              <div>
+                <h2 className="font-bold text-gray-800 text-sm flex items-center gap-2">
+                  <Wallet size={16} className="text-blue-600" /> User ID များနှင့် လက်ကျန်ငွေစာရင်း (User Balances)
+                </h2>
+                <p className="text-[11px] text-gray-400 mt-0.5">စုစုပေါင်း လက်ကျန်ငွေ: <span className="font-bold text-blue-600">${totalBalance.toFixed(2)}</span></p>
+              </div>
               <div className="relative">
                 <Search size={14} className="absolute left-3 top-2.5 text-gray-400" />
                 <input
@@ -750,18 +801,20 @@ export default function MasterAdminControlPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {filteredWallets.length === 0 ? (
-                    <tr><td colSpan={3} className="px-5 py-6 text-center text-gray-400">Wallet မှတ်တမ်း မရှိသေးပါ။</td></tr>
+                  {filteredUserBalances.length === 0 ? (
+                    <tr><td colSpan={3} className="px-5 py-6 text-center text-gray-400">User မှတ်တမ်း မရှိသေးပါ။</td></tr>
                   ) : (
-                    filteredWallets.map((w: any) => (
-                      <tr key={w.id || w.user_id} className="hover:bg-gray-50">
-                        <td className="px-5 py-3 font-mono font-bold text-gray-800">{w.user_id}</td>
-                        <td className="px-5 py-3 font-bold text-emerald-600 text-sm">${Number(w.balance || 0).toFixed(2)}</td>
+                    filteredUserBalances.map((item) => (
+                      <tr key={item.user_id} className="hover:bg-gray-50">
+                        <td className="px-5 py-3 font-mono font-bold text-gray-800">
+                          {item.user_id} <span className="text-[10px] text-gray-400 ml-1">({String(item.user_id).slice(0, 8).toUpperCase()})</span>
+                        </td>
+                        <td className="px-5 py-3 font-bold text-emerald-600 text-sm">${Number(item.balance || 0).toFixed(2)}</td>
                         <td className="px-5 py-3 text-right">
                           <button
                             onClick={() => {
-                              setEditingWallet(w)
-                              setNewBalance(String(w.balance || 0))
+                              setEditingWallet({ user_id: item.user_id, balance: item.balance })
+                              setNewBalance(String(item.balance || 0))
                               setAddAmount('')
                             }}
                             className="inline-flex items-center space-x-1 bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium"
