@@ -287,10 +287,11 @@ function BuyerShopProductDetailContent({
       return
     }
 
+    const resolvedProductId = product?.id ?? productId
     const cartItem = {
       user_id: session.user.id,
       merchant_id: targetMerchantId,
-      product_id: product.id,
+      product_id: resolvedProductId,
       name: product.name,
       price: Number(product.price || 0),
       image_url: selectedImage || images[0] || '',
@@ -304,7 +305,7 @@ function BuyerShopProductDetailContent({
     if (error) {
       try {
         const existing = JSON.parse(localStorage.getItem('local_cart') || '[]')
-        existing.push({ ...cartItem, id: `${product.id}-${Date.now()}` })
+        existing.push({ ...cartItem, id: `${resolvedProductId}-${Date.now()}` })
         localStorage.setItem('local_cart', JSON.stringify(existing))
       } catch {
         // ignore storage error
@@ -331,6 +332,12 @@ function BuyerShopProductDetailContent({
       return
     }
 
+    const resolvedProductId = product?.id ?? productId
+    if (!resolvedProductId) {
+      showNotice('Missing product ID.', true)
+      return
+    }
+
     setSubmittingOrder(true)
     showNotice('', false)
 
@@ -340,26 +347,24 @@ function BuyerShopProductDetailContent({
       const orderImage = selectedImage || images[0] || ''
       const noteWithVariants = `${shippingAddress.trim()} | Color: ${selectedColor} | Size: ${selectedSize} | Qty: ${quantity}`
 
-      const fullPayload: Record<string, any> = {
-        user_id: session.user.id,
-        merchant_id: targetMerchantId || null,
-        product_id: product.id,
-        product_name: product.name,
-        product_image: orderImage,
-        color: selectedColor,
-        size: selectedSize,
-        quantity,
-        total_amount: totalAmount,
-        shipping_address: noteWithVariants,
-        status: 'shipment',
-      }
-
       const candidatePayloads: Record<string, any>[] = [
-        fullPayload,
         {
           user_id: session.user.id,
           merchant_id: targetMerchantId || null,
-          product_id: product.id,
+          product_id: resolvedProductId,
+          product_name: product.name,
+          product_image: orderImage,
+          color: selectedColor,
+          size: selectedSize,
+          quantity,
+          total_amount: totalAmount,
+          shipping_address: noteWithVariants,
+          status: 'shipment',
+        },
+        {
+          user_id: session.user.id,
+          merchant_id: targetMerchantId || null,
+          product_id: resolvedProductId,
           product_name: product.name,
           quantity,
           total_price: totalAmount,
@@ -369,7 +374,7 @@ function BuyerShopProductDetailContent({
         {
           user_id: session.user.id,
           merchant_id: targetMerchantId || null,
-          product_id: product.id,
+          product_id: resolvedProductId,
           product_name: product.name,
           quantity,
           total_amount: totalAmount,
@@ -378,7 +383,7 @@ function BuyerShopProductDetailContent({
         {
           user_id: session.user.id,
           merchant_id: targetMerchantId || null,
-          product_id: product.id,
+          product_id: resolvedProductId,
           quantity,
           total_price: totalAmount,
           status: 'shipment',
@@ -386,12 +391,13 @@ function BuyerShopProductDetailContent({
         {
           user_id: session.user.id,
           merchant_id: targetMerchantId || null,
-          product_id: product.id,
+          product_id: resolvedProductId,
           quantity,
           status: 'shipment',
         },
         {
           user_id: session.user.id,
+          product_id: resolvedProductId,
           status: 'shipment',
         },
       ]
