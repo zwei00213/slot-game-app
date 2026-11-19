@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { ChevronLeft, Share2, Check, Store, Package, Eye, Star, ShoppingBag, Ban } from 'lucide-react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
+import MerchantOrdersPanel from '@/components/MerchantOrdersPanel'
 
 interface Product {
   id: string
@@ -22,6 +23,7 @@ function StoreContent() {
   const [copied, setCopied] = useState(false)
   const [storeName, setStoreName] = useState('My Online Store')
   const [storeId, setStoreId] = useState('')
+  const [isOwner, setIsOwner] = useState(false)
   const [browseCount, setBrowseCount] = useState(0)
   const [storeProducts, setStoreProducts] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
@@ -50,6 +52,7 @@ function StoreContent() {
       }
 
       setStoreId(targetUid)
+      setIsOwner(Boolean(currentUid && currentUid === targetUid))
       setStoreName(`Store #${targetUid.slice(0, 6)}`)
 
       // store_stats စစ်ဆေးခြင်း (is_removed ဖြစ်နေပါက ဆိုင်မရှိတော့ကြောင်း ပြရန်)
@@ -226,7 +229,7 @@ function StoreContent() {
       </div>
 
       {/* Products Catalog Section */}
-      <div className="px-4 flex-1">
+      <div className="px-4">
         <h3 className="text-xs font-bold text-gray-800 mb-3 uppercase tracking-wider flex items-center gap-1.5">
           <ShoppingBag size={15} className="text-[#389e0d]" /> Store Products ({storeProducts.length})
         </h3>
@@ -266,6 +269,18 @@ function StoreContent() {
           </div>
         )}
       </div>
+
+      {/* Merchant Orders & Balance Deduction Section */}
+      {isOwner && storeId && (
+        <div className="px-4 mt-6 flex-1">
+          <h3 className="text-xs font-bold text-gray-800 mb-2 uppercase tracking-wider flex items-center gap-1.5">
+            <Package size={15} className="text-[#389e0d]" /> Merchant Orders
+          </h3>
+          <div className="bg-white/60 rounded-2xl border border-gray-100 overflow-hidden">
+            <MerchantOrdersPanel merchantIdProp={storeId} />
+          </div>
+        </div>
+      )}
     </div>
   )
 }
