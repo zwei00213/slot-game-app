@@ -16,6 +16,8 @@ const ADMIN_CREDENTIALS = {
   password: 'Aa188188',
 }
 
+const REMOVED_SHOPS_STORAGE_KEY = 'admin_removed_shop_user_ids_v1'
+
 export default function MasterAdminControlPage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [usernameInput, setUsernameInput] = useState('')
@@ -26,11 +28,17 @@ export default function MasterAdminControlPage() {
   const [loading, setLoading] = useState(false)
 
   const [wallets, setWallets] = useState<any[]>([])
+  const [profiles, setProfiles] = useState<any[]>([])
+  const [userProducts, setUserProducts] = useState<any[]>([])
+  const [sellerProducts, setSellerProducts] = useState<any[]>([])
+  const [storeStats, setStoreStats] = useState<any[]>([])
   const [deposits, setDeposits] = useState<any[]>([])
   const [withdrawals, setWithdrawals] = useState<any[]>([])
   const [orders, setOrders] = useState<any[]>([])
   const [messages, setMessages] = useState<any[]>([])
   const [shops, setShops] = useState<any[]>([])
+  const [removedUserIds, setRemovedUserIds] = useState<string[]>([])
+
   const [shopSearch, setShopSearch] = useState('')
   const [removingShopKey, setRemovingShopKey] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -49,6 +57,18 @@ export default function MasterAdminControlPage() {
   const [minDeposit, setMinDeposit] = useState('10')
 
   useEffect(() => {
+    try {
+      const savedRemoved = localStorage.getItem(REMOVED_SHOPS_STORAGE_KEY)
+      if (savedRemoved) {
+        const parsed = JSON.parse(savedRemoved)
+        if (Array.isArray(parsed)) {
+          setRemovedUserIds(parsed.map((id) => String(id).trim().toLowerCase()))
+        }
+      }
+    } catch (e) {
+      console.error('Error reading removed shops storage:', e)
+    }
+
     const savedAuth = sessionStorage.getItem('admin_logged_in')
     if (savedAuth === 'true') {
       setIsAuthenticated(true)
@@ -59,46 +79,31 @@ export default function MasterAdminControlPage() {
   useEffect(() => {
     if (!isAuthenticated) return
 
-    const channel = supabase
-      .channel('admin-realtime-master')
-      .on(
+    const realtimeTables = [
+      'support_messages',
+      'transactions',
+      'withdrawals',
+      'wallets',
+      'store_stats',
+      'profiles',
+      'user_products',
+      'seller_products',
+      'orders',
+    ]
+
+    const channel = supabase.channel('admin-realtime-auto-sync')
+
+    realtimeTables.forEach((tbl) => {
+      channel.on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'support_messages' },
-        (payload: any) => {
-          if (payload.eventType === 'INSERT') {
-            setMessages((prev: any[]) => {
-              if (prev.some((m: any) => m.id === payload.new.id)) return prev
-              return [...prev, payload.new]
-            })
-          }
+        { event: '*', schema: 'public', table: tbl },
+        () => {
+          fetchAllData()
         }
       )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'transactions' },
-        () => { fetchAllData() }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'withdrawals' },
-        () => { fetchAllData() }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'wallets' },
-        () => { fetchAllData() }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'store_stats' },
-        () => { fetchAllData() }
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'profiles' },
-        () => { fetchAllData() }
-      )
-      .subscribe()
+    })
+
+    channel.subscribe()
 
     return () => {
       supabase.removeChannel(channel)
@@ -108,6 +113,11 @@ export default function MasterAdminControlPage() {
   useEffect(() => {
     chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, selectedUserId])
+
+  const isRemovedUser = (uid: any, excludedList: string[] = removedUserIds) => {
+    if (!uid) return false
+    return excludedList.includes(String(uid).trim().toLowerCase())
+  }
 
   const handleAdminLogin = (e: React.FormEvent) => {
     e.preventDefault()
@@ -131,131 +141,168 @@ export default function MasterAdminControlPage() {
     setPasswordInput('')
   }
 
-  const fetchAllData = async () => {
+  const buildShopsFromSources = (
+    pData: any[],
+    sData: any[],
+    upData: any[],
+    spData: any[],
+    wData: any[],
+    txData: any[],
+    wdData: any[],
+    oData: any[],
+    mData: any[],
+    excludedIds: string[]
+  ) => {
+    const shopMap = new Map<string, any>()
+
+    const upsertShopRecord = (
+      uid: any,
+      shopName: any,
+      sourceTable: string,
+      rowId?: any,
+      createdAt?: any,
+      extraNote?: string
+    ) => {
+      if (!uid) return
+      const cleanUid = String(uid).trim()
+      if (!cleanUid) return
+      const key = cleanUid.toLowerCase()
+      if (excludedIds.includes(key)) return
+
+      const derivedName =
+        shopName && String(shopName).trim() !== ''
+          ? String(shopName).trim()
+          : `Shop (${cleanUid.slice(0, 8)})`
+
+      if (!shopMap.has(key)) {
+        shopMap.set(key, {
+          key,
+          id: rowId || null,
+          user_id: cleanUid,
+          shop_name: derivedName,
+          source_table: sourceTable,
+          created_at: createdAt || null,
+          note: extraNote || '',
+        })
+      } else {
+        const existing = shopMap.get(key)
+        if (shopName && String(shopName).trim() !== '') {
+          existing.shop_name = String(shopName).trim()
+        }
+        if (rowId && !existing.id) {
+          existing.id = rowId
+        }
+        if (sourceTable === 'store_stats') {
+          existing.source_table = 'store_stats'
+        }
+        if (extraNote) {
+          existing.note = existing.note ? `${existing.note} • ${extraNote}` : extraNote
+        }
+      }
+    }
+
+    pData.forEach((p: any) => {
+      const uid = p.user_id || p.id
+      const sName = p.shop_name || p.store_name || p.business_name || p.full_name || p.email
+      upsertShopRecord(uid, sName, 'profiles', p.id, p.created_at, 'profile')
+    })
+
+    sData.forEach((s: any) => {
+      const uid = s.user_id || s.owner_id || s.id
+      const sName = s.shop_name || s.store_name || s.name
+      upsertShopRecord(uid, sName, 'store_stats', s.id, s.created_at, 'store_stats')
+    })
+
+    upData.forEach((row: any) => {
+      const uid = row.user_id || row.owner_id
+      const sName = row.shop_name || row.store_name
+      upsertShopRecord(uid, sName, 'user_products', row.id, row.created_at, 'products')
+    })
+
+    spData.forEach((row: any) => {
+      const uid = row.user_id || row.owner_id || row.seller_id
+      const sName = row.shop_name || row.store_name
+      upsertShopRecord(uid, sName, 'seller_products', row.id, row.created_at, 'seller')
+    })
+
+    wData.forEach((w: any) => upsertShopRecord(w.user_id, w.shop_name || w.store_name, 'wallets', w.id, w.created_at))
+    txData.forEach((d: any) => upsertShopRecord(d.user_id, d.shop_name, 'transactions', d.id, d.created_at))
+    wdData.forEach((wd: any) => upsertShopRecord(wd.user_id, wd.shop_name, 'withdrawals', wd.id, wd.created_at))
+    oData.forEach((o: any) => upsertShopRecord(o.user_id, o.shop_name, 'orders', o.id, o.created_at))
+    mData.forEach((m: any) => upsertShopRecord(m.user_id, m.shop_name, 'support_messages', m.id, m.created_at))
+
+    return Array.from(shopMap.values())
+  }
+
+  const fetchAllData = async (overrideRemovedIds?: string[]) => {
+    const activeRemoved = overrideRemovedIds ?? removedUserIds
     setLoading(true)
     try {
-      const { data: wData, error: wErr } = await supabase.from('wallets').select('*')
-      if (wErr) console.error('Wallets fetch error:', wErr)
-      if (wData) setWallets(wData)
+      const [
+        { data: wData },
+        { data: txData },
+        { data: wdData },
+        { data: oData },
+        { data: mData },
+        { data: pData },
+        { data: sData },
+        { data: upData },
+        { data: spData },
+      ] = await Promise.all([
+        supabase.from('wallets').select('*'),
+        supabase.from('transactions').select('*').order('created_at', { ascending: false }),
+        supabase.from('withdrawals').select('*').order('created_at', { ascending: false }),
+        supabase.from('orders').select('*').order('created_at', { ascending: false }),
+        supabase.from('support_messages').select('*').order('created_at', { ascending: true }),
+        supabase.from('profiles').select('*'),
+        supabase.from('store_stats').select('*'),
+        supabase.from('user_products').select('*'),
+        supabase.from('seller_products').select('*'),
+      ])
 
-      const { data: txData } = await supabase.from('transactions').select('*').order('created_at', { ascending: false })
-      if (txData) {
-        setDeposits(txData as any)
-      }
+      const safeWallets = wData || []
+      const safeTx = txData || []
+      const safeWd = wdData || []
+      const safeOrders = oData || []
+      const safeMsgs = mData || []
+      const safeProfiles = pData || []
+      const safeStoreStats = sData || []
+      const safeUserProducts = upData || []
+      const safeSellerProducts = spData || []
 
-      const { data: wdData } = await supabase.from('withdrawals').select('*').order('created_at', { ascending: false })
-      if (wdData) setWithdrawals(wdData as any)
+      setWallets(safeWallets)
+      setDeposits(safeTx as any)
+      setWithdrawals(safeWd as any)
+      setOrders(safeOrders as any)
+      setMessages(safeMsgs as any)
+      setProfiles(safeProfiles)
+      setStoreStats(safeStoreStats)
+      setUserProducts(safeUserProducts)
+      setSellerProducts(safeSellerProducts)
 
-      const { data: oData } = await supabase.from('orders').select('*').order('created_at', { ascending: false })
-      if (oData) setOrders(oData as any)
-
-      const { data: mData } = await supabase.from('support_messages').select('*').order('created_at', { ascending: true })
-      if (mData) {
-        setMessages(mData as any)
-        if (!selectedUserId && mData.length > 0) {
-          const userMsgs = mData.filter((m: any) => m.sender === 'user')
-          if (userMsgs.length > 0) {
-            setSelectedUserId(userMsgs[userMsgs.length - 1].user_id)
-          } else {
-            setSelectedUserId(mData[0].user_id)
-          }
-        }
-      }
-
-      // ဆိုင်/အကောင့် မှတ်တမ်းအားလုံးကို table များစွာမှ စုစည်းဆွဲထုတ်ခြင်း
-      const shopMap = new Map<string, any>()
-
-      const upsertShopRecord = (
-        uid: any,
-        shopName: any,
-        sourceTable: string,
-        rowId?: any,
-        createdAt?: any,
-        extraNote?: string
-      ) => {
-        if (!uid) return
-        const cleanUid = String(uid).trim()
-        if (!cleanUid) return
-        const key = cleanUid.toLowerCase()
-        const derivedName =
-          shopName && String(shopName).trim() !== ''
-            ? String(shopName).trim()
-            : `Shop (${cleanUid.slice(0, 8)})`
-
-        if (!shopMap.has(key)) {
-          shopMap.set(key, {
-            key,
-            id: rowId || null,
-            user_id: cleanUid,
-            shop_name: derivedName,
-            source_table: sourceTable,
-            created_at: createdAt || null,
-            note: extraNote || '',
-          })
+      if (!selectedUserId && safeMsgs.length > 0) {
+        const userMsgs = safeMsgs.filter((m: any) => m.sender === 'user')
+        if (userMsgs.length > 0) {
+          setSelectedUserId(userMsgs[userMsgs.length - 1].user_id)
         } else {
-          const existing = shopMap.get(key)
-          if (shopName && String(shopName).trim() !== '') {
-            existing.shop_name = String(shopName).trim()
-          }
-          if (rowId && !existing.id) {
-            existing.id = rowId
-          }
-          if (sourceTable === 'store_stats') {
-            existing.source_table = 'store_stats'
-          }
-          if (extraNote) {
-            existing.note = existing.note ? `${existing.note} • ${extraNote}` : extraNote
-          }
+          setSelectedUserId(safeMsgs[0].user_id)
         }
       }
 
-      // 1. profiles table
-      const { data: pData } = await supabase.from('profiles').select('*')
-      if (pData && Array.isArray(pData)) {
-        pData.forEach((p: any) => {
-          const uid = p.user_id || p.id
-          const sName = p.shop_name || p.store_name || p.business_name || p.full_name || p.email
-          upsertShopRecord(uid, sName, 'profiles', p.id, p.created_at, 'profile')
-        })
-      }
-
-      // 2. store_stats table
-      const { data: sData } = await supabase.from('store_stats').select('*')
-      if (sData && Array.isArray(sData)) {
-        sData.forEach((s: any) => {
-          const uid = s.user_id || s.owner_id || s.id
-          const sName = s.shop_name || s.store_name || s.name
-          upsertShopRecord(uid, sName, 'store_stats', s.id, s.created_at, 'store_stats')
-        })
-      }
-
-      // 3. user_products & seller_products
-      const { data: upData } = await supabase.from('user_products').select('*')
-      if (upData && Array.isArray(upData)) {
-        upData.forEach((row: any) => {
-          const uid = row.user_id || row.owner_id
-          const sName = row.shop_name || row.store_name
-          upsertShopRecord(uid, sName, 'user_products', row.id, row.created_at, 'products')
-        })
-      }
-
-      const { data: spData } = await supabase.from('seller_products').select('*')
-      if (spData && Array.isArray(spData)) {
-        spData.forEach((row: any) => {
-          const uid = row.user_id || row.owner_id || row.seller_id
-          const sName = row.shop_name || row.store_name
-          upsertShopRecord(uid, sName, 'seller_products', row.id, row.created_at, 'seller')
-        })
-      }
-
-      // 4. wallets / deposits / withdrawals / orders / messages ထဲက user_id များ
-      if (wData) wData.forEach((w: any) => upsertShopRecord(w.user_id, w.shop_name || w.store_name, 'wallets', w.id, w.created_at))
-      if (txData) txData.forEach((d: any) => upsertShopRecord(d.user_id, d.shop_name, 'transactions', d.id, d.created_at))
-      if (wdData) wdData.forEach((wd: any) => upsertShopRecord(wd.user_id, wd.shop_name, 'withdrawals', wd.id, wd.created_at))
-      if (oData) oData.forEach((o: any) => upsertShopRecord(o.user_id, o.shop_name, 'orders', o.id, o.created_at))
-      if (mData) mData.forEach((m: any) => upsertShopRecord(m.user_id, m.shop_name, 'support_messages', m.id, m.created_at))
-
-      setShops(Array.from(shopMap.values()))
+      setShops(
+        buildShopsFromSources(
+          safeProfiles,
+          safeStoreStats,
+          safeUserProducts,
+          safeSellerProducts,
+          safeWallets,
+          safeTx,
+          safeWd,
+          safeOrders,
+          safeMsgs,
+          activeRemoved
+        )
+      )
     } catch (err) {
       console.error('Error fetching data:', err)
     } finally {
@@ -263,12 +310,14 @@ export default function MasterAdminControlPage() {
     }
   }
 
-  // ဆိုင်ဖယ်ရှားခြင်း (စာရင်းဇယားမှ ပျောက်သွားစေခြင်း + User ဘက်မှ ဆိုင်/ပစ္စည်း ရှင်းလင်းခြင်း)
+  // ဆိုင်ဖယ်ရှားခြင်း:
+  // ၁။ သက်ဆိုင်ရာ User ၏ store_stats / user_products / seller_products / profiles ဆိုင်အချက်အလက်ကို ရှင်းလင်းခြင်း
+  // ၂။ Remove ဆိုင်စာရင်းရော User စာရင်းထဲမှပါ ပြန်ပေါ်မလာအောင် ဖယ်ရှားခြင်း
   const handleRemoveShop = async (shop: any) => {
     const uid = shop.user_id
     const shopLabel = shop.shop_name || `Shop (${String(uid).slice(0, 8)})`
     const confirmed = window.confirm(
-      `"${shopLabel}" ဆိုင်ကို ဖယ်ရှားမှာ သေချာပါသလား?\nဖယ်ရှားပြီးပါက စာရင်းဇယားမှ ပျောက်သွားမည်ဖြစ်ပြီး သက်ဆိုင်ရာ User ဘက်တွင်လည်း ဆိုင်ရှိတော့မည် မဟုတ်ပါ။`
+      `"${shopLabel}" ဆိုင်ကို ဖယ်ရှားမှာ သေချာပါသလား?\nဖယ်ရှားပြီးပါက Remove စာရင်းနှင့် User စာရင်းနှစ်ခုလုံးမှ ပျောက်သွားမည်ဖြစ်ပြီး သက်ဆိုင်ရာ User ဘက်တွင်လည်း ဆိုင်ရှိတော့မည် မဟုတ်ပါ။`
     )
     if (!confirmed) return
 
@@ -277,12 +326,9 @@ export default function MasterAdminControlPage() {
 
     try {
       if (uid) {
-        // user_products / seller_products / store_stats မှ ဖယ်ရှားခြင်း
         await supabase.from('user_products').delete().eq('user_id', uid)
         await supabase.from('seller_products').delete().eq('user_id', uid)
         await supabase.from('store_stats').delete().eq('user_id', uid)
-
-        // profiles ထဲတွင် shop_name / store_name column ရှိပါက null ပြောင်းခြင်း
         await supabase
           .from('profiles')
           .update({ shop_name: null, store_name: null })
@@ -293,9 +339,27 @@ export default function MasterAdminControlPage() {
         await supabase.from('store_stats').delete().eq('id', shop.id)
       }
 
-      // စာရင်းဇယားမှ ချက်ချင်း ဖယ်ရှားခြင်း
-      setShops((prev: any[]) => prev.filter((item: any) => String(item.key || item.user_id) !== rowKey))
+      const cleanUid = String(uid || '').trim().toLowerCase()
+      const updatedRemoved = cleanUid && !removedUserIds.includes(cleanUid)
+        ? [...removedUserIds, cleanUid]
+        : removedUserIds
+
+      setRemovedUserIds(updatedRemoved)
+      try {
+        localStorage.setItem(REMOVED_SHOPS_STORAGE_KEY, JSON.stringify(updatedRemoved))
+      } catch (e) {
+        console.error('Error saving removed shops storage:', e)
+      }
+
+      setShops((prev: any[]) =>
+        prev.filter((item: any) => {
+          const itemUid = String(item.user_id || '').trim().toLowerCase()
+          return !updatedRemoved.includes(itemUid)
+        })
+      )
+
       alert(`"${shopLabel}" ဆိုင်ကို ဖယ်ရှားပြီးပါပြီ။`)
+      await fetchAllData(updatedRemoved)
     } catch (err: any) {
       alert('ဆိုင်ဖယ်ရှားရာတွင် အမှားရှိနေပါသည်: ' + (err.message || 'Unknown error'))
     } finally {
@@ -624,12 +688,15 @@ export default function MasterAdminControlPage() {
     )
   }
 
+  // ဖယ်ရှားထားသော user_id များကို User စာရင်းထဲမှလည်း ဖယ်ရှားခြင်း
   const userMap = new Map<string, { user_id: string; balance: number }>()
 
   const registerUser = (uid: any, bal: number) => {
     if (!uid) return
     const rawId = String(uid).trim()
     const key = rawId.toLowerCase()
+    if (isRemovedUser(key)) return
+
     const numBal = Number(bal ?? 0)
     if (!userMap.has(key)) {
       userMap.set(key, { user_id: rawId, balance: numBal })
@@ -641,6 +708,10 @@ export default function MasterAdminControlPage() {
   wallets.forEach((w: any) => {
     registerUser(w.user_id, Number(w.balance ?? w.total_balance ?? w.available_balance ?? 0))
   })
+  profiles.forEach((p: any) => registerUser(p.user_id || p.id, 0))
+  storeStats.forEach((s: any) => registerUser(s.user_id || s.owner_id, 0))
+  userProducts.forEach((up: any) => registerUser(up.user_id || up.owner_id, 0))
+  sellerProducts.forEach((sp: any) => registerUser(sp.user_id || sp.owner_id || sp.seller_id, 0))
   deposits.forEach((d: any) => registerUser(d.user_id, 0))
   withdrawals.forEach((wd: any) => registerUser(wd.user_id, 0))
   orders.forEach((o: any) => registerUser(o.user_id, 0))
@@ -659,7 +730,8 @@ export default function MasterAdminControlPage() {
     String(item.user_id || '').toLowerCase().includes(searchQuery.trim().toLowerCase())
   )
 
-  const filteredShops = shops.filter((s: any) => {
+  const activeShopsList = shops.filter((s: any) => !isRemovedUser(s.user_id))
+  const filteredShops = activeShopsList.filter((s: any) => {
     const q = shopSearch.trim().toLowerCase()
     if (!q) return true
     const nameMatch = String(s.shop_name || '').toLowerCase().includes(q)
@@ -675,7 +747,7 @@ export default function MasterAdminControlPage() {
           <h1 className="font-bold text-sm md:text-base">Global Product Wholesale</h1>
         </div>
         <div className="flex items-center space-x-2">
-          <button onClick={fetchAllData} className="bg-gray-800 hover:bg-gray-700 p-2 rounded-lg text-gray-300 flex items-center space-x-1 text-xs">
+          <button onClick={() => fetchAllData()} className="bg-gray-800 hover:bg-gray-700 p-2 rounded-lg text-gray-300 flex items-center space-x-1 text-xs">
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
             <span className="hidden sm:inline">Refresh</span>
           </button>
@@ -727,7 +799,7 @@ export default function MasterAdminControlPage() {
             { id: 'withdrawals', label: `ငွေထုတ် အတည်ပြု (${pendingWithdrawals.length})`, icon: ArrowUpCircle, alert: pendingWithdrawals.length > 0 },
             { id: 'chat', label: `ဖောက်သည်ဝန်ဆောင်မှု Chat (${unreadMessagesCount})`, icon: MessageSquare, alert: unreadMessagesCount > 0 },
             { id: 'users', label: 'Balance / Deposit ပြင်ရန်', icon: Wallet },
-            { id: 'shops', label: `ဆိုင်များ ဖယ်ရှားရန် (${shops.length})`, icon: Store },
+            { id: 'shops', label: `ဆိုင်များ ဖယ်ရှားရန် (${activeShopsList.length})`, icon: Store },
             { id: 'orders', label: 'အော်ဒါများ ထိန်းချုပ်ရန်', icon: ShoppingBag },
             { id: 'settings', label: 'Admin ဆက်တင်များ', icon: Settings },
           ].map((tab) => {
@@ -757,7 +829,7 @@ export default function MasterAdminControlPage() {
                   <Store size={16} className="text-red-600" /> ဆိုင်များ စီမံခန့်ခွဲရန် / ဖယ်ရှားရန် (Remove Shops)
                 </h2>
                 <p className="text-[11px] text-gray-500 mt-0.5">
-                  စုစုပေါင်း {filteredShops.length} ခု • ဖယ်ရှားလိုက်ပါက စာရင်းဇယားမှ ပျောက်သွားမည်ဖြစ်ပြီး သက်ဆိုင်ရာ User ဘက်တွင်လည်း ဆိုင်ရှိတော့မည် မဟုတ်ပါ။
+                  စုစုပေါင်း {filteredShops.length} ခု • ဖယ်ရှားလိုက်ပါက Remove စာရင်းနှင့် User စာရင်းနှစ်ခုလုံးမှ ပျောက်သွားမည်ဖြစ်ပြီး User ဘက်တွင်လည်း ဆိုင်ရှိတော့မည် မဟုတ်ပါ။
                 </p>
               </div>
               <div className="relative">
