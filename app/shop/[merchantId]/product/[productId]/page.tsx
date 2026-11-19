@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, use } from 'react'
+import { useState, useEffect, use, Suspense } from 'react'
 import { supabase } from '@/lib/supabase'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -14,6 +14,8 @@ import {
   CheckCircle2,
   X,
   Loader2,
+  Send,
+  MessageCircle,
 } from 'lucide-react'
 
 const DEFAULT_FALLBACK = [
@@ -23,14 +25,37 @@ const DEFAULT_FALLBACK = [
   'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f',
 ]
 
-export default function BuyerShopProductDetailPage({
-  params,
+const COLOR_OPTIONS = [
+  'white (colour)',
+  'red(colour)',
+  'yellow(colour)',
+  'black (colour)',
+  'same as picture',
+  'bice (colour)',
+]
+
+const SIZE_OPTIONS = ['M', 'L', 'XL', '2 XL', '3 XL', '4 XL', '5 XL']
+
+interface ChatMessage {
+  id: string
+  merchant_id: string
+  buyer_id: string
+  sender_id: string
+  product_id?: string
+  message: string
+  created_at?: string
+}
+
+function BuyerShopProductDetailContent({
+  merchantId,
+  productId,
 }: {
-  params: Promise<{ merchantId: string; productId: string }>
+  merchantId: string
+  productId: string
 }) {
-  const { merchantId, productId } = use(params)
   const router = useRouter()
 
+  const [currentUserId, setCurrentUserId] = useState<string>('')
   const [product, setProduct] = useState<any>(null)
   const [shop, setShop] = useState<any>(null)
   const [loading, setLoading] = useState(true)
@@ -39,18 +64,35 @@ export default function BuyerShopProductDetailPage({
   const [favorite, setFavorite] = useState(false)
   const [purchaseType, setPurchaseType] = useState<'Retail' | 'Wholesale'>('Retail')
 
-  // Order / Cart states
-  const [showPurchaseModal, setShowPurchaseModal] = useState(false)
-  const [quantity, setQuantity] = useState(1)
-  const [shippingAddress, setShippingAddress] = useState('')
-  const [submitting, setSubmitting] = useState(false)
+  // Buy Sheet States (Color, Size, Quantity, Address)
+  const [showBuySheet, setShowBuySheet] = useState(false)
+  const [selectedColor, setSelectedColor] = useState<string>(COLOR_OPTIONS[3])
+  const [selectedSize, setSelectedSize] = useState<string>(SIZE_OPTIONS[0])
+  const [quantity, setQuantity] = useState<number>(1)
+  const [shippingAddress, setShippingAddress] = useState<string>('')
+  const [submittingOrder, setSubmittingOrder] = useState(false)
   const [statusMessage, setStatusMessage] = useState('')
 
+  // Buyer <-> Merchant Chat States
+  const [showChatModal, setShowChatModal] = useState(false)
+  const [chatInput, setChatInput] = useState('')
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [sendingChat, setSendingChat] = useState(false)
+
   useEffect(() => {
+    let isMounted = true
+
     async function loadBuyerProduct() {
       if (!productId) {
-        setLoading(false)
+        if (isMounted) setLoading(false)
         return
+      }
+
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+      if (session?.user && isMounted) {
+        setCurrentUserId(session.user.id)
       }
 
       if (merchantId) {
@@ -61,7 +103,9 @@ export default function BuyerShopProductDetailPage({
           .or(`user_id.eq.${merchantId},id.eq.${merchantId}`)
           .limit(1)
           .maybeSingle()
-        if (shopData) setShop(shopData)
+        if (shopData && isMounted) {
+          setShop(shopData)
+        }
       }
 
       const { data, error } = await supabase
@@ -70,7 +114,7 @@ export default function BuyerShopProductDetailPage({
         .eq('id', productId)
         .maybeSingle()
 
-      if (data && !error) {
+      if (data && !error && isMounted) {
         setProduct(data)
 
         let productImages: string[] = []
@@ -101,17 +145,120 @@ export default function BuyerShopProductDetailPage({
         setSelectedImage(productImages[0])
       }
 
-      setLoading(false)
+      if (isMounted) setLoading(false)
     }
 
     loadBuyerProduct()
+    return () => {
+      isMounted = false
+    }
   }, [merchantId, productId])
+
+  const targetMerchantId = shop?.user_id || merchantId
+
+  const loadChatMessages = async () => {
+    if (!targetMerchantId) return
+    const {
+      data: { session },
+    } = await supabase.auth.getSession()
+    const uid = session?.user?.id || currentUserId
+    if (!uid) return
+
+    const { data } = await supabase
+      .from('shop_messages')
+      .select('*')
+      .eq('merchant_id', targetMerchantId)
+      .order('created_at', { ascending: true })
+
+    if (data) {
+      const filtered = data.filter(
+        (m: any) => m.buyer_id === uid || m.merchant_id === uid || m.sender_id === uid
+      )
+      setMessages(filtered)
+    }
+  }
+
+  useEffect(() => {
+    if (!showChatModal || !targetMerchantId) return
+    loadChatMessages()
+
+    const channel = supabase
+      .channel(`shop-chat-${targetMerchantId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'shop_messages',
+          filter: `merchant_id=eq.${targetMerchantId}`,
+        },
+        () => {
+          loadChatMessages()
+        }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [showChatModal, targetMerchantId])
+
+  const handleSendMessage = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!chatInput.trim() || !targetMerchantId) return
+
+    const {
+      data: { session },
+    } = await supabase.auth.getSession()
+    if (!session?.user) {
+      router.push('/login')
+      return
+    }
+
+    setSendingChat(true)
+    const textToSend = chatInput.trim()
+    setChatInput('')
+
+    const { data: inserted, error } = await supabase
+      .from('shop_messages')
+      .insert([
+        {
+          merchant_id: targetMerchantId,
+          buyer_id: session.user.id,
+          sender_id: session.user.id,
+          product_id: product?.id || productId,
+          message: textToSend,
+        },
+      ])
+      .select()
+      .single()
+
+    if (!error && inserted) {
+      setMessages((prev) => [...prev, inserted])
+    } else {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `local-${Date.now()}`,
+          merchant_id: targetMerchantId,
+          buyer_id: session.user.id,
+          sender_id: session.user.id,
+          product_id: product?.id || productId,
+          message: textToSend,
+        },
+      ])
+    }
+
+    setSendingChat(false)
+  }
 
   const handleAddCart = async () => {
     if (!product) return
     setStatusMessage('')
 
-    const { data: { session } } = await supabase.auth.getSession()
+    const {
+      data: { session },
+    } = await supabase.auth.getSession()
     if (!session?.user) {
       router.push('/login')
       return
@@ -119,12 +266,14 @@ export default function BuyerShopProductDetailPage({
 
     const cartItem = {
       user_id: session.user.id,
-      merchant_id: shop?.user_id || merchantId,
+      merchant_id: targetMerchantId,
       product_id: product.id,
       name: product.name,
       price: Number(product.price || 0),
       image_url: selectedImage || images[0] || '',
-      quantity: 1,
+      color: selectedColor,
+      size: selectedSize,
+      quantity: quantity || 1,
       purchase_type: purchaseType,
     }
 
@@ -143,10 +292,12 @@ export default function BuyerShopProductDetailPage({
     setTimeout(() => setStatusMessage(''), 2000)
   }
 
-  const handleBuyNowConfirm = async () => {
+  const handleFinishOrder = async () => {
     if (!product) return
 
-    const { data: { session } } = await supabase.auth.getSession()
+    const {
+      data: { session },
+    } = await supabase.auth.getSession()
     if (!session?.user) {
       router.push('/login')
       return
@@ -157,20 +308,23 @@ export default function BuyerShopProductDetailPage({
       return
     }
 
-    setSubmitting(true)
+    setSubmittingOrder(true)
     setStatusMessage('')
 
     try {
       const unitPrice = Number(product.price || 0)
       const totalAmount = Number((unitPrice * quantity).toFixed(2))
-      const targetMerchantId = shop?.user_id || merchantId || null
+      const orderImage = selectedImage || images[0] || ''
 
       const { error } = await supabase.from('orders').insert([
         {
           user_id: session.user.id,
-          merchant_id: targetMerchantId,
+          merchant_id: targetMerchantId || null,
           product_id: product.id,
           product_name: product.name,
+          product_image: orderImage,
+          color: selectedColor,
+          size: selectedSize,
           quantity,
           total_amount: totalAmount,
           shipping_address: shippingAddress.trim(),
@@ -179,19 +333,32 @@ export default function BuyerShopProductDetailPage({
       ])
 
       if (error) {
-        const retry = await supabase.from('orders').insert([
-          {
-            user_id: session.user.id,
-            status: 'shipment',
-            total_amount: totalAmount,
-          },
-        ])
-        if (retry.error) throw retry.error
+        const fallbackPayload = {
+          user_id: session.user.id,
+          merchant_id: targetMerchantId || null,
+          product_id: product.id,
+          product_name: product.name,
+          quantity,
+          total_amount: totalAmount,
+          shipping_address: shippingAddress.trim(),
+          status: 'shipment',
+        }
+        const retry = await supabase.from('orders').insert([fallbackPayload])
+        if (retry.error) {
+          const minimalRetry = await supabase.from('orders').insert([
+            {
+              user_id: session.user.id,
+              status: 'shipment',
+              total_amount: totalAmount,
+            },
+          ])
+          if (minimalRetry.error) throw minimalRetry.error
+        }
       }
 
       setStatusMessage('Order placed successfully!')
       setTimeout(() => {
-        setShowPurchaseModal(false)
+        setShowBuySheet(false)
         setStatusMessage('')
         setQuantity(1)
         setShippingAddress('')
@@ -199,7 +366,7 @@ export default function BuyerShopProductDetailPage({
     } catch (err: any) {
       setStatusMessage(err.message || 'Failed to place order.')
     } finally {
-      setSubmitting(false)
+      setSubmittingOrder(false)
     }
   }
 
@@ -320,14 +487,17 @@ export default function BuyerShopProductDetailPage({
         </div>
 
         <div
-          onClick={() =>
-            setPurchaseType((prev) => (prev === 'Retail' ? 'Wholesale' : 'Retail'))
-          }
+          onClick={() => {
+            setStatusMessage('')
+            setShowBuySheet(true)
+          }}
           className="px-3.5 py-3 flex items-center justify-between cursor-pointer hover:bg-gray-50"
         >
           <div className="flex items-center gap-4">
             <span className="text-gray-400 w-16 leading-tight">purchase type</span>
-            <span className="text-gray-800 font-medium">{purchaseType}</span>
+            <span className="text-gray-800 font-medium">
+              {selectedColor} · {selectedSize} · x{quantity} ({purchaseType})
+            </span>
           </div>
           <ChevronRight size={16} className="text-gray-400" />
         </div>
@@ -374,7 +544,7 @@ export default function BuyerShopProductDetailPage({
       </div>
 
       {/* Toast Message */}
-      {statusMessage && !showPurchaseModal && (
+      {statusMessage && !showBuySheet && (
         <div className="fixed bottom-16 left-1/2 -translate-x-1/2 max-w-md w-[90%] bg-emerald-700 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg flex items-center justify-center gap-1.5 z-50">
           <CheckCircle2 size={15} />
           <span>{statusMessage}</span>
@@ -382,23 +552,24 @@ export default function BuyerShopProductDetailPage({
       )}
 
       {/* Bottom Action Bar: shop | Customer Service | Cart | Add Cart | Buy now */}
-      <div className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t border-gray-200 px-2 py-1.5 flex items-center justify-between gap-1.5 z-50 shadow-lg">
+      <div className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t border-gray-200 px-2 py-1.5 flex items-center justify-between gap-1.5 z-40 shadow-lg">
         <div className="flex items-center justify-around text-gray-600 text-[10px] shrink-0">
           <Link
-            href={`/shop/${merchantId}`}
+            href={`/shop/${targetMerchantId}`}
             className="flex flex-col items-center px-2 py-0.5 hover:text-[#16a34a] transition"
           >
             <Store size={18} />
             <span className="mt-0.5">shop</span>
           </Link>
 
-          <Link
-            href="/support"
-            className="flex flex-col items-center px-2 py-0.5 hover:text-[#16a34a] transition"
+          <button
+            type="button"
+            onClick={() => setShowChatModal(true)}
+            className="flex flex-col items-center px-2 py-0.5 hover:text-[#16a34a] transition cursor-pointer"
           >
             <Headphones size={18} />
             <span className="mt-0.5 leading-tight text-center">Customer Service</span>
-          </Link>
+          </button>
 
           <Link
             href="/cart"
@@ -421,7 +592,7 @@ export default function BuyerShopProductDetailPage({
             type="button"
             onClick={() => {
               setStatusMessage('')
-              setShowPurchaseModal(true)
+              setShowBuySheet(true)
             }}
             className="flex-1 bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-bold py-2.5 transition cursor-pointer"
           >
@@ -430,56 +601,113 @@ export default function BuyerShopProductDetailPage({
         </div>
       </div>
 
-      {/* Buy Now Modal */}
-      {showPurchaseModal && (
+      {/* Buy Variant Sheet (Color, Size, Quantity, Delivery Address & Finish) */}
+      {showBuySheet && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-end justify-center">
-          <div className="bg-white w-full max-w-md rounded-t-2xl p-4 space-y-4">
+          <div className="bg-white w-full max-w-md rounded-t-2xl p-4 space-y-4 max-h-[90vh] overflow-y-auto">
+            {/* Top Product Preview */}
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <img
                   src={selectedImage || images[0]}
                   alt={product.name}
-                  className="w-16 h-16 rounded-lg object-contain bg-gray-100 border border-gray-200"
+                  className="w-20 h-20 rounded-lg object-contain bg-gray-100 border border-gray-200 shrink-0"
                 />
                 <div>
-                  <h4 className="text-xs font-bold text-gray-900 line-clamp-2">
+                  <p className="text-lg font-extrabold text-[#16a34a]">
+                    $ {priceNum.toFixed(2)}
+                  </p>
+                  <p className="text-xs text-gray-400 mt-0.5">
+                    in stock: {stockCount}
+                  </p>
+                  <p className="text-[11px] text-gray-600 mt-1 line-clamp-1">
                     {product.name}
-                  </h4>
-                  <p className="text-sm font-extrabold text-[#16a34a] mt-1">
-                    ${priceNum.toFixed(2)}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setShowPurchaseModal(false)}
-                className="p-1 text-gray-400 hover:text-gray-600"
+                onClick={() => setShowBuySheet(false)}
+                className="p-1 text-gray-400 hover:text-gray-600 cursor-pointer"
+                aria-label="Close"
               >
-                <X size={18} />
+                <X size={20} />
               </button>
             </div>
 
-            <div className="flex items-center justify-between text-xs border-y border-gray-100 py-2.5">
-              <span className="font-semibold text-gray-700">Quantity</span>
-              <div className="flex items-center gap-3">
+            {/* Color Selection */}
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-gray-700">Color</div>
+              <div className="flex flex-wrap gap-2">
+                {COLOR_OPTIONS.map((col) => {
+                  const active = selectedColor === col
+                  return (
+                    <button
+                      key={col}
+                      type="button"
+                      onClick={() => setSelectedColor(col)}
+                      className={`px-3 py-1.5 rounded-full text-xs border transition cursor-pointer ${
+                        active
+                          ? 'bg-[#16a34a] text-white border-[#16a34a] font-semibold'
+                          : 'bg-[#f5f5f5] text-gray-700 border-gray-200 hover:border-gray-300'
+                      }`}
+                    >
+                      {col}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* Size Selection */}
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-gray-700">Size</div>
+              <div className="flex flex-wrap gap-2">
+                {SIZE_OPTIONS.map((sz) => {
+                  const active = selectedSize === sz
+                  return (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() => setSelectedSize(sz)}
+                      className={`px-3.5 py-1.5 rounded-full text-xs border transition cursor-pointer ${
+                        active
+                          ? 'bg-[#16a34a] text-white border-[#16a34a] font-semibold'
+                          : 'bg-[#f5f5f5] text-gray-700 border-gray-200 hover:border-gray-300'
+                      }`}
+                    >
+                      {sz}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* Quantity Stepper */}
+            <div className="flex items-center justify-between pt-1">
+              <span className="text-xs font-semibold text-gray-700">quantity :</span>
+              <div className="flex items-center border border-gray-200 rounded bg-[#f9f9f9]">
                 <button
                   type="button"
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  className="w-7 h-7 rounded-full bg-gray-100 font-bold text-gray-700"
+                  className="w-8 h-8 flex items-center justify-center text-gray-600 font-bold hover:bg-gray-100 cursor-pointer"
                 >
                   -
                 </button>
-                <span className="font-bold text-gray-900">{quantity}</span>
+                <span className="w-9 text-center text-xs font-bold text-gray-900">
+                  {quantity}
+                </span>
                 <button
                   type="button"
                   onClick={() => setQuantity((q) => q + 1)}
-                  className="w-7 h-7 rounded-full bg-gray-100 font-bold text-gray-700"
+                  className="w-8 h-8 flex items-center justify-center text-gray-600 font-bold hover:bg-gray-100 cursor-pointer"
                 >
                   +
                 </button>
               </div>
             </div>
 
+            {/* Delivery Address */}
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-gray-700 block">
                 Delivery Address
@@ -488,7 +716,7 @@ export default function BuyerShopProductDetailPage({
                 type="text"
                 value={shippingAddress}
                 onChange={(e) => setShippingAddress(e.target.value)}
-                placeholder="Enter your shipping address..."
+                placeholder="Enter your delivery address..."
                 className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-800 focus:outline-none focus:border-[#16a34a]"
               />
             </div>
@@ -500,18 +728,122 @@ export default function BuyerShopProductDetailPage({
               </div>
             )}
 
+            {/* Finish Button */}
             <button
               type="button"
-              disabled={submitting}
-              onClick={handleBuyNowConfirm}
-              className="w-full bg-[#16a34a] hover:bg-[#15803d] disabled:bg-gray-300 text-white font-bold text-xs py-3 rounded-full transition flex items-center justify-center gap-2"
+              disabled={submittingOrder}
+              onClick={handleFinishOrder}
+              className="w-full bg-[#16a34a] hover:bg-[#15803d] disabled:bg-gray-300 text-white font-bold text-sm py-3 rounded-full transition flex items-center justify-center gap-2 cursor-pointer"
             >
-              {submitting && <Loader2 size={14} className="animate-spin" />}
-              <span>Confirm Order (${(priceNum * quantity).toFixed(2)})</span>
+              {submittingOrder && <Loader2 size={16} className="animate-spin" />}
+              <span>
+                Finish (${(priceNum * quantity).toFixed(2)})
+              </span>
             </button>
           </div>
         </div>
       )}
+
+      {/* Buyer <-> Merchant Chat Modal */}
+      {showChatModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-end justify-center">
+          <div className="bg-white w-full max-w-md rounded-t-2xl h-[75vh] flex flex-col overflow-hidden">
+            <div className="bg-[#16a34a] text-white px-4 py-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <MessageCircle size={18} />
+                <div>
+                  <h3 className="text-xs font-bold">
+                    {shop?.business_name || 'Merchant Shop'}
+                  </h3>
+                  <p className="text-[10px] text-emerald-100">
+                    Chat with Merchant
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowChatModal(false)}
+                className="p-1 text-white/90 hover:text-white cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex-1 p-3 space-y-2.5 overflow-y-auto bg-gray-50">
+              {messages.length === 0 ? (
+                <div className="text-center text-xs text-gray-400 py-10">
+                  Send a message to {shop?.business_name || 'the merchant'} about this product.
+                </div>
+              ) : (
+                messages.map((msg) => {
+                  const isMine = msg.sender_id === currentUserId
+                  return (
+                    <div
+                      key={msg.id}
+                      className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
+                    >
+                      <div
+                        className={`max-w-[75%] rounded-2xl px-3 py-2 text-xs shadow-sm ${
+                          isMine
+                            ? 'bg-[#16a34a] text-white'
+                            : 'bg-white text-gray-800 border border-gray-100'
+                        }`}
+                      >
+                        <p className="break-words">{msg.message}</p>
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+
+            <form
+              onSubmit={handleSendMessage}
+              className="p-2.5 bg-white border-t border-gray-200 flex items-center gap-2"
+            >
+              <input
+                type="text"
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder="Type a message to merchant..."
+                className="flex-1 border border-gray-200 rounded-full px-3.5 py-2 text-xs text-gray-800 focus:outline-none focus:border-[#16a34a]"
+              />
+              <button
+                type="submit"
+                disabled={sendingChat}
+                className="bg-[#16a34a] hover:bg-[#15803d] disabled:bg-gray-300 text-white p-2.5 rounded-full transition cursor-pointer"
+                aria-label="Send message"
+              >
+                {sendingChat ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  <Send size={16} />
+                )}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
+  )
+}
+
+export default function BuyerShopProductDetailPage({
+  params,
+}: {
+  params: Promise<{ merchantId: string; productId: string }>
+}) {
+  const { merchantId, productId } = use(params)
+
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-gray-50 flex items-center justify-center text-xs text-gray-500 font-sans">
+          Loading...
+        </div>
+      }
+    >
+      <BuyerShopProductDetailContent merchantId={merchantId} productId={productId} />
+    </Suspense>
   )
 }
