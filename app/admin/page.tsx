@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import {
   Users, Wallet, ShoppingBag, ArrowDownCircle, ArrowUpCircle,
   MessageSquare, CheckCircle, XCircle, Search, RefreshCw,
-  ShieldCheck, DollarSign, LogOut, Edit3, Lock, UserCheck, Send, Settings, Image as ImageIcon, Loader2, Store, Trash2
+  ShieldCheck, DollarSign, LogOut, Edit3, Lock, UserCheck, Send, Settings, Image as ImageIcon, Loader2, Store, Trash2, BadgeCheck
 } from 'lucide-react'
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
@@ -37,6 +37,8 @@ export default function MasterAdminControlPage() {
   const [orders, setOrders] = useState<any[]>([])
   const [messages, setMessages] = useState<any[]>([])
   const [shops, setShops] = useState<any[]>([])
+  const [merchantApps, setMerchantApps] = useState<any[]>([])
+  const [processingMerchantId, setProcessingMerchantId] = useState<string | null>(null)
   const [removedUserIds, setRemovedUserIds] = useState<string[]>([])
 
   const [shopSearch, setShopSearch] = useState('')
@@ -90,6 +92,7 @@ export default function MasterAdminControlPage() {
       'user_products',
       'seller_products',
       'orders',
+      'merchant_applications',
     ]
 
     const channel = supabase.channel('admin-realtime-auto-sync')
@@ -250,6 +253,7 @@ export default function MasterAdminControlPage() {
         { data: sData },
         { data: upData },
         { data: spData },
+        { data: mAppsData },
       ] = await Promise.all([
         supabase.from('wallets').select('*'),
         supabase.from('transactions').select('*').order('created_at', { ascending: false }),
@@ -260,6 +264,7 @@ export default function MasterAdminControlPage() {
         supabase.from('store_stats').select('*'),
         supabase.from('user_products').select('*'),
         supabase.from('seller_products').select('*'),
+        supabase.from('merchant_applications').select('*').order('created_at', { ascending: false }),
       ])
 
       const safeWallets = wData || []
@@ -271,6 +276,7 @@ export default function MasterAdminControlPage() {
       const safeStoreStats = sData || []
       const safeUserProducts = upData || []
       const safeSellerProducts = spData || []
+      const safeMerchantApps = mAppsData || []
 
       setWallets(safeWallets)
       setDeposits(safeTx as any)
@@ -281,6 +287,7 @@ export default function MasterAdminControlPage() {
       setStoreStats(safeStoreStats)
       setUserProducts(safeUserProducts)
       setSellerProducts(safeSellerProducts)
+      setMerchantApps(safeMerchantApps)
 
       const dbRemovedIds = safeStoreStats
         .filter((s: any) => s?.is_removed && s?.user_id)
@@ -321,6 +328,43 @@ export default function MasterAdminControlPage() {
       console.error('Error fetching data:', err)
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleMerchantAction = async (appRow: any, status: 'approved' | 'rejected') => {
+    if (!appRow?.id) return
+    setProcessingMerchantId(String(appRow.id))
+    try {
+      const { error } = await supabase
+        .from('merchant_applications')
+        .update({ status, updated_at: new Date().toISOString() })
+        .eq('id', appRow.id)
+
+      if (error) throw error
+
+      if (status === 'approved' && appRow.user_id && appRow.business_name) {
+        await supabase
+          .from('store_stats')
+          .upsert(
+            {
+              user_id: appRow.user_id,
+              shop_name: appRow.business_name,
+              is_removed: false,
+            },
+            { onConflict: 'user_id' }
+          )
+      }
+
+      alert(
+        status === 'approved'
+          ? `"${appRow.business_name}" ကို Confirm / Approve လုပ်ပြီးပါပြီ။ User ၏ Mine မျက်နှာတွင် Verified ပြောင်းသွားပါမည်။`
+          : `"${appRow.business_name}" လျှောက်လွှာကို Reject လုပ်ပြီးပါပြီ။`
+      )
+      await fetchAllData()
+    } catch (err: any) {
+      alert('Error updating merchant application: ' + (err.message || 'Unknown error'))
+    } finally {
+      setProcessingMerchantId(null)
     }
   }
 
@@ -764,6 +808,7 @@ export default function MasterAdminControlPage() {
 
   const pendingDeposits = deposits.filter((d: any) => (d.status || 'pending') === 'pending')
   const pendingWithdrawals = withdrawals.filter((w: any) => (w.status || 'pending') === 'pending')
+  const pendingMerchants = merchantApps.filter((m: any) => (m.status || 'pending') === 'pending')
   const unreadMessagesCount = messages.filter((m: any) => m.sender === 'user' && !m.is_read).length
   const chatUserIds = Array.from(new Set(messages.map((m: any) => m.user_id).filter(Boolean)))
 
@@ -824,12 +869,12 @@ export default function MasterAdminControlPage() {
               )}
             </div>
           </div>
-          <div onClick={() => setActiveTab('withdrawals')} className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-purple-500 cursor-pointer hover:bg-purple-50 transition">
-            <div className="text-xs text-gray-500 flex justify-between"><span>ငွေထုတ် စောင့်ဆိုင်းဆဲ</span><ArrowUpCircle size={16} className="text-purple-600" /></div>
+          <div onClick={() => setActiveTab('merchants')} className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-teal-500 cursor-pointer hover:bg-teal-50 transition">
+            <div className="text-xs text-gray-500 flex justify-between"><span>ကုန်သည်လျှောက်လွှာ</span><BadgeCheck size={16} className="text-teal-600" /></div>
             <div className="flex items-center justify-between mt-1">
-              <div className="text-2xl font-bold text-purple-600">{pendingWithdrawals.length}</div>
-              {pendingWithdrawals.length > 0 && (
-                <span className="bg-purple-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full animate-bounce">New!</span>
+              <div className="text-2xl font-bold text-teal-600">{pendingMerchants.length}</div>
+              {pendingMerchants.length > 0 && (
+                <span className="bg-teal-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full animate-bounce">New!</span>
               )}
             </div>
           </div>
@@ -838,6 +883,7 @@ export default function MasterAdminControlPage() {
         <div className="flex space-x-2 overflow-x-auto bg-white p-2 rounded-xl shadow-sm">
           {[
             { id: 'overview', label: 'အားလုံးကြည့်ရန်', icon: ShieldCheck },
+            { id: 'merchants', label: `ကုန်သည်အတည်ပြု (${pendingMerchants.length})`, icon: BadgeCheck, alert: pendingMerchants.length > 0 },
             { id: 'deposits', label: `ငွေသွင်း အတည်ပြု (${pendingDeposits.length})`, icon: ArrowDownCircle, alert: pendingDeposits.length > 0 },
             { id: 'withdrawals', label: `ငွေထုတ် အတည်ပြု (${pendingWithdrawals.length})`, icon: ArrowUpCircle, alert: pendingWithdrawals.length > 0 },
             { id: 'chat', label: `ဖောက်သည်ဝန်ဆောင်မှု Chat (${unreadMessagesCount})`, icon: MessageSquare, alert: unreadMessagesCount > 0 },
@@ -862,6 +908,114 @@ export default function MasterAdminControlPage() {
             )
           })}
         </div>
+
+        {/* MERCHANT APPLICATIONS APPROVAL */}
+        {(activeTab === 'merchants' || activeTab === 'overview') && (
+          <div className="bg-white rounded-xl shadow-sm overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-gray-100 bg-teal-50/50 flex justify-between items-center">
+              <h2 className="font-bold text-gray-800 text-sm flex items-center gap-2">
+                <BadgeCheck size={16} className="text-teal-600" />
+                <span>ကုန်သည်လျှောက်လွှာများ ({merchantApps.length})</span>
+              </h2>
+            </div>
+
+            {merchantApps.length === 0 ? (
+              <div className="p-6 text-center text-xs text-gray-400">ကုန်သည်လျှောက်လွှာ မရှိသေးပါ။</div>
+            ) : (
+              <div className="divide-y divide-gray-100">
+                {merchantApps.map((appRow: any) => {
+                  const status = appRow.status || 'pending'
+                  const isBusy = processingMerchantId === String(appRow.id)
+                  return (
+                    <div key={appRow.id} className="p-4 space-y-3 hover:bg-gray-50">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                        <div className="flex items-start gap-3">
+                          <div className="w-12 h-12 rounded-full bg-gray-100 border border-gray-200 overflow-hidden flex items-center justify-center shrink-0">
+                            {appRow.shop_logo_url ? (
+                              <img src={appRow.shop_logo_url} alt={appRow.business_name} className="w-full h-full object-cover" />
+                            ) : (
+                              <Store size={18} className="text-gray-400" />
+                            )}
+                          </div>
+                          <div className="space-y-1 text-xs">
+                            <div className="font-bold text-gray-900 text-sm">{appRow.business_name}</div>
+                            <div className="text-gray-600">Contact: <span className="font-medium">{appRow.contact}</span> • ID No: <span className="font-mono">{appRow.id_number}</span></div>
+                            <div className="text-gray-600">Category: <span className="font-medium">{appRow.merchant_classification}</span> {appRow.invitation_code ? `• Code: ${appRow.invitation_code}` : ''}</div>
+                            <div className="text-gray-500">Address: {appRow.address}</div>
+                            <div className="text-[11px] text-gray-400 font-mono">User ID: {appRow.user_id}</div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-1 rounded-full uppercase ${
+                              status === 'approved'
+                                ? 'bg-emerald-100 text-emerald-700'
+                                : status === 'rejected'
+                                ? 'bg-red-100 text-red-700'
+                                : 'bg-amber-100 text-amber-700'
+                            }`}
+                          >
+                            {status}
+                          </span>
+
+                          {status !== 'approved' && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleMerchantAction(appRow, 'approved')}
+                              className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 text-white text-xs px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1 transition"
+                            >
+                              {isBusy ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle size={13} />}
+                              <span>Confirm / Approve</span>
+                            </button>
+                          )}
+
+                          {status === 'pending' && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleMerchantAction(appRow, 'rejected')}
+                              className="bg-red-600 hover:bg-red-700 disabled:bg-gray-300 text-white text-xs px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1 transition"
+                            >
+                              <XCircle size={13} />
+                              <span>Reject</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {(appRow.id_card_front_url || appRow.id_card_back_url) && (
+                        <div className="flex flex-wrap gap-3 pt-1">
+                          {appRow.id_card_front_url && (
+                            <a href={appRow.id_card_front_url} target="_blank" rel="noreferrer" className="block">
+                              <img
+                                src={appRow.id_card_front_url}
+                                alt="ID Front"
+                                className="h-20 w-32 object-cover rounded-lg border border-gray-200"
+                              />
+                              <span className="text-[10px] text-gray-500 block mt-0.5">ID Card Front</span>
+                            </a>
+                          )}
+                          {appRow.id_card_back_url && (
+                            <a href={appRow.id_card_back_url} target="_blank" rel="noreferrer" className="block">
+                              <img
+                                src={appRow.id_card_back_url}
+                                alt="ID Back"
+                                className="h-20 w-32 object-cover rounded-lg border border-gray-200"
+                              />
+                              <span className="text-[10px] text-gray-500 block mt-0.5">ID Card Reverse</span>
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* DEPOSITS APPROVAL */}
         {(activeTab === 'deposits' || activeTab === 'overview') && (
