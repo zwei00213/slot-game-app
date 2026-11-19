@@ -82,7 +82,6 @@ export default function ApprovedShopPage() {
       const currentViews = Number(appByUser.pageviews ?? 0)
       setPageviews(currentViews)
 
-      // အစစ်အမှန် pageviews တိုးစေရန် RPC ခေါ်ခြင်း (မရှိသေးလျှင်လည်း database column ကို update လုပ်ခြင်း)
       const { data: rpcViews, error: rpcError } = await supabase.rpc(
         'increment_shop_pageviews',
         { shop_row_id: appByUser.id }
@@ -101,13 +100,15 @@ export default function ApprovedShopPage() {
         }
       }
 
-      // အဆိုပါဆိုင်ရှင် List to Store လုပ်ထားသော user_products များ ဆွဲထုတ်ခြင်း
+      // user_products မှ အဆိုပါဆိုင်ရှင် List to Store လုပ်ထားသော product_id များ ဆွဲထုတ်ခြင်း
       const { data: listedRows } = await supabase
         .from('user_products')
         .select('product_id')
         .eq('user_id', appByUser.user_id)
 
-      const productIds = (listedRows || []).map((r) => r.product_id)
+      const productIds = Array.from(
+        new Set((listedRows || []).map((r: any) => r.product_id).filter(Boolean))
+      )
 
       if (productIds.length > 0) {
         const { data: prodRows } = await supabase
@@ -221,7 +222,6 @@ export default function ApprovedShopPage() {
     <div className="min-h-screen bg-[#f4f4f4] pb-20 max-w-md mx-auto font-sans shadow-xl flex flex-col">
       {/* Dark Storefront Header */}
       <div className="bg-gradient-to-b from-[#171717] via-[#1f1f1f] to-[#2b2b2b] text-white pt-3 px-3">
-        {/* Top Search Bar */}
         <div className="flex items-center gap-2.5">
           <button
             type="button"
