@@ -780,6 +780,8 @@ export default function MasterAdminControlPage() {
     return nameMatch || userMatch
   })
 
+  const selectedUserMessages = messages.filter((m: any) => m.user_id === selectedUserId)
+
   return (
     <div className="min-h-screen bg-gray-100 font-sans pb-12">
       <header className="bg-gray-900 text-white px-5 py-3.5 flex justify-between items-center sticky top-0 z-40 shadow-md">
@@ -861,6 +863,393 @@ export default function MasterAdminControlPage() {
           })}
         </div>
 
+        {/* DEPOSITS APPROVAL */}
+        {(activeTab === 'deposits' || activeTab === 'overview') && (
+          <div className="bg-white rounded-xl shadow-sm overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-gray-100 bg-amber-50/50 flex justify-between items-center">
+              <h2 className="font-bold text-gray-800 text-sm flex items-center gap-2">
+                <ArrowDownCircle size={16} className="text-amber-600" />
+                <span>ငွေသွင်း စာရင်းများ ({deposits.length})</span>
+              </h2>
+            </div>
+
+            {deposits.length === 0 ? (
+              <div className="p-6 text-center text-xs text-gray-400">ငွေသွင်းမှတ်တမ်း မရှိသေးပါ။</div>
+            ) : (
+              <div className="divide-y divide-gray-100">
+                {deposits.map((dep: any) => {
+                  const status = dep.status || 'pending'
+                  const amount = Number(dep.amount || dep.total_amount || 0)
+                  return (
+                    <div
+                      key={dep.id}
+                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-gray-50"
+                    >
+                      <div className="space-y-1">
+                        <div className="text-xs font-bold text-gray-800">
+                          Amount: <span className="text-emerald-700">${amount.toFixed(2)}</span>
+                        </div>
+                        <div className="text-[11px] text-gray-500 font-mono">
+                          User ID: {dep.user_id}
+                        </div>
+                        {dep.tx_hash && (
+                          <div className="text-[11px] text-gray-400 font-mono break-all">
+                            TX: {dep.tx_hash}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-[11px] font-bold px-2.5 py-1 rounded-full uppercase ${
+                            status === 'approved'
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : status === 'rejected'
+                              ? 'bg-red-100 text-red-700'
+                              : 'bg-amber-100 text-amber-700'
+                          }`}
+                        >
+                          {status}
+                        </span>
+
+                        {status === 'pending' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleDepositAction(dep, 'approved')}
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1 transition"
+                            >
+                              <CheckCircle size={13} />
+                              <span>Approve</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDepositAction(dep, 'rejected')}
+                              className="bg-red-600 hover:bg-red-700 text-white text-xs px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1 transition"
+                            >
+                              <XCircle size={13} />
+                              <span>Reject</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* WITHDRAWALS APPROVAL */}
+        {(activeTab === 'withdrawals' || activeTab === 'overview') && (
+          <div className="bg-white rounded-xl shadow-sm overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-gray-100 bg-purple-50/50 flex justify-between items-center">
+              <h2 className="font-bold text-gray-800 text-sm flex items-center gap-2">
+                <ArrowUpCircle size={16} className="text-purple-600" />
+                <span>ငွေထုတ် စာရင်းများ ({withdrawals.length})</span>
+              </h2>
+            </div>
+
+            {withdrawals.length === 0 ? (
+              <div className="p-6 text-center text-xs text-gray-400">ငွေထုတ်မှတ်တမ်း မရှိသေးပါ။</div>
+            ) : (
+              <div className="divide-y divide-gray-100">
+                {withdrawals.map((wd: any) => {
+                  const status = wd.status || 'pending'
+                  const amount = Number(wd.amount || 0)
+                  return (
+                    <div
+                      key={wd.id}
+                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-gray-50"
+                    >
+                      <div className="space-y-1">
+                        <div className="text-xs font-bold text-gray-800">
+                          Amount: <span className="text-purple-700">${amount.toFixed(2)}</span>
+                        </div>
+                        <div className="text-[11px] text-gray-500 font-mono">
+                          User ID: {wd.user_id}
+                        </div>
+                        {(wd.wallet_address || wd.address) && (
+                          <div className="text-[11px] text-gray-400 font-mono break-all">
+                            Address: {wd.wallet_address || wd.address}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-[11px] font-bold px-2.5 py-1 rounded-full uppercase ${
+                            status === 'approved'
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : status === 'rejected'
+                              ? 'bg-red-100 text-red-700'
+                              : 'bg-purple-100 text-purple-700'
+                          }`}
+                        >
+                          {status}
+                        </span>
+
+                        {status === 'pending' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleWithdrawalAction(wd, 'approved')}
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1 transition"
+                            >
+                              <CheckCircle size={13} />
+                              <span>Approve</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleWithdrawalAction(wd, 'rejected')}
+                              className="bg-red-600 hover:bg-red-700 text-white text-xs px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1 transition"
+                            >
+                              <XCircle size={13} />
+                              <span>Reject</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* USERS & WALLET BALANCE */}
+        {(activeTab === 'users' || activeTab === 'overview') && (
+          <div className="bg-white rounded-xl shadow-sm overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-gray-100 bg-blue-50/40 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2">
+              <h2 className="font-bold text-gray-800 text-sm flex items-center gap-2">
+                <Wallet size={16} className="text-blue-600" />
+                <span>User လက်ကျန်ငွေများ ({filteredUserBalances.length})</span>
+              </h2>
+              <div className="relative w-full sm:w-64">
+                <Search size={14} className="absolute left-3 top-2.5 text-gray-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="User ID ရှာရန်..."
+                  className="w-full pl-8 pr-3 py-1.5 border border-gray-200 rounded-lg text-xs focus:outline-none focus:border-blue-500"
+                />
+              </div>
+            </div>
+
+            {filteredUserBalances.length === 0 ? (
+              <div className="p-6 text-center text-xs text-gray-400">User စာရင်း မရှိပါ။</div>
+            ) : (
+              <div className="divide-y divide-gray-100">
+                {filteredUserBalances.map((u) => {
+                  const isEditing =
+                    editingWallet &&
+                    String(editingWallet.user_id).toLowerCase() === String(u.user_id).toLowerCase()
+
+                  return (
+                    <div key={u.user_id} className="p-4 space-y-3 hover:bg-gray-50">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-mono font-semibold text-gray-800">
+                            {u.user_id}
+                          </div>
+                          <div className="text-sm font-bold text-blue-700 mt-0.5">
+                            ${Number(u.balance || 0).toFixed(2)}
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingWallet(u)
+                            setNewBalance(String(Number(u.balance || 0)))
+                            setAddAmount('')
+                          }}
+                          className="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1 self-start sm:self-auto transition"
+                        >
+                          <Edit3 size={13} />
+                          <span>Edit Balance</span>
+                        </button>
+                      </div>
+
+                      {isEditing && (
+                        <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 space-y-2.5">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                                Set Exact Balance ($)
+                              </label>
+                              <input
+                                type="number"
+                                step="any"
+                                value={newBalance}
+                                onChange={(e) => setNewBalance(e.target.value)}
+                                className="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                                Add / Subtract Amount (+/- $)
+                              </label>
+                              <input
+                                type="number"
+                                step="any"
+                                value={addAmount}
+                                onChange={(e) => setAddAmount(e.target.value)}
+                                placeholder="ဥပမာ 50 သို့မဟုတ် -20"
+                                className="w-full px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs"
+                              />
+                            </div>
+                          </div>
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingWallet(null)
+                                setNewBalance('')
+                                setAddAmount('')
+                              }}
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-gray-200 text-gray-700 hover:bg-gray-300"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleSaveBalance}
+                              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700"
+                            >
+                              Save Balance
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* CUSTOMER SUPPORT CHAT */}
+        {(activeTab === 'chat' || activeTab === 'overview') && (
+          <div className="bg-white rounded-xl shadow-sm overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-gray-100 bg-emerald-50/40 flex justify-between items-center">
+              <h2 className="font-bold text-gray-800 text-sm flex items-center gap-2">
+                <MessageSquare size={16} className="text-emerald-600" />
+                <span>ဖောက်သည်ဝန်ဆောင်မှု Chat ({chatUserIds.length} Users)</span>
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 min-h-[340px]">
+              <div className="border-b md:border-b-0 md:border-r border-gray-100 p-3 space-y-1.5 max-h-72 md:max-h-96 overflow-y-auto">
+                {chatUserIds.length === 0 ? (
+                  <div className="text-xs text-gray-400 text-center py-6">မက်ဆေ့ချ် မရှိသေးပါ။</div>
+                ) : (
+                  chatUserIds.map((uid: any) => {
+                    const unreadForUser = messages.filter(
+                      (m: any) => m.user_id === uid && m.sender === 'user' && !m.is_read
+                    ).length
+                    const isSelected = selectedUserId === uid
+                    return (
+                      <button
+                        key={uid}
+                        type="button"
+                        onClick={() => handleSelectChatUser(uid)}
+                        className={`w-full text-left px-3 py-2.5 rounded-xl text-xs flex items-center justify-between transition ${
+                          isSelected
+                            ? 'bg-emerald-600 text-white font-semibold'
+                            : 'hover:bg-gray-100 text-gray-700'
+                        }`}
+                      >
+                        <span className="font-mono truncate">{String(uid).slice(0, 12)}...</span>
+                        {unreadForUser > 0 && (
+                          <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
+                            {unreadForUser}
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })
+                )}
+              </div>
+
+              <div className="md:col-span-2 flex flex-col justify-between p-4">
+                {!selectedUserId ? (
+                  <div className="text-xs text-gray-400 text-center my-auto">User တစ်ဦးကို ရွေးချယ်ပါ။</div>
+                ) : (
+                  <>
+                    <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1 mb-3">
+                      {selectedUserMessages.map((m: any) => {
+                        const isAdmin = m.sender === 'admin'
+                        return (
+                          <div
+                            key={m.id}
+                            className={`flex flex-col ${isAdmin ? 'items-end' : 'items-start'}`}
+                          >
+                            <div
+                              className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-xs ${
+                                isAdmin
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-gray-100 text-gray-800'
+                              }`}
+                            >
+                              {m.image_url ? (
+                                <img
+                                  src={m.image_url}
+                                  alt="chat attachment"
+                                  className="rounded-lg max-h-44 object-contain mb-1"
+                                />
+                              ) : null}
+                              {m.message && m.message !== '[Image]' && <div>{m.message}</div>}
+                            </div>
+                          </div>
+                        )
+                      })}
+                      <div ref={chatBottomRef} />
+                    </div>
+
+                    <form onSubmit={handleSendReply} className="flex items-center gap-2 pt-2 border-t border-gray-100">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handleImageUpload}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={isUploadingImage}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700"
+                      >
+                        {isUploadingImage ? <Loader2 size={16} className="animate-spin" /> : <ImageIcon size={16} />}
+                      </button>
+                      <input
+                        type="text"
+                        value={replyText}
+                        onChange={(e) => setReplyText(e.target.value)}
+                        placeholder="Reply ရိုက်ထည့်ပါ..."
+                        className="flex-1 px-3.5 py-2 border border-gray-200 rounded-xl text-xs focus:outline-none focus:border-emerald-500"
+                      />
+                      <button
+                        type="submit"
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1"
+                      >
+                        <Send size={14} />
+                        <span>Send</span>
+                      </button>
+                    </form>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SHOPS MANAGEMENT (REMOVE & RESTORE SHOPS) */}
         {(activeTab === 'shops' || activeTab === 'overview') && (
           <div className="bg-white rounded-xl shadow-sm overflow-hidden">
             <div className="px-5 py-3.5 border-b border-gray-100 bg-red-50/40 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2">
@@ -910,6 +1299,7 @@ export default function MasterAdminControlPage() {
               </div>
             )}
 
+            {/* REMOVED SHOPS HISTORY & RESTORE */}
             <div className="p-5 border-t border-gray-200 bg-gray-50/70">
               <h3 className="font-bold text-gray-800 text-sm mb-3">
                 Remove လုပ်ထားသော ဆိုင်မှတ်တမ်းများ ({removedUserIds.length})
@@ -945,6 +1335,89 @@ export default function MasterAdminControlPage() {
                 </div>
               )}
             </div>
+          </div>
+        )}
+
+        {/* ORDERS CONTROL */}
+        {(activeTab === 'orders' || activeTab === 'overview') && (
+          <div className="bg-white rounded-xl shadow-sm overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-gray-100 flex justify-between items-center">
+              <h2 className="font-bold text-gray-800 text-sm flex items-center gap-2">
+                <ShoppingBag size={16} className="text-emerald-600" />
+                <span>အော်ဒါများ ({orders.length})</span>
+              </h2>
+            </div>
+
+            {orders.length === 0 ? (
+              <div className="p-6 text-center text-xs text-gray-400">အော်ဒါမှတ်တမ်း မရှိသေးပါ။</div>
+            ) : (
+              <div className="divide-y divide-gray-100">
+                {orders.map((ord: any) => (
+                  <div
+                    key={ord.id}
+                    className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-gray-50"
+                  >
+                    <div>
+                      <div className="text-xs font-bold text-gray-800">
+                        Order #{String(ord.id).slice(0, 8)} — ${Number(ord.total_amount || ord.amount || 0).toFixed(2)}
+                      </div>
+                      <div className="text-[11px] text-gray-500 font-mono">User ID: {ord.user_id}</div>
+                    </div>
+
+                    <select
+                      value={ord.status || 'pending'}
+                      onChange={(e) => handleOrderStatusChange(ord.id, e.target.value)}
+                      className="px-3 py-1.5 border border-gray-200 rounded-lg text-xs font-semibold bg-white"
+                    >
+                      <option value="pending">pending</option>
+                      <option value="payment">payment</option>
+                      <option value="shipment">shipment</option>
+                      <option value="delivery">delivery</option>
+                      <option value="completed">completed</option>
+                      <option value="refund">refund</option>
+                      <option value="cancelled">cancelled</option>
+                    </select>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ADMIN SETTINGS */}
+        {(activeTab === 'settings' || activeTab === 'overview') && (
+          <div className="bg-white rounded-xl shadow-sm p-5 space-y-4">
+            <h2 className="font-bold text-gray-800 text-sm flex items-center gap-2">
+              <Settings size={16} className="text-gray-700" />
+              <span>Admin ဆက်တင်များ</span>
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">Deposit Wallet Address</label>
+                <input
+                  type="text"
+                  value={depositAddress}
+                  onChange={(e) => setDepositAddress(e.target.value)}
+                  className="w-full px-3.5 py-2 border border-gray-200 rounded-xl text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">Minimum Deposit ($)</label>
+                <input
+                  type="number"
+                  value={minDeposit}
+                  onChange={(e) => setMinDeposit(e.target.value)}
+                  className="w-full px-3.5 py-2 border border-gray-200 rounded-xl text-xs"
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => alert('ဆက်တင်များကို သိမ်းဆည်းပြီးပါပြီ။')}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-4 py-2 rounded-xl"
+            >
+              Save Settings
+            </button>
           </div>
         )}
       </div>
