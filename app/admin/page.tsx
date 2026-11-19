@@ -121,7 +121,8 @@ export default function MasterAdminControlPage() {
   const fetchAllData = async () => {
     setLoading(true)
     try {
-      const { data: wData } = await supabase.from('wallets').select('*').order('created_at', { ascending: false })
+      const { data: wData, error: wErr } = await supabase.from('wallets').select('*')
+      if (wErr) console.error('Wallets fetch error:', wErr)
       if (wData) setWallets(wData)
 
       const { data: txData } = await supabase.from('transactions').select('*').order('created_at', { ascending: false })
@@ -180,35 +181,57 @@ export default function MasterAdminControlPage() {
       return
     }
 
-    const targetUid = String(editingWallet.user_id)
+    const targetUid = String(editingWallet.user_id).trim()
 
-    const matchedWallet = wallets.find(
-      (w: any) => String(w.user_id || '').toLowerCase() === targetUid.toLowerCase()
-    )
+    const { data: existingRows, error: selectErr } = await supabase
+      .from('wallets')
+      .select('id, user_id, balance')
+      .ilike('user_id', targetUid)
 
-    let error: any = null
-
-    if (matchedWallet) {
-      const res = await supabase
-        .from('wallets')
-        .update({ balance: finalBalance })
-        .eq('user_id', matchedWallet.user_id)
-      error = res.error
-    } else {
-      const res = await supabase
-        .from('wallets')
-        .upsert([{ user_id: targetUid, balance: finalBalance }], { onConflict: 'user_id' })
-      error = res.error
+    if (selectErr) {
+      alert('Error checking wallet: ' + selectErr.message)
+      return
     }
 
-    if (!error) {
+    let opError: any = null
+
+    if (existingRows && existingRows.length > 0) {
+      const targetRowId = existingRows[0].id
+      const query = targetRowId
+        ? supabase.from('wallets').update({ balance: finalBalance }).eq('id', targetRowId).select()
+        : supabase.from('wallets').update({ balance: finalBalance }).ilike('user_id', targetUid).select()
+
+      const { data: updatedData, error: updErr } = await query
+      if (updErr) {
+        opError = updErr
+      } else if (!updatedData || updatedData.length === 0) {
+        opError = {
+          message: 'Database RLS policy ကြောင့် Balance ကို သိမ်းဆည်းခွင့် မရသေးပါ။ Supabase SQL Editor တွင် wallets policy ကို ဖွင့်ပေးပါ။',
+        }
+      }
+    } else {
+      const { data: insertedData, error: insErr } = await supabase
+        .from('wallets')
+        .insert([{ user_id: targetUid, balance: finalBalance }])
+        .select()
+
+      if (insErr) {
+        opError = insErr
+      } else if (!insertedData || insertedData.length === 0) {
+        opError = {
+          message: 'Database RLS policy ကြောင့် Balance အသစ် ထည့်သွင်းခွင့် မရသေးပါ။ Supabase SQL Editor တွင် wallets policy ကို ဖွင့်ပေးပါ။',
+        }
+      }
+    }
+
+    if (!opError) {
       alert(`User Balance ကို $${finalBalance.toFixed(2)} သို့ ပြင်ဆင်ပြီးပါပြီ။`)
       setEditingWallet(null)
       setNewBalance('')
       setAddAmount('')
-      fetchAllData()
+      await fetchAllData()
     } else {
-      alert('Error: ' + error.message)
+      alert('Error: ' + opError.message)
     }
   }
 
@@ -218,24 +241,23 @@ export default function MasterAdminControlPage() {
       if (status === 'approved') {
         const depositAmount = Number(dep.amount || dep.total_amount || 0)
 
-        const { data: walletData, error: walletErr } = await supabase
+        const { data: walletRows } = await supabase
           .from('wallets')
-          .select('balance')
-          .eq('user_id', dep.user_id)
-          .maybeSingle()
+          .select('id, balance')
+          .ilike('user_id', String(dep.user_id).trim())
 
-        if (walletData && !walletErr) {
-          const currentBal = Number(walletData.balance || 0)
+        if (walletRows && walletRows.length > 0) {
+          const currentBal = Number(walletRows[0].balance || 0)
           const updatedBal = currentBal + depositAmount
 
           await supabase
             .from('wallets')
             .update({ balance: updatedBal })
-            .eq('user_id', dep.user_id)
+            .eq('id', walletRows[0].id)
         } else {
           await supabase
             .from('wallets')
-            .upsert([{ user_id: dep.user_id, balance: depositAmount }], { onConflict: 'user_id' })
+            .insert([{ user_id: dep.user_id, balance: depositAmount }])
         }
       }
       alert(`Deposit ကို ${status.toUpperCase()} လုပ်ပြီးပါပြီ။`)
@@ -249,31 +271,34 @@ export default function MasterAdminControlPage() {
     const { error } = await supabase.from('withdrawals').update({ status }).eq('id', wd.id)
     if (!error) {
       if (status === 'approved') {
-        const { data: walletData } = await supabase
+        const { data: walletRows } = await supabase
           .from('wallets')
-          .select('balance')
-          .eq('user_id', wd.user_id)
-          .maybeSingle()
+          .select('id, balance')
+          .ilike('user_id', String(wd.user_id).trim())
 
-        const currentBal = walletData ? Number(walletData.balance || 0) : 0
+        const currentBal = walletRows && walletRows.length > 0 ? Number(walletRows[0].balance || 0) : 0
         const withdrawAmount = Number(wd.amount || 0)
 
-        await supabase
-          .from('wallets')
-          .update({ balance: Math.max(0, currentBal - withdrawAmount) })
-          .eq('user_id', wd.user_id)
+        if (walletRows && walletRows.length > 0) {
+          await supabase
+            .from('wallets')
+            .update({ balance: Math.max(0, currentBal - withdrawAmount) })
+            .eq('id', walletRows[0].id)
+        }
       } else if (status === 'rejected') {
-        const { data: walletData } = await supabase
+        const { data: walletRows } = await supabase
           .from('wallets')
-          .select('balance')
-          .eq('user_id', wd.user_id)
-          .maybeSingle()
+          .select('id, balance')
+          .ilike('user_id', String(wd.user_id).trim())
 
-        const currentBal = walletData ? Number(walletData.balance || 0) : 0
-        await supabase
-          .from('wallets')
-          .update({ balance: currentBal + Number(wd.amount || 0) })
-          .eq('user_id', wd.user_id)
+        const currentBal = walletRows && walletRows.length > 0 ? Number(walletRows[0].balance || 0) : 0
+
+        if (walletRows && walletRows.length > 0) {
+          await supabase
+            .from('wallets')
+            .update({ balance: currentBal + Number(wd.amount || 0) })
+            .eq('id', walletRows[0].id)
+        }
       }
       alert(`Withdrawal ကို ${status.toUpperCase()} လုပ်ပြီးပါပြီ။`)
       fetchAllData()
@@ -447,7 +472,7 @@ export default function MasterAdminControlPage() {
     if (!uid) return
     const rawId = String(uid).trim()
     const key = rawId.toLowerCase()
-    const numBal = Number(bal || 0)
+    const numBal = Number(bal ?? 0)
     if (!userMap.has(key)) {
       userMap.set(key, { user_id: rawId, balance: numBal })
     } else if (numBal > 0) {
@@ -456,7 +481,7 @@ export default function MasterAdminControlPage() {
   }
 
   wallets.forEach((w: any) => {
-    registerUser(w.user_id, Number(w.balance ?? w.total_balance ?? 0))
+    registerUser(w.user_id, Number(w.balance ?? w.total_balance ?? w.available_balance ?? 0))
   })
   deposits.forEach((d: any) => registerUser(d.user_id, 0))
   withdrawals.forEach((wd: any) => registerUser(wd.user_id, 0))
@@ -465,8 +490,6 @@ export default function MasterAdminControlPage() {
 
   const userBalancesList = Array.from(userMap.values())
   const totalUsersCount = userBalancesList.length
-
-  // User တစ်ယောက်ချင်းစီ၏ balance များကို ပေါင်းထားသော User Total Balance
   const totalBalance = userBalancesList.reduce((sum, item) => sum + Number(item.balance || 0), 0)
 
   const pendingDeposits = deposits.filter((d: any) => (d.status || 'pending') === 'pending')
