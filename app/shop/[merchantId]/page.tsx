@@ -103,32 +103,64 @@ export default function ApprovedShopPage() {
         }
       }
 
-      // user_products မှ product_id များ ဆွဲထုတ်ခြင်း
-      const { data: userProds, error: upError } = await supabase
+      // ၁။ user_products မှ rows များ ဆွဲထုတ်ခြင်း
+      const { data: userProds } = await supabase
         .from('user_products')
-        .select('product_id')
+        .select('*')
         .eq('user_id', appByUser.user_id)
 
-      if (!upError && userProds && userProds.length > 0) {
-        const prodIds = Array.from(
-          new Set(userProds.map((up: any) => up.product_id).filter(Boolean))
-        )
+      const rows = userProds || []
+      const prodIdSet = new Set(
+        rows
+          .map((r: any) => r.product_id)
+          .filter((id: any) => id !== null && id !== undefined && String(id).trim() !== '')
+          .map((id: any) => String(id).trim())
+      )
 
-        if (prodIds.length > 0) {
-          const { data: prodsData, error: pError } = await supabase
-            .from('products')
-            .select('id, name, price, image_url, category, product_no')
-            .in('id', prodIds)
+      let loadedProducts: ShopProduct[] = []
 
-          if (!pError && prodsData && isMounted) {
-            setProducts(prodsData)
-          }
+      if (prodIdSet.size > 0) {
+        // products table မှ အားလုံးဆွဲထုတ်ပြီး id / product_no ကို string အဖြစ် နှိုင်းယှဉ်ခြင်း (uuid / bigint type mismatch ကျော်လွှားရန်)
+        const { data: allProducts } = await supabase
+          .from('products')
+          .select('*')
+
+        if (allProducts && allProducts.length > 0) {
+          loadedProducts = allProducts
+            .filter((p: any) => {
+              const pid = String(p.id ?? '').trim()
+              const pno = String(p.product_no ?? '').trim()
+              return prodIdSet.has(pid) || (pno && prodIdSet.has(pno))
+            })
+            .map((p: any) => ({
+              id: String(p.id),
+              name: String(p.name || p.title || 'Unnamed Product'),
+              price: Number(p.price ?? 0),
+              image_url: p.image_url || p.image || '',
+              category: p.category || '',
+              product_no: p.product_no ? String(p.product_no) : '',
+            }))
         }
-      } else if (isMounted) {
-        setProducts([])
       }
 
-      if (isMounted) setLoading(false)
+      // products မှာ မတွေ့သေးလျှင် user_products row ထဲတွင် ရှိသော အချက်အလက်ဖြင့် fallback ပြသခြင်း
+      if (loadedProducts.length === 0 && rows.length > 0) {
+        loadedProducts = rows
+          .filter((r: any) => r.name || r.title || r.product_name)
+          .map((r: any) => ({
+            id: String(r.product_id || r.id),
+            name: String(r.name || r.title || r.product_name),
+            price: Number(r.price ?? 0),
+            image_url: r.image_url || r.image || '',
+            category: r.category || '',
+            product_no: r.product_no ? String(r.product_no) : '',
+          }))
+      }
+
+      if (isMounted) {
+        setProducts(loadedProducts)
+        setLoading(false)
+      }
     }
 
     loadShopData()
