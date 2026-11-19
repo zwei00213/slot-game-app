@@ -1,9 +1,9 @@
 import { supabase } from '@/lib/supabase'
 import Link from 'next/link'
 import { Search, Bell, Globe, ShoppingBag, Grid, Home, User, Award, Store, Headphones, Info } from 'lucide-react'
+import PromoBannerSlider from '@/components/PromoBannerSlider'
 
 export default async function HomePage() {
-  // Supabase မှ ပစ္စည်းများကို ဆွဲထုတ်ခြင်း
   const { data: products, error } = await supabase
     .from('products')
     .select('*')
@@ -14,7 +14,7 @@ export default async function HomePage() {
 
   return (
     <div className="min-h-screen bg-gray-100 pb-20 max-w-md mx-auto relative shadow-xl font-sans">
-      {/* ၁။ အပေါ်ဆုံး Header ပပိုင်း (အစိမ်းရောင်နောက်ခံ၊ ရှာဖွေရန်ကွက်စတုရੰဒ်၊ မက်ဆေ့ချ်/ဘာသာစကား) */}
+      {/* ၁။ အပေါ်ဆုံး Header ပိုင်း */}
       <header className="bg-green-600 px-4 py-3 flex items-center justify-between sticky top-0 z-50">
         <div className="relative flex-1 mr-3">
           <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
@@ -38,21 +38,10 @@ export default async function HomePage() {
         </div>
       </header>
 
-      {/* ၂။ Promo Banner */}
-      <div className="p-3">
-        <div className="bg-gradient-to-r from-gray-200 via-slate-200 to-gray-300 rounded-xl p-4 flex items-center justify-between shadow">
-          <div className="z-10">
-            <span className="text-[10px] font-bold bg-black text-white px-2 py-0.5 rounded">BLACK FRIDAY</span>
-            <h2 className="text-base font-black text-gray-900 mt-1 uppercase tracking-wide">Year End Promotion</h2>
-            <p className="text-xs text-gray-700 mt-0.5">UP TO <strong className="text-red-600 text-sm">30%</strong> OFF</p>
-          </div>
-          <div className="bg-black text-white text-xs font-bold px-3.5 py-2 rounded-full cursor-pointer hover:bg-gray-800 transition">
-            SHOP NOW
-          </div>
-        </div>
-      </div>
+      {/* ၂။ Promo Banner (၅ မျိုး အလိုအလျောက် လည်ပတ်နေမည့် Slider) */}
+      <PromoBannerSlider />
 
-      {/* ၃။ ၄ ခုတွဲ ခလုတ်များ (Management, Shop, Service, About us) */}
+      {/* ၃။ ၄ ခုတွဲ ခလုတ်များ */}
       <div className="px-3 mb-4">
         <div className="bg-white rounded-xl p-3 shadow-sm grid grid-cols-4 gap-2 text-center">
           <Link href="/orders" className="flex flex-col items-center cursor-pointer">
@@ -85,7 +74,7 @@ export default async function HomePage() {
         </div>
       </div>
 
-      {/* ၄။ ကုန်ပစ္စည်းများစာရင်း (Products Grid) - Product Detail သို့ Link ချိတ်ပြီး */}
+      {/* ၄။ ကုန်ပစ္စည်းများစာရင်း */}
       <div className="px-3">
         <h3 className="text-xs font-bold text-gray-800 mb-2.5 uppercase tracking-wide">Featured Products</h3>
         <div className="grid grid-cols-2 gap-3">
