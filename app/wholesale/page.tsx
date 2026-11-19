@@ -43,7 +43,6 @@ export default function WholesalePage() {
       const uid = session.user.id
       if (isMounted) setUserId(uid)
 
-      // ၃ ခုလုံးကို တစ်ပြိုင်နက် (Parallel) အမြန်ဆွဲထုတ်ခြင်း
       const [appRes, prodRes, listedRes] = await Promise.all([
         supabase
           .from('merchant_applications')
@@ -54,8 +53,7 @@ export default function WholesalePage() {
           .maybeSingle(),
         supabase
           .from('products')
-          .select('id, name, cost, price, image_url, category, product_no')
-          .order('created_at', { ascending: false }),
+          .select('*'),
         supabase
           .from('user_products')
           .select('product_id')
@@ -106,7 +104,6 @@ export default function WholesalePage() {
     }
   }, [router])
 
-  // နှိပ်လိုက်တာနဲ့ ချက်ချင်း Smooth ဖြစ်အောင် Optimistic Update သုံးထားသည်
   const handleListToStore = useCallback(async (productId: string) => {
     if (!userId || !isApprovedMerchant || listedProductIds.has(productId)) return
 
@@ -133,7 +130,7 @@ export default function WholesalePage() {
     const q = searchQuery.trim().toLowerCase()
     const cat = selectedCategory.toLowerCase()
     return products.filter((p) => {
-      const matchesSearch = !q || p.name.toLowerCase().includes(q)
+      const matchesSearch = !q || (p.name || '').toLowerCase().includes(q)
       const matchesCategory = cat === 'all' || p.category?.toLowerCase() === cat
       return matchesSearch && matchesCategory
     })
@@ -141,7 +138,6 @@ export default function WholesalePage() {
 
   return (
     <div className="min-h-screen bg-gray-100 pb-24 max-w-md mx-auto font-sans shadow-xl flex flex-col">
-      {/* Top Header with Search */}
       <div className="bg-white px-4 py-3 sticky top-0 z-20 border-b border-gray-200">
         <div className="relative">
           <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
@@ -157,7 +153,6 @@ export default function WholesalePage() {
           />
         </div>
 
-        {/* Categories Horizontal Scroll */}
         <div className="flex gap-2 overflow-x-auto pt-3 pb-1 no-scrollbar">
           {CATEGORIES.map((cat) => (
             <button
@@ -177,7 +172,6 @@ export default function WholesalePage() {
         </div>
       </div>
 
-      {/* Main Content */}
       {checkingAccess ? (
         <div className="p-3 space-y-3 flex-1">
           {[1, 2, 3, 4, 5].map((n) => (
@@ -268,7 +262,7 @@ export default function WholesalePage() {
                         </h4>
                       </Link>
                       <span className="text-[10px] text-gray-400">
-                        #{item.product_no || item.id.slice(0, 4)}
+                        #{item.product_no || String(item.id).slice(0, 4)}
                       </span>
                       <div className="text-[11px] text-gray-600 mt-1 flex gap-3">
                         <span>
@@ -314,7 +308,6 @@ export default function WholesalePage() {
         </div>
       )}
 
-      {/* Bottom Navigation Bar */}
       <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t border-gray-200 flex justify-around py-2.5 z-50 text-[10px] text-gray-500">
         <Link href="/" prefetch={true} className="flex flex-col items-center">
           <Home size={20} />
