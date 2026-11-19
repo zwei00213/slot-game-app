@@ -288,11 +288,15 @@ function BuyerShopProductDetailContent({
     }
 
     const resolvedProductId = product?.id ?? productId
+    const resolvedProductName = String(
+      product?.name || product?.title || 'Product'
+    ).trim()
+
     const cartItem = {
       user_id: session.user.id,
       merchant_id: targetMerchantId,
       product_id: resolvedProductId,
-      name: product.name,
+      name: resolvedProductName,
       price: Number(product.price || 0),
       image_url: selectedImage || images[0] || '',
       color: selectedColor,
@@ -333,6 +337,10 @@ function BuyerShopProductDetailContent({
     }
 
     const resolvedProductId = product?.id ?? productId
+    const resolvedProductName = String(
+      product?.name || product?.title || 'Product'
+    ).trim()
+
     if (!resolvedProductId) {
       showNotice('Missing product ID.', true)
       return
@@ -352,7 +360,7 @@ function BuyerShopProductDetailContent({
           user_id: session.user.id,
           merchant_id: targetMerchantId || null,
           product_id: resolvedProductId,
-          product_name: product.name,
+          product_name: resolvedProductName,
           product_image: orderImage,
           color: selectedColor,
           size: selectedSize,
@@ -365,7 +373,7 @@ function BuyerShopProductDetailContent({
           user_id: session.user.id,
           merchant_id: targetMerchantId || null,
           product_id: resolvedProductId,
-          product_name: product.name,
+          product_name: resolvedProductName,
           quantity,
           total_price: totalAmount,
           shipping_address: noteWithVariants,
@@ -375,7 +383,7 @@ function BuyerShopProductDetailContent({
           user_id: session.user.id,
           merchant_id: targetMerchantId || null,
           product_id: resolvedProductId,
-          product_name: product.name,
+          product_name: resolvedProductName,
           quantity,
           total_amount: totalAmount,
           status: 'shipment',
@@ -384,6 +392,7 @@ function BuyerShopProductDetailContent({
           user_id: session.user.id,
           merchant_id: targetMerchantId || null,
           product_id: resolvedProductId,
+          product_name: resolvedProductName,
           quantity,
           total_price: totalAmount,
           status: 'shipment',
@@ -392,12 +401,14 @@ function BuyerShopProductDetailContent({
           user_id: session.user.id,
           merchant_id: targetMerchantId || null,
           product_id: resolvedProductId,
+          product_name: resolvedProductName,
           quantity,
           status: 'shipment',
         },
         {
           user_id: session.user.id,
           product_id: resolvedProductId,
+          product_name: resolvedProductName,
           status: 'shipment',
         },
       ]
