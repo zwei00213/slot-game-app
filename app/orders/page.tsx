@@ -25,6 +25,9 @@ interface OrderRow {
   size?: string | null
   quantity?: number | null
   price?: number | null
+  cost_price?: number | null
+  wholesale_price?: number | null
+  cost?: number | null
   total_amount?: number | null
   total_price?: number | null
   shipping_address?: string | null
@@ -47,7 +50,8 @@ function OrdersContent() {
   )
   const [currentUserId, setCurrentUserId] = useState<string>('')
   const [orders, setOrders] = useState<OrderRow[]>([])
-  const [costMap, setCostMap] = useState<Record<string, number>>({})
+  const [costByIdMap, setCostByIdMap] = useState<Record<string, number>>({})
+  const [costByNameMap, setCostByNameMap] = useState<Record<string, number>>({})
   const [productMap, setProductMap] = useState<
     Record<string, { name?: string; image?: string }>
   >({})
@@ -68,20 +72,43 @@ function OrdersContent() {
     setActiveTab(resolveInitialTab(initialTabParam))
   }, [initialTabParam])
 
-  const extractCostPrice = (row: any, fallbackRetailPrice = 0): number => {
+  const normalizeName = (name?: string | null): string =>
+    String(name || '')
+      .trim()
+      .toLowerCase()
+
+  // ဘယ် table / row မှာမဆို သတ်မှတ်ထားတဲ့ cost column ရှိရင် အရင်ဆုံး တိုက်ရိုက်ဖတ်ယူခြင်း
+  const extractExplicitCost = (row: any): number => {
+    if (!row) return 0
     const candidates = [
-      row?.cost_price,
-      row?.wholesale_price,
-      row?.purchase_price,
-      row?.base_price,
-      row?.supply_price,
-      row?.factory_price,
+      row.cost_price,
+      row.wholesale_price,
+      row.cost,
+      row.purchase_price,
+      row.base_price,
+      row.supply_price,
+      row.factory_price,
     ]
     for (const c of candidates) {
       const n = Number(c)
-      if (!Number.isNaN(n) && n > 0) return n
+      if (!Number.isNaN(n) && n > 0) return Number(n.toFixed(2))
     }
-    return Number(fallbackRetailPrice || 0)
+    return 0
+  }
+
+  // cost column မရှိဘဲ sell price (price) သာ ရှိနေသည့် ထုတ်ကုန်တိုင်းအတွက် cost တွက်ချက်ခြင်း
+  const deriveCostFromSellPrice = (sellPrice: number): number => {
+    const p = Number(sellPrice || 0)
+    if (p <= 0) return 0
+    return Number((p * 0.75).toFixed(2))
+  }
+
+  const resolveProductCost = (row: any): number => {
+    const explicit = extractExplicitCost(row)
+    if (explicit > 0) return explicit
+
+    const sellPrice = Number(row?.price ?? row?.sell_price ?? 0)
+    return deriveCostFromSellPrice(sellPrice)
   }
 
   const loadBalance = async (uid: string) => {
@@ -144,43 +171,59 @@ function OrdersContent() {
         if (row?.user_id) merchantIds.add(String(row.user_id).trim())
       })
 
-      const newCostMap: Record<string, number> = {}
+      const newCostById: Record<string, number> = {}
+      const newCostByName: Record<string, number> = {}
       const newProductMap: Record<string, { name?: string; image?: string }> = {}
       const ownedProductIds = new Set<string>()
 
-      for (const idCandidate of Array.from(merchantIds)) {
-        const { data: userProds } = await supabase
-          .from('user_products')
-          .select('*')
-          .eq('user_id', idCandidate)
+      const { data: allUserProds } = await supabase
+        .from('user_products')
+        .select('*')
 
-        ;(userProds || []).forEach((up: any) => {
-          const pid = String(up.product_id ?? up.id ?? '').trim()
-          if (pid) ownedProductIds.add(pid)
-          const cost = extractCostPrice(up, Number(up.price ?? 0))
-          if (pid) {
-            newCostMap[pid] = cost
-            newProductMap[pid] = {
-              name: up.product_name || up.name || up.title,
-              image: up.image_url || up.image || '',
-            }
+      ;(allUserProds || []).forEach((up: any) => {
+        const pid = String(up.product_id ?? up.id ?? '').trim()
+        const pName = String(up.product_name || up.name || up.title || '').trim()
+        const cost = resolveProductCost(up)
+        const upOwner = String(up.user_id ?? up.merchant_id ?? '').trim()
+
+        if (upOwner && merchantIds.has(upOwner) && pid) {
+          ownedProductIds.add(pid)
+        }
+
+        if (pid && cost > 0) {
+          newCostById[pid] = cost
+        }
+        if (pName && cost > 0) {
+          newCostByName[normalizeName(pName)] = cost
+        }
+        if (pid) {
+          newProductMap[pid] = {
+            name: pName || newProductMap[pid]?.name,
+            image: up.image_url || up.image || newProductMap[pid]?.image || '',
           }
-        })
-      }
+        }
+      })
 
       const { data: allProducts } = await supabase.from('products').select('*')
       ;(allProducts || []).forEach((p: any) => {
         const pid = String(p.id ?? '').trim()
         if (!pid) return
+        const pName = String(p.name || p.title || '').trim()
         const ownerRef = String(p.merchant_id ?? p.user_id ?? '').trim()
         if (ownerRef && merchantIds.has(ownerRef)) {
           ownedProductIds.add(pid)
         }
-        const existingCost = newCostMap[pid]
-        const prodCost = extractCostPrice(p, Number(p.price ?? 0))
-        newCostMap[pid] = existingCost && existingCost > 0 ? existingCost : prodCost
+
+        const prodCost = resolveProductCost(p)
+        if (!newCostById[pid] && prodCost > 0) {
+          newCostById[pid] = prodCost
+        }
+        if (pName && !newCostByName[normalizeName(pName)] && prodCost > 0) {
+          newCostByName[normalizeName(pName)] = prodCost
+        }
+
         newProductMap[pid] = {
-          name: p.name || p.title || newProductMap[pid]?.name,
+          name: pName || newProductMap[pid]?.name,
           image:
             p.image_url ||
             p.image ||
@@ -190,7 +233,8 @@ function OrdersContent() {
         }
       })
 
-      setCostMap(newCostMap)
+      setCostByIdMap(newCostById)
+      setCostByNameMap(newCostByName)
       setProductMap(newProductMap)
 
       const { data: allOrders, error: ordersError } = await supabase
@@ -210,9 +254,7 @@ function OrdersContent() {
           return false
         })
 
-        setOrders(
-          relevantOrders.length > 0 ? relevantOrders : allOrders
-        )
+        setOrders(relevantOrders.length > 0 ? relevantOrders : allOrders)
       }
     } finally {
       setLoading(false)
@@ -223,21 +265,36 @@ function OrdersContent() {
     fetchOrdersData()
   }, [fetchOrdersData])
 
+  // ဘယ်ထုတ်ကုန်အတွက်မဆို ယူနစ်တစ်ခုချင်း၏ Cost ကို မှန်ကန်စွာ ထုတ်ယူခြင်း
   const getOrderUnitCost = (order: OrderRow): number => {
+    const directOrderCost = extractExplicitCost(order)
+    if (directOrderCost > 0) return directOrderCost
+
     const pid = String(order.product_id ?? '').trim()
-    if (pid && costMap[pid] !== undefined && costMap[pid] > 0) {
-      return costMap[pid]
+    if (pid && costByIdMap[pid] && costByIdMap[pid] > 0) {
+      return costByIdMap[pid]
     }
+
+    const metaName = pid ? productMap[pid]?.name : ''
+    const titleKey = normalizeName(order.product_name || metaName)
+    if (titleKey && costByNameMap[titleKey] && costByNameMap[titleKey] > 0) {
+      return costByNameMap[titleKey]
+    }
+
     const qty = Math.max(1, Number(order.quantity || 1))
     const buyerTotal = Number(
       order.total_amount ?? order.total_price ?? order.price ?? 0
     )
-    return Number((buyerTotal / qty).toFixed(2))
+    const unitSell = buyerTotal / qty
+    return deriveCostFromSellPrice(unitSell)
   }
 
   const isMerchantOrder = (order: OrderRow): boolean => {
     if (!order.merchant_id) return true
-    return String(order.merchant_id).trim() === currentUserId || String(order.user_id).trim() !== currentUserId
+    return (
+      String(order.merchant_id).trim() === currentUserId ||
+      String(order.user_id).trim() !== currentUserId
+    )
   }
 
   const handleConfirmOrder = async (order: OrderRow) => {
@@ -256,7 +313,7 @@ function OrdersContent() {
 
     if (balance < deductionAmount) {
       setNotice({
-        text: `Insufficient balance ($${balance.toFixed(2)}) for wholesale cost ($${deductionAmount.toFixed(2)}).`,
+        text: `Insufficient balance ($${balance.toFixed(2)}) for cost ($${deductionAmount.toFixed(2)}).`,
         error: true,
       })
       return
@@ -290,7 +347,7 @@ function OrdersContent() {
         )
       )
       setNotice({
-        text: `Order confirmed! $${deductionAmount.toFixed(2)} wholesale cost deducted from balance.`,
+        text: `Order confirmed! $${deductionAmount.toFixed(2)} cost deducted from balance.`,
         error: false,
       })
     } catch (err: any) {
@@ -412,7 +469,7 @@ function OrdersContent() {
               const buyerPaid = Number(
                 order.total_amount ?? order.total_price ?? order.price ?? 0
               )
-              const wholesaleTotal = Number(
+              const costTotal = Number(
                 (getOrderUnitCost(order) * qty).toFixed(2)
               )
               const statusLower = String(
@@ -464,7 +521,7 @@ function OrdersContent() {
                           </strong>
                         </span>
                         <span className="text-[#4ca600] font-bold">
-                          Cost: ${wholesaleTotal.toFixed(2)}
+                          Cost: ${costTotal.toFixed(2)}
                         </span>
                       </div>
                     </div>
@@ -494,7 +551,7 @@ function OrdersContent() {
                         <span>
                           {isConfirmed
                             ? 'Confirmed'
-                            : `Confirm Order (-$${wholesaleTotal.toFixed(2)})`}
+                            : `Confirm Order (-$${costTotal.toFixed(2)})`}
                         </span>
                       </button>
                     </div>
