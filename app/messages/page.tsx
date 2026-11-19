@@ -13,6 +13,7 @@ import {
   Check,
   ImagePlus,
   X,
+  Users,
 } from 'lucide-react'
 
 interface ChatMessage {
@@ -26,6 +27,19 @@ interface ChatMessage {
   message: string
   image_url?: string
   created_at: string
+}
+
+interface ThreadSummary {
+  key: string
+  peerId: string
+  peerRole: 'merchant' | 'buyer'
+  merchantId: string
+  buyerId: string
+  orderId?: string
+  productName?: string
+  lastMessage: string
+  lastTime: string
+  unreadCount: number
 }
 
 const CHAT_TABLES = ['chat_messages', 'messages'] as const
@@ -45,8 +59,13 @@ function MerchantBuyerChatContent() {
   const [resolvedMerchantId, setResolvedMerchantId] =
     useState<string>(paramMerchantId)
   const [resolvedBuyerId, setResolvedBuyerId] = useState<string>(paramBuyerId)
+  const [selectedOrderId, setSelectedOrderId] = useState<string>(paramOrderId)
+  const [selectedProduct, setSelectedProduct] = useState<string>(paramProduct)
   const [activeTable, setActiveTable] = useState<string | null>(null)
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [allMessages, setAllMessages] = useState<ChatMessage[]>([])
+  const [showThreadList, setShowThreadList] = useState<boolean>(
+    !paramMerchantId && !paramBuyerId && !paramOrderId
+  )
   const [text, setText] = useState('')
   const [imagePreview, setImagePreview] = useState<string>('')
   const [sending, setSending] = useState(false)
@@ -61,9 +80,8 @@ function MerchantBuyerChatContent() {
   const parseMessageAndImage = (rawVal: any, rowObj: any) => {
     const imgFromRow =
       rowObj?.image_url || rowObj?.image || rowObj?.attachment_url || ''
-    let rawStr = String(rawVal ?? '')
+    const rawStr = String(rawVal ?? '')
 
-    // Message ထဲမှာ [IMAGE_DATA]...[/IMAGE_DATA] သို့မဟုတ် [IMAGE_URL]...[/IMAGE_URL] ပါရှိရင် ခွဲထုတ်ခြင်း
     const dataTagMatch = rawStr.match(/\[IMAGE_DATA\]([\s\S]*?)\[\/IMAGE_DATA\]/)
     if (dataTagMatch && dataTagMatch[1]) {
       const cleanText = rawStr
@@ -141,13 +159,8 @@ function MerchantBuyerChatContent() {
     }
   }
 
-  const loadThreadMessages = useCallback(
-    async (
-      mId: string,
-      bId: string,
-      oId: string,
-      preferredTable?: string | null
-    ) => {
+  const loadAllUserMessages = useCallback(
+    async (uid: string, preferredTable?: string | null) => {
       let combined: ChatMessage[] = []
 
       const tablesToTry = preferredTable
@@ -159,54 +172,49 @@ function MerchantBuyerChatContent() {
           .from(tbl)
           .select('*')
           .order('created_at', { ascending: true })
-          .limit(300)
+          .limit(400)
 
         if (!error && Array.isArray(data)) {
           setActiveTable(tbl)
-          const filtered = data
-            .map((r) => normalizeDbRow(r, mId, bId))
+          const parsedRows = data
+            .map((r) => normalizeDbRow(r, '', ''))
             .filter((item): item is ChatMessage => {
               if (!item) return false
-              const matchMerchant =
-                !mId ||
-                !item.merchant_id ||
-                item.merchant_id === mId ||
-                item.sender_id === mId
-              const matchOrder =
-                !oId || !item.order_id || String(item.order_id) === String(oId)
-              return matchMerchant && matchOrder
+              return (
+                item.merchant_id === uid ||
+                item.buyer_id === uid ||
+                item.sender_id === uid
+              )
             })
-          combined = [...combined, ...filtered]
+          combined = [...combined, ...parsedRows]
           break
         }
       }
 
-      // Local fallback merge
-      const storageKey = getThreadStorageKey(mId, bId, oId)
+      // Local storage peer chat threads
       try {
-        const localMsgs: ChatMessage[] = JSON.parse(
-          localStorage.getItem(storageKey) || '[]'
-        )
-        combined = [...combined, ...localMsgs]
-      } catch {
-        // ignore storage errors
-      }
-
-      if (mId) {
-        const prefix = `peer_chat_${mId}_`
-        try {
-          for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i)
-            if (k && k.startsWith(prefix)) {
-              const parsed: ChatMessage[] = JSON.parse(
-                localStorage.getItem(k) || '[]'
-              )
-              combined = [...combined, ...parsed]
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i)
+          if (k && k.startsWith('peer_chat_')) {
+            const parsed: ChatMessage[] = JSON.parse(
+              localStorage.getItem(k) || '[]'
+            )
+            if (Array.isArray(parsed)) {
+              parsed.forEach((m) => {
+                if (
+                  m &&
+                  (m.merchant_id === uid ||
+                    m.buyer_id === uid ||
+                    m.sender_id === uid)
+                ) {
+                  combined.push(m)
+                }
+              })
             }
           }
-        } catch {
-          // ignore storage errors
         }
+      } catch {
+        // ignore storage errors
       }
 
       const uniqueMap = new Map<string, ChatMessage>()
@@ -217,7 +225,7 @@ function MerchantBuyerChatContent() {
       const sorted = Array.from(uniqueMap.values()).sort((a, b) =>
         String(a.created_at).localeCompare(String(b.created_at))
       )
-      setMessages(sorted)
+      setAllMessages(sorted)
     },
     []
   )
@@ -245,12 +253,15 @@ function MerchantBuyerChatContent() {
       if ((!mId || !bId) && paramOrderId) {
         const { data: ord } = await supabase
           .from('orders')
-          .select('user_id, merchant_id')
+          .select('user_id, merchant_id, product_name')
           .eq('id', paramOrderId)
           .maybeSingle()
         if (ord) {
           if (!mId) mId = String(ord.merchant_id || '').trim()
           if (!bId) bId = String(ord.user_id || '').trim()
+          if (!selectedProduct && ord.product_name) {
+            setSelectedProduct(String(ord.product_name))
+          }
         }
       }
 
@@ -268,7 +279,6 @@ function MerchantBuyerChatContent() {
       setResolvedMerchantId(mId)
       setResolvedBuyerId(bId)
 
-      // ဤ chat ကို ဖွင့်ကြည့်ပြီးချိန်တွင် unread count reset လုပ်ရန် timestamp မှတ်သားခြင်း
       try {
         localStorage.setItem(
           `chat_last_seen_${uid}`,
@@ -278,11 +288,11 @@ function MerchantBuyerChatContent() {
         // ignore storage error
       }
 
-      await loadThreadMessages(mId, bId, paramOrderId)
+      await loadAllUserMessages(uid)
 
       for (const tbl of CHAT_TABLES) {
         const ch = supabase
-          .channel(`peer-chat-${tbl}-${mId}-${bId}-${paramOrderId || 'all'}`)
+          .channel(`peer-inbox-${tbl}-${uid}`)
           .on(
             'postgres_changes',
             {
@@ -292,7 +302,7 @@ function MerchantBuyerChatContent() {
             },
             () => {
               if (isMounted) {
-                loadThreadMessages(mId, bId, paramOrderId, tbl)
+                loadAllUserMessages(uid, tbl)
               }
             }
           )
@@ -302,7 +312,7 @@ function MerchantBuyerChatContent() {
 
       pollTimer = setInterval(() => {
         if (isMounted) {
-          loadThreadMessages(mId, bId, paramOrderId)
+          loadAllUserMessages(uid)
         }
       }, 2500)
     }
@@ -318,22 +328,97 @@ function MerchantBuyerChatContent() {
     paramMerchantId,
     paramBuyerId,
     paramOrderId,
+    paramProduct,
     paramChatWith,
+    selectedProduct,
     router,
-    loadThreadMessages,
+    loadAllUserMessages,
   ])
+
+  // မက်ဆေ့ပို့သူ/ဆက်သွယ်သူအလိုက် Conversation မှတ်တမ်းစာရင်း (၂ ယောက်ရှိရင် ၂ ယောက်စာ ပြပေးမည်)
+  const threadSummaries: ThreadSummary[] = (() => {
+    const map = new Map<string, ThreadSummary>()
+    for (const m of allMessages) {
+      const mId = m.merchant_id || ''
+      const bId = m.buyer_id || ''
+      const peerIsMerchant = mId && mId !== currentUserId
+      const peerId = peerIsMerchant
+        ? mId
+        : bId && bId !== currentUserId
+        ? bId
+        : m.sender_id || 'peer'
+      const peerRole: 'merchant' | 'buyer' = peerIsMerchant
+        ? 'merchant'
+        : 'buyer'
+      const threadKey = `${peerRole}_${peerId}_${m.order_id || 'all'}`
+
+      const isIncoming = m.sender_id && m.sender_id !== currentUserId
+      const existing = map.get(threadKey)
+
+      if (!existing) {
+        map.set(threadKey, {
+          key: threadKey,
+          peerId,
+          peerRole,
+          merchantId: mId || (peerRole === 'merchant' ? peerId : currentUserId),
+          buyerId: bId || (peerRole === 'buyer' ? peerId : currentUserId),
+          orderId: m.order_id,
+          productName: m.product_name,
+          lastMessage: m.image_url && !m.message ? '[Photo]' : m.message,
+          lastTime: m.created_at,
+          unreadCount: isIncoming ? 1 : 0,
+        })
+      } else {
+        existing.lastMessage =
+          m.image_url && !m.message ? '[Photo]' : m.message
+        existing.lastTime = m.created_at
+        if (m.product_name) existing.productName = m.product_name
+        if (m.order_id) existing.orderId = m.order_id
+        if (isIncoming) existing.unreadCount += 1
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) =>
+      String(b.lastTime).localeCompare(String(a.lastTime))
+    )
+  })()
+
+  // လက်ရှိ ရွေးထားသော Conversation မက်ဆေ့များ
+  const activeThreadMessages = allMessages.filter((m) => {
+    const matchMerchant =
+      !resolvedMerchantId ||
+      !m.merchant_id ||
+      m.merchant_id === resolvedMerchantId
+    const matchBuyer =
+      !resolvedBuyerId ||
+      resolvedBuyerId === resolvedMerchantId ||
+      !m.buyer_id ||
+      m.buyer_id === resolvedBuyerId ||
+      m.sender_id === resolvedBuyerId
+    const matchOrder =
+      !selectedOrderId || !m.order_id || String(m.order_id) === String(selectedOrderId)
+    return matchMerchant && matchBuyer && matchOrder
+  })
 
   const isCurrentUserMerchant =
     Boolean(currentUserId) &&
     (currentUserId === resolvedMerchantId || paramChatWith === 'buyer')
 
-  const headerTitle = isCurrentUserMerchant
-    ? `Buyer #${(resolvedBuyerId || 'Customer').slice(0, 6)}`
-    : `Merchant #${(resolvedMerchantId || 'Store').slice(0, 6)}`
+  const activePeerId = isCurrentUserMerchant
+    ? resolvedBuyerId
+    : resolvedMerchantId
 
-  const headerSubtitle = isCurrentUserMerchant
-    ? 'Direct Merchant - Buyer Chat'
-    : 'Direct Buyer - Merchant Chat'
+  const headerTitle =
+    activePeerId && activePeerId !== currentUserId
+      ? `${isCurrentUserMerchant ? 'Buyer' : 'Merchant'} #${activePeerId.slice(0, 6)}`
+      : 'Messages'
+
+  const headerSubtitle =
+    activePeerId && activePeerId !== currentUserId
+      ? isCurrentUserMerchant
+        ? 'Direct Merchant - Buyer Chat'
+        : 'Direct Buyer - Merchant Chat'
+      : `${threadSummaries.length} conversation(s)`
 
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -428,21 +513,21 @@ function MerchantBuyerChatContent() {
         buyer_id: resolvedBuyerId || currentUserId,
         sender_id: currentUserId,
         sender_role: senderRole,
-        order_id: paramOrderId || undefined,
-        product_name: paramProduct || undefined,
+        order_id: selectedOrderId || undefined,
+        product_name: selectedProduct || undefined,
         message: trimmed || 'Sent a photo',
         image_url: imagePreview || undefined,
         created_at: new Date().toISOString(),
       }
 
-      setMessages((prev) => [...prev, newMsg])
+      setAllMessages((prev) => [...prev, newMsg])
       setText('')
       setImagePreview('')
 
       const storageKey = getThreadStorageKey(
         newMsg.merchant_id,
         newMsg.buyer_id,
-        paramOrderId
+        selectedOrderId
       )
       try {
         const existing: ChatMessage[] = JSON.parse(
@@ -454,12 +539,7 @@ function MerchantBuyerChatContent() {
       }
 
       await insertIntoSupabaseChat(newMsg)
-      await loadThreadMessages(
-        newMsg.merchant_id,
-        newMsg.buyer_id,
-        paramOrderId,
-        activeTable
-      )
+      await loadAllUserMessages(currentUserId, activeTable)
     } finally {
       setSending(false)
     }
@@ -475,13 +555,27 @@ function MerchantBuyerChatContent() {
     }
   }
 
+  const handleSelectThread = (thread: ThreadSummary) => {
+    setResolvedMerchantId(thread.merchantId)
+    setResolvedBuyerId(thread.buyerId)
+    setSelectedOrderId(thread.orderId || '')
+    setSelectedProduct(thread.productName || '')
+    setShowThreadList(false)
+  }
+
   return (
     <div className="min-h-screen bg-[#f5f5f5] max-w-md mx-auto font-sans shadow-xl flex flex-col">
       {/* Header */}
       <div className="bg-[#4ca600] text-white px-4 py-3 flex items-center justify-between sticky top-0 z-20 shadow-sm">
         <button
           type="button"
-          onClick={() => router.back()}
+          onClick={() => {
+            if (!showThreadList && threadSummaries.length > 0) {
+              setShowThreadList(true)
+            } else {
+              router.back()
+            }
+          }}
           className="p-1 hover:bg-white/15 rounded-full transition cursor-pointer"
           aria-label="Back"
         >
@@ -490,7 +584,13 @@ function MerchantBuyerChatContent() {
 
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center shrink-0">
-            {isCurrentUserMerchant ? <User size={18} /> : <Store size={18} />}
+            {showThreadList ? (
+              <Users size={18} />
+            ) : isCurrentUserMerchant ? (
+              <User size={18} />
+            ) : (
+              <Store size={18} />
+            )}
           </div>
           <div className="min-w-0">
             <h1 className="text-sm font-bold truncate">{headerTitle}</h1>
@@ -500,148 +600,208 @@ function MerchantBuyerChatContent() {
           </div>
         </div>
 
-        <div className="w-7" />
+        <button
+          type="button"
+          onClick={() => setShowThreadList((prev) => !prev)}
+          className="text-xs font-semibold bg-white/20 hover:bg-white/30 px-2.5 py-1 rounded-full cursor-pointer"
+        >
+          {showThreadList ? 'Chat' : `List (${threadSummaries.length})`}
+        </button>
       </div>
 
       {/* Order Context Banner */}
-      {(paramOrderId || paramProduct) && (
+      {(selectedOrderId || selectedProduct) && !showThreadList && (
         <div className="bg-emerald-50 border-b border-emerald-100 px-4 py-2 text-[11px] text-emerald-900 flex items-center gap-2">
           <Package size={14} className="text-[#4ca600] shrink-0" />
           <span className="truncate">
-            {paramProduct ? `Product: ${paramProduct}` : ''}
-            {paramOrderId ? ` • Order #${paramOrderId.slice(0, 8)}` : ''}
+            {selectedProduct ? `Product: ${selectedProduct}` : ''}
+            {selectedOrderId ? ` • Order #${selectedOrderId.slice(0, 8)}` : ''}
           </span>
         </div>
       )}
 
-      {/* Messages List */}
-      <div className="flex-1 p-4 space-y-3 overflow-y-auto">
-        {messages.length === 0 ? (
-          <div className="bg-white rounded-2xl p-6 text-center text-xs text-gray-400 border border-gray-100 shadow-sm">
-            Send a message or photo directly to {headerTitle}.
-          </div>
-        ) : (
-          messages.map((m) => {
-            const isMine = m.sender_id === currentUserId
-            const timeLabel = new Date(m.created_at).toLocaleTimeString([], {
-              hour: '2-digit',
-              minute: '2-digit',
-            })
-
-            return (
-              <div
-                key={m.id}
-                className={`flex flex-col ${
-                  isMine ? 'items-end' : 'items-start'
-                }`}
+      {/* Thread List View (မက်ဆေ့ပို့သူအလိုက် မှတ်တမ်းစာရင်း) */}
+      {showThreadList ? (
+        <div className="flex-1 p-3 space-y-2.5 overflow-y-auto">
+          {threadSummaries.length === 0 ? (
+            <div className="bg-white rounded-2xl p-6 text-center text-xs text-gray-400 border border-gray-100 shadow-sm">
+              No message records yet. Messages from any buyer or merchant will
+              appear here.
+            </div>
+          ) : (
+            threadSummaries.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => handleSelectThread(t)}
+                className="w-full text-left bg-white hover:bg-emerald-50/40 rounded-2xl p-3.5 shadow-sm border border-gray-100 flex items-center justify-between gap-3 transition cursor-pointer"
               >
-                <div
-                  className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 text-xs shadow-sm break-words space-y-2 ${
-                    isMine
-                      ? 'bg-[#4ca600] text-white rounded-br-sm'
-                      : 'bg-white text-gray-800 border border-gray-100 rounded-bl-sm'
-                  }`}
-                >
-                  {m.image_url && (
-                    <img
-                      src={m.image_url}
-                      alt="Chat attachment"
-                      className="rounded-xl max-h-60 w-auto object-contain bg-black/5"
-                    />
-                  )}
-                  {m.message && <p>{m.message}</p>}
-                </div>
-                <div className="mt-1 flex items-center gap-2 text-[10px] text-gray-400 px-1">
-                  <span>{timeLabel}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy(m)}
-                    className="inline-flex items-center gap-0.5 hover:text-gray-600 cursor-pointer"
-                  >
-                    {copiedId === m.id ? (
-                      <>
-                        <Check size={11} className="text-emerald-600" />
-                        <span>Copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy size={11} />
-                        <span>Copy</span>
-                      </>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-gray-900 truncate">
+                      {t.peerRole === 'merchant' ? 'Merchant' : 'Buyer'} #
+                      {t.peerId.slice(0, 6)}
+                    </span>
+                    {t.productName && (
+                      <span className="text-[10px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full truncate max-w-[140px]">
+                        {t.productName}
+                      </span>
                     )}
-                  </button>
+                  </div>
+                  <p className="text-xs text-gray-500 truncate mt-1">
+                    {t.lastMessage}
+                  </p>
                 </div>
-              </div>
-            )
-          })
-        )}
-      </div>
 
-      {/* Selected Photo Preview */}
-      {imagePreview && (
-        <div className="bg-white border-t border-gray-200 px-3 py-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <img
-              src={imagePreview}
-              alt="Preview"
-              className="w-12 h-12 rounded-lg object-cover border border-gray-200"
-            />
-            <span className="text-xs text-gray-600 font-medium">
-              Photo ready to send
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setImagePreview('')}
-            className="p-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 cursor-pointer"
-            aria-label="Remove photo"
-          >
-            <X size={15} />
-          </button>
+                <div className="flex flex-col items-end shrink-0 gap-1">
+                  <span className="text-[10px] text-gray-400">
+                    {new Date(t.lastTime).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                  {t.unreadCount > 0 && (
+                    <span className="bg-red-500 text-white text-[10px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center">
+                      {t.unreadCount}
+                    </span>
+                  )}
+                </div>
+              </button>
+            ))
+          )}
         </div>
+      ) : (
+        <>
+          {/* Messages List */}
+          <div className="flex-1 p-4 space-y-3 overflow-y-auto">
+            {activeThreadMessages.length === 0 ? (
+              <div className="bg-white rounded-2xl p-6 text-center text-xs text-gray-400 border border-gray-100 shadow-sm">
+                Send a message or photo directly to {headerTitle}.
+              </div>
+            ) : (
+              activeThreadMessages.map((m) => {
+                const isMine = m.sender_id === currentUserId
+                const timeLabel = new Date(m.created_at).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+
+                return (
+                  <div
+                    key={m.id}
+                    className={`flex flex-col ${
+                      isMine ? 'items-end' : 'items-start'
+                    }`}
+                  >
+                    <div
+                      className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 text-xs shadow-sm break-words space-y-2 ${
+                        isMine
+                          ? 'bg-[#4ca600] text-white rounded-br-sm'
+                          : 'bg-white text-gray-800 border border-gray-100 rounded-bl-sm'
+                      }`}
+                    >
+                      {m.image_url && (
+                        <img
+                          src={m.image_url}
+                          alt="Chat attachment"
+                          className="rounded-xl max-h-60 w-auto object-contain bg-black/5"
+                        />
+                      )}
+                      {m.message && <p>{m.message}</p>}
+                    </div>
+                    <div className="mt-1 flex items-center gap-2 text-[10px] text-gray-400 px-1">
+                      <span>{timeLabel}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(m)}
+                        className="inline-flex items-center gap-0.5 hover:text-gray-600 cursor-pointer"
+                      >
+                        {copiedId === m.id ? (
+                          <>
+                            <Check size={11} className="text-emerald-600" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy size={11} />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )
+              })
+            )}
+          </div>
+
+          {/* Selected Photo Preview */}
+          {imagePreview && (
+            <div className="bg-white border-t border-gray-200 px-3 py-2 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <img
+                  src={imagePreview}
+                  alt="Preview"
+                  className="w-12 h-12 rounded-lg object-cover border border-gray-200"
+                />
+                <span className="text-xs text-gray-600 font-medium">
+                  Photo ready to send
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setImagePreview('')}
+                className="p-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 cursor-pointer"
+                aria-label="Remove photo"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          )}
+
+          {/* Input Box */}
+          <div className="bg-white border-t border-gray-200 p-3 flex items-center gap-2 sticky bottom-0">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleImageSelect}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="w-10 h-10 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center transition cursor-pointer shrink-0"
+              aria-label="Attach photo"
+            >
+              <ImagePlus size={18} />
+            </button>
+
+            <input
+              type="text"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  handleSendMessage()
+                }
+              }}
+              placeholder="Type a message..."
+              className="flex-1 bg-gray-100 rounded-full px-4 py-2.5 text-xs text-gray-800 outline-none focus:ring-2 focus:ring-[#4ca600]"
+            />
+            <button
+              type="button"
+              onClick={handleSendMessage}
+              disabled={(!text.trim() && !imagePreview) || sending}
+              className="w-10 h-10 rounded-full bg-[#4ca600] hover:bg-[#3f8a00] disabled:bg-gray-300 text-white flex items-center justify-center transition cursor-pointer shrink-0"
+              aria-label="Send message"
+            >
+              <Send size={16} />
+            </button>
+          </div>
+        </>
       )}
-
-      {/* Input Box */}
-      <div className="bg-white border-t border-gray-200 p-3 flex items-center gap-2 sticky bottom-0">
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          onChange={handleImageSelect}
-          className="hidden"
-        />
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="w-10 h-10 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center transition cursor-pointer shrink-0"
-          aria-label="Attach photo"
-        >
-          <ImagePlus size={18} />
-        </button>
-
-        <input
-          type="text"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              handleSendMessage()
-            }
-          }}
-          placeholder="Type a message..."
-          className="flex-1 bg-gray-100 rounded-full px-4 py-2.5 text-xs text-gray-800 outline-none focus:ring-2 focus:ring-[#4ca600]"
-        />
-        <button
-          type="button"
-          onClick={handleSendMessage}
-          disabled={(!text.trim() && !imagePreview) || sending}
-          className="w-10 h-10 rounded-full bg-[#4ca600] hover:bg-[#3f8a00] disabled:bg-gray-300 text-white flex items-center justify-center transition cursor-pointer shrink-0"
-          aria-label="Send message"
-        >
-          <Send size={16} />
-        </button>
-      </div>
     </div>
   )
 }
