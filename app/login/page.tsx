@@ -18,6 +18,31 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
 
+  const checkIfShopRemoved = async (uid: string) => {
+    const { data: stats } = await supabase
+      .from('store_stats')
+      .select('is_removed')
+      .eq('user_id', uid)
+      .maybeSingle()
+
+    if (stats?.is_removed) {
+      return true
+    }
+
+    const { data: userProds } = await supabase
+      .from('user_products')
+      .select('id')
+      .eq('user_id', uid)
+      .limit(1)
+
+    // store_stats row ဖျက်ခံထားရပြီး user_products လည်း မရှိတော့ပါက ဖယ်ရှားခံရသောဆိုင်အဖြစ် သတ်မှတ်ခြင်း
+    if (!stats && (!userProds || userProds.length === 0)) {
+      return true
+    }
+
+    return false
+  }
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     setErrorMsg('')
@@ -40,11 +65,25 @@ export default function LoginPage() {
 
     const { data, error } = await supabase.auth.signInWithPassword(credentials)
 
+    if (error) {
+      setLoading(false)
+      setErrorMsg(error.message)
+      return
+    }
+
+    if (data.session?.user?.id) {
+      const isRemoved = await checkIfShopRemoved(data.session.user.id)
+      if (isRemoved) {
+        await supabase.auth.signOut()
+        setLoading(false)
+        setErrorMsg('ဤဆိုင်ကို Admin မှ ဖယ်ရှားလိုက်ပါသဖြင့် Log in ဝင်၍ မရတော့ပါ။')
+        return
+      }
+    }
+
     setLoading(false)
 
-    if (error) {
-      setErrorMsg(error.message)
-    } else if (data.session) {
+    if (data.session) {
       router.push('/mine')
     }
   }
