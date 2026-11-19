@@ -382,8 +382,10 @@ function OrdersContent() {
 
   const isMerchantOrderRow = (order: OrderRow): boolean => {
     if (isBuyerOrderRow(order)) return false
-    if (!order.merchant_id) return true
-    return String(order.merchant_id).trim() === currentUserId
+    const merchantId = String(order.merchant_id ?? '').trim()
+    if (merchantId) return merchantId === currentUserId
+    const pid = String(order.product_id ?? '').trim()
+    return Boolean(pid && costByIdMap[pid] !== undefined)
   }
 
   // ကုန်သည်နဲ့ Buyer အချင်းချင်း တိုက်ရိုက်စကားပြောရန် (role နှင့် သက်ဆိုင်ရာ id များ ထည့်ပေးခြင်း)
@@ -401,7 +403,7 @@ function OrdersContent() {
     if (bid) params.set('buyerId', bid)
     if (order.id) params.set('orderId', String(order.id))
     if (title) params.set('product', title)
-    router.push(`/support?${params.toString()}`)
+    router.push(`/messages?${params.toString()}`)
   }
 
   const handleConfirmOrder = async (order: OrderRow) => {
