@@ -6,7 +6,8 @@ import { supabase } from '@/lib/supabase'
 import { 
   Wallet, Package, MapPin, Star, MessageSquare, Globe, 
   ChevronRight, LogOut, Download, ShieldCheck, 
-  Truck, RotateCcw, FileText, Store, Compass, ShoppingCart, Home, User, Grid
+  Truck, RotateCcw, FileText, Store, Compass, ShoppingCart, Home, User, Grid,
+  FileCheck2, BadgeCheck
 } from 'lucide-react'
 
 export default function MinePage() {
@@ -14,6 +15,7 @@ export default function MinePage() {
   const [userId, setUserId] = useState('')
   const [balance, setBalance] = useState('0.00')
   const [loading, setLoading] = useState(true)
+  const [isMerchantVerified, setIsMerchantVerified] = useState(false)
   const [orderCounts, setOrderCounts] = useState({
     shipment: 0,
     refund: 0,
@@ -22,7 +24,8 @@ export default function MinePage() {
 
   useEffect(() => {
     let isMounted = true
-    let channel: ReturnType<typeof supabase.channel> | null = null
+    let statsChannel: ReturnType<typeof supabase.channel> | null = null
+    let merchantChannel: ReturnType<typeof supabase.channel> | null = null
     let currentUid: string | null = null
 
     const checkAndKickIfRemoved = async (uid: string) => {
@@ -40,6 +43,20 @@ export default function MinePage() {
       return false
     }
 
+    const checkMerchantVerification = async (uid: string) => {
+      const { data: merchantApp, error: merchantErr } = await supabase
+        .from('merchant_applications')
+        .select('status')
+        .eq('user_id', uid)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+
+      if (!merchantErr && isMounted) {
+        setIsMerchantVerified(merchantApp?.status === 'approved')
+      }
+    }
+
     async function getUserData() {
       const { data: { session } } = await supabase.auth.getSession()
       
@@ -55,6 +72,8 @@ export default function MinePage() {
 
       if (!isMounted) return
       setUserId(session.user.id.slice(0, 8).toUpperCase())
+
+      await checkMerchantVerification(currentUid)
       
       const { data: walletData, error } = await supabase
         .from('wallets')
@@ -81,7 +100,7 @@ export default function MinePage() {
 
       if (isMounted) setLoading(false)
 
-      channel = supabase
+      statsChannel = supabase
         .channel(`mine-removed-watch-${currentUid}`)
         .on(
           'postgres_changes',
@@ -96,11 +115,30 @@ export default function MinePage() {
           }
         )
         .subscribe()
+
+      merchantChannel = supabase
+        .channel(`mine-merchant-watch-${currentUid}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'merchant_applications',
+            filter: `user_id=eq.${currentUid}`,
+          },
+          async () => {
+            if (currentUid) await checkMerchantVerification(currentUid)
+          }
+        )
+        .subscribe()
     }
 
     const handleVisibilityOrFocus = async () => {
       if (document.visibilityState === 'visible' && currentUid) {
-        await checkAndKickIfRemoved(currentUid)
+        const kicked = await checkAndKickIfRemoved(currentUid)
+        if (!kicked) {
+          await checkMerchantVerification(currentUid)
+        }
       }
     }
 
@@ -112,8 +150,11 @@ export default function MinePage() {
       isMounted = false
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
       window.removeEventListener('focus', handleVisibilityOrFocus)
-      if (channel) {
-        supabase.removeChannel(channel)
+      if (statsChannel) {
+        supabase.removeChannel(statsChannel)
+      }
+      if (merchantChannel) {
+        supabase.removeChannel(merchantChannel)
       }
     }
   }, [router])
@@ -252,7 +293,19 @@ export default function MinePage() {
           </div>
           <div className="grid grid-cols-4 gap-y-5 text-center text-xs text-gray-700">
             <Link href="/address" className="flex flex-col items-center hover:text-emerald-600"><MapPin size={22} className="text-emerald-600 mb-1.5" /><span>Address</span></Link>
-            <Link href="/collection" className="flex flex-col items-center hover:text-emerald-600"><Star size={22} className="text-emerald-600 mb-1.5" /><span>Collection</span></Link>
+            <Link href="/apply-merchant" className="flex flex-col items-center hover:text-emerald-600">
+              {isMerchantVerified ? (
+                <>
+                  <BadgeCheck size={22} className="text-emerald-600 mb-1.5" />
+                  <span className="text-emerald-700 font-semibold">Verified</span>
+                </>
+              ) : (
+                <>
+                  <FileCheck2 size={22} className="text-emerald-600 mb-1.5" />
+                  <span>Apply</span>
+                </>
+              )}
+            </Link>
             <Link href="/support" className="flex flex-col items-center hover:text-emerald-600"><MessageSquare size={22} className="text-emerald-600 mb-1.5" /><span>Customer Service</span></Link>
             <Link href="/wholesale" className="flex flex-col items-center hover:text-emerald-600"><Globe size={22} className="text-emerald-600 mb-1.5" /><span>Wholesale</span></Link>
             <Link href="/store-details" className="flex flex-col items-center hover:text-emerald-600"><Store size={22} className="text-emerald-600 mb-1.5" /><span>Store details</span></Link>
