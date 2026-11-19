@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
+  MessageSquare,
 } from 'lucide-react'
 
 const TABS = ['All', 'Payment', 'Shipment', 'Delivery', 'Review', 'Refund'] as const
@@ -77,7 +78,6 @@ function OrdersContent() {
       .trim()
       .toLowerCase()
 
-  // ဘယ် table / row မှာမဆို သတ်မှတ်ထားတဲ့ cost column ရှိရင် အရင်ဆုံး တိုက်ရိုက်ဖတ်ယူခြင်း
   const extractExplicitCost = (row: any): number => {
     if (!row) return 0
     const candidates = [
@@ -96,7 +96,6 @@ function OrdersContent() {
     return 0
   }
 
-  // cost column မရှိဘဲ sell price (price) သာ ရှိနေသည့် ထုတ်ကုန်တိုင်းအတွက် cost တွက်ချက်ခြင်း
   const deriveCostFromSellPrice = (sellPrice: number): number => {
     const p = Number(sellPrice || 0)
     if (p <= 0) return 0
@@ -133,16 +132,53 @@ function OrdersContent() {
         data[s.colName] !== undefined &&
         data[s.colName] !== null
       ) {
-        setBalance(Number(data[s.colName] || 0))
-        setBalanceSource({
+        const balNum = Number(data[s.colName] || 0)
+        const src = {
           table: s.table,
           idColumn: s.idColumn,
           idValue: String(data[s.idColumn]),
           colName: s.colName,
-        })
-        return
+        }
+        setBalance(balNum)
+        setBalanceSource(src)
+        return { balNum, src }
       }
     }
+    return { balNum: 0, src: null }
+  }
+
+  const getBuyerPaidTotal = (order: OrderRow): number => {
+    const directTotal = Number(order.total_amount ?? order.total_price ?? 0)
+    if (directTotal > 0) return Number(directTotal.toFixed(2))
+    const qty = Math.max(1, Number(order.quantity || 1))
+    const unitPrice = Number(order.price ?? 0)
+    return Number((unitPrice * qty).toFixed(2))
+  }
+
+  const getMerchantUnitCostWithMaps = (
+    order: OrderRow,
+    idMap: Record<string, number>,
+    nameMap: Record<string, number>,
+    prodMap: Record<string, { name?: string; image?: string }>
+  ): number => {
+    const directOrderCost = extractExplicitCost(order)
+    if (directOrderCost > 0) return directOrderCost
+
+    const pid = String(order.product_id ?? '').trim()
+    if (pid && idMap[pid] && idMap[pid] > 0) {
+      return idMap[pid]
+    }
+
+    const metaName = pid ? prodMap[pid]?.name : ''
+    const titleKey = normalizeName(order.product_name || metaName)
+    if (titleKey && nameMap[titleKey] && nameMap[titleKey] > 0) {
+      return nameMap[titleKey]
+    }
+
+    const qty = Math.max(1, Number(order.quantity || 1))
+    const buyerTotal = getBuyerPaidTotal(order)
+    const unitSell = buyerTotal / qty
+    return deriveCostFromSellPrice(unitSell)
   }
 
   const fetchOrdersData = useCallback(async () => {
@@ -159,7 +195,7 @@ function OrdersContent() {
       }
 
       setCurrentUserId(uid)
-      await loadBalance(uid)
+      let { balNum: currentBal, src: balSrc } = await loadBalance(uid)
 
       const merchantIds = new Set<string>([uid])
       const { data: appRows } = await supabase
@@ -243,7 +279,7 @@ function OrdersContent() {
         .order('created_at', { ascending: false })
 
       if (!ordersError && allOrders) {
-        const relevantOrders = allOrders.filter((o: any) => {
+        const relevantOrders: OrderRow[] = allOrders.filter((o: any) => {
           const buyerId = String(o.user_id ?? '').trim()
           const mid = String(o.merchant_id ?? '').trim()
           const pid = String(o.product_id ?? '').trim()
@@ -254,7 +290,69 @@ function OrdersContent() {
           return false
         })
 
-        setOrders(relevantOrders.length > 0 ? relevantOrders : allOrders)
+        const finalOrders =
+          relevantOrders.length > 0 ? relevantOrders : allOrders
+
+        // Buyer ဘက်က မှာထားသော order များအတွက် Buyer Paid cost ကို buyer balance မှ တစ်ကြိမ်တည်း အတိအကျ လျှော့ချခြင်း
+        const storageKey = `deducted_buyer_paid_orders_${uid}`
+        let alreadyDeducted: string[] = []
+        try {
+          alreadyDeducted = JSON.parse(
+            localStorage.getItem(storageKey) || '[]'
+          )
+        } catch {
+          alreadyDeducted = []
+        }
+
+        const newlyDeductedIds: string[] = []
+        let totalBuyerCostToDeduct = 0
+
+        for (const ord of finalOrders) {
+          const isBuyerOrder = String(ord.user_id ?? '').trim() === uid
+          const st = String(ord.status || '').toLowerCase()
+          const isPendingOrUnpaid =
+            st === 'pending' || st === 'unpaid' || st === 'payment'
+
+          if (
+            isBuyerOrder &&
+            isPendingOrUnpaid &&
+            !alreadyDeducted.includes(String(ord.id))
+          ) {
+            const buyerCost = getBuyerPaidTotal(ord)
+            if (buyerCost > 0 && currentBal >= buyerCost) {
+              currentBal = Number((currentBal - buyerCost).toFixed(2))
+              totalBuyerCostToDeduct = Number(
+                (totalBuyerCostToDeduct + buyerCost).toFixed(2)
+              )
+              newlyDeductedIds.push(String(ord.id))
+            }
+          }
+        }
+
+        if (newlyDeductedIds.length > 0 && balSrc) {
+          const { error: balUpdateErr } = await supabase
+            .from(balSrc.table)
+            .update({ [balSrc.colName]: currentBal })
+            .eq(balSrc.idColumn, balSrc.idValue)
+
+          if (!balUpdateErr) {
+            setBalance(currentBal)
+            const updatedList = Array.from(
+              new Set([...alreadyDeducted, ...newlyDeductedIds])
+            )
+            try {
+              localStorage.setItem(storageKey, JSON.stringify(updatedList))
+            } catch {
+              // ignore storage error
+            }
+            setNotice({
+              text: `$${totalBuyerCostToDeduct.toFixed(2)} deducted from your balance based on Buyer Paid amount.`,
+              error: false,
+            })
+          }
+        }
+
+        setOrders(finalOrders)
       }
     } finally {
       setLoading(false)
@@ -265,36 +363,36 @@ function OrdersContent() {
     fetchOrdersData()
   }, [fetchOrdersData])
 
-  // ဘယ်ထုတ်ကုန်အတွက်မဆို ယူနစ်တစ်ခုချင်း၏ Cost ကို မှန်ကန်စွာ ထုတ်ယူခြင်း
-  const getOrderUnitCost = (order: OrderRow): number => {
-    const directOrderCost = extractExplicitCost(order)
-    if (directOrderCost > 0) return directOrderCost
-
-    const pid = String(order.product_id ?? '').trim()
-    if (pid && costByIdMap[pid] && costByIdMap[pid] > 0) {
-      return costByIdMap[pid]
-    }
-
-    const metaName = pid ? productMap[pid]?.name : ''
-    const titleKey = normalizeName(order.product_name || metaName)
-    if (titleKey && costByNameMap[titleKey] && costByNameMap[titleKey] > 0) {
-      return costByNameMap[titleKey]
-    }
-
-    const qty = Math.max(1, Number(order.quantity || 1))
-    const buyerTotal = Number(
-      order.total_amount ?? order.total_price ?? order.price ?? 0
+  const getMerchantUnitCost = (order: OrderRow): number => {
+    return getMerchantUnitCostWithMaps(
+      order,
+      costByIdMap,
+      costByNameMap,
+      productMap
     )
-    const unitSell = buyerTotal / qty
-    return deriveCostFromSellPrice(unitSell)
   }
 
-  const isMerchantOrder = (order: OrderRow): boolean => {
+  const isBuyerOrderRow = (order: OrderRow): boolean => {
+    const buyerId = String(order.user_id ?? '').trim()
+    const merchantId = String(order.merchant_id ?? '').trim()
+    if (buyerId && buyerId === currentUserId) return true
+    if (merchantId && merchantId !== currentUserId) return true
+    return false
+  }
+
+  const isMerchantOrderRow = (order: OrderRow): boolean => {
+    if (isBuyerOrderRow(order)) return false
     if (!order.merchant_id) return true
-    return (
-      String(order.merchant_id).trim() === currentUserId ||
-      String(order.user_id).trim() !== currentUserId
-    )
+    return String(order.merchant_id).trim() === currentUserId
+  }
+
+  const handleContactMerchant = (order: OrderRow, title: string) => {
+    const mid = String(order.merchant_id || '').trim()
+    const params = new URLSearchParams()
+    if (mid) params.set('merchantId', mid)
+    if (order.id) params.set('orderId', String(order.id))
+    if (title) params.set('product', title)
+    router.push(`/support?${params.toString()}`)
   }
 
   const handleConfirmOrder = async (order: OrderRow) => {
@@ -308,7 +406,7 @@ function OrdersContent() {
     }
 
     const qty = Math.max(1, Number(order.quantity || 1))
-    const unitCost = getOrderUnitCost(order)
+    const unitCost = getMerchantUnitCost(order)
     const deductionAmount = Number((unitCost * qty).toFixed(2))
 
     if (balance < deductionAmount) {
@@ -466,11 +564,10 @@ function OrdersContent() {
                 meta.image ||
                 'https://images.unsplash.com/photo-1523275335684-37898b6baf30'
               const qty = Math.max(1, Number(order.quantity || 1))
-              const buyerPaid = Number(
-                order.total_amount ?? order.total_price ?? order.price ?? 0
-              )
+              const buyerPaid = getBuyerPaidTotal(order)
+              const showMerchantFields = isMerchantOrderRow(order)
               const costTotal = Number(
-                (getOrderUnitCost(order) * qty).toFixed(2)
+                (getMerchantUnitCost(order) * qty).toFixed(2)
               )
               const statusLower = String(
                 order.status || 'shipment'
@@ -520,9 +617,11 @@ function OrdersContent() {
                             ${buyerPaid.toFixed(2)}
                           </strong>
                         </span>
-                        <span className="text-[#4ca600] font-bold">
-                          Cost: ${costTotal.toFixed(2)}
-                        </span>
+                        {showMerchantFields && (
+                          <span className="text-[#4ca600] font-bold">
+                            Cost: ${costTotal.toFixed(2)}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -533,8 +632,17 @@ function OrdersContent() {
                     </div>
                   )}
 
-                  {isMerchantOrder(order) && (
-                    <div className="pt-1 flex justify-end">
+                  <div className="pt-1 flex items-center justify-end gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => handleContactMerchant(order, title)}
+                      className="px-3.5 py-2 rounded-xl text-xs font-bold border border-[#4ca600] text-[#4ca600] hover:bg-emerald-50 transition flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <MessageSquare size={14} />
+                      <span>Contact Merchant</span>
+                    </button>
+
+                    {showMerchantFields && (
                       <button
                         type="button"
                         disabled={isConfirmed || confirmingId === order.id}
@@ -554,8 +662,8 @@ function OrdersContent() {
                             : `Confirm Order (-$${costTotal.toFixed(2)})`}
                         </span>
                       </button>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               )
             })}
