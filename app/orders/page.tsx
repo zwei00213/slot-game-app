@@ -386,10 +386,19 @@ function OrdersContent() {
     return String(order.merchant_id).trim() === currentUserId
   }
 
-  const handleContactMerchant = (order: OrderRow, title: string) => {
+  // ကုန်သည်နဲ့ Buyer အချင်းချင်း တိုက်ရိုက်စကားပြောရန် (role နှင့် သက်ဆိုင်ရာ id များ ထည့်ပေးခြင်း)
+  const handleDirectChat = (
+    order: OrderRow,
+    title: string,
+    contactRole: 'merchant' | 'buyer'
+  ) => {
     const mid = String(order.merchant_id || '').trim()
+    const bid = String(order.user_id || '').trim()
     const params = new URLSearchParams()
+    params.set('chatWith', contactRole)
+    params.set('senderRole', contactRole === 'merchant' ? 'buyer' : 'merchant')
     if (mid) params.set('merchantId', mid)
+    if (bid) params.set('buyerId', bid)
     if (order.id) params.set('orderId', String(order.id))
     if (title) params.set('product', title)
     router.push(`/support?${params.toString()}`)
@@ -566,6 +575,11 @@ function OrdersContent() {
               const qty = Math.max(1, Number(order.quantity || 1))
               const buyerPaid = getBuyerPaidTotal(order)
               const showMerchantFields = isMerchantOrderRow(order)
+              const contactRole: 'merchant' | 'buyer' = showMerchantFields
+                ? 'buyer'
+                : 'merchant'
+              const contactButtonLabel =
+                contactRole === 'buyer' ? 'Contact Buyer' : 'Contact Merchant'
               const costTotal = Number(
                 (getMerchantUnitCost(order) * qty).toFixed(2)
               )
@@ -635,11 +649,11 @@ function OrdersContent() {
                   <div className="pt-1 flex items-center justify-end gap-2 flex-wrap">
                     <button
                       type="button"
-                      onClick={() => handleContactMerchant(order, title)}
+                      onClick={() => handleDirectChat(order, title, contactRole)}
                       className="px-3.5 py-2 rounded-xl text-xs font-bold border border-[#4ca600] text-[#4ca600] hover:bg-emerald-50 transition flex items-center gap-1.5 cursor-pointer"
                     >
                       <MessageSquare size={14} />
-                      <span>Contact Merchant</span>
+                      <span>{contactButtonLabel}</span>
                     </button>
 
                     {showMerchantFields && (
