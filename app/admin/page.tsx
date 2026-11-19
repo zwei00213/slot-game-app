@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import {
   Users, Wallet, ShoppingBag, ArrowDownCircle, ArrowUpCircle,
   MessageSquare, CheckCircle, XCircle, Search, RefreshCw,
-  ShieldCheck, DollarSign, LogOut, Edit3, Lock, UserCheck, Send, Settings, Image as ImageIcon, Loader2
+  ShieldCheck, DollarSign, LogOut, Edit3, Lock, UserCheck, Send, Settings, Image as ImageIcon, Loader2, Store, Trash2
 } from 'lucide-react'
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
@@ -30,6 +30,10 @@ export default function MasterAdminControlPage() {
   const [withdrawals, setWithdrawals] = useState<any[]>([])
   const [orders, setOrders] = useState<any[]>([])
   const [messages, setMessages] = useState<any[]>([])
+  const [shops, setShops] = useState<any[]>([])
+  const [shopTableName, setShopTableName] = useState<string>('store_stats')
+  const [shopSearch, setShopSearch] = useState('')
+  const [removingShopKey, setRemovingShopKey] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
 
   const [editingWallet, setEditingWallet] = useState<any>(null)
@@ -83,6 +87,11 @@ export default function MasterAdminControlPage() {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'wallets' },
+        () => { fetchAllData() }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'store_stats' },
         () => { fetchAllData() }
       )
       .subscribe()
@@ -148,10 +157,90 @@ export default function MasterAdminControlPage() {
           }
         }
       }
+
+      // store_stats table မှ ဆိုင်များစာရင်း ဆွဲထုတ်ခြင်း (မရှိပါက user_products မှ user_id အလိုက် စုစည်းခြင်း)
+      const { data: sData, error: sErr } = await supabase.from('store_stats').select('*')
+      if (!sErr && sData && sData.length > 0) {
+        setShopTableName('store_stats')
+        setShops(sData as any)
+      } else {
+        const { data: upData, error: upErr } = await supabase.from('user_products').select('*')
+        if (!upErr && upData && upData.length > 0) {
+          setShopTableName('user_products')
+          const grouped = new Map<string, any>()
+          upData.forEach((row: any) => {
+            const uid = String(row.user_id || row.owner_id || '').trim()
+            if (!uid) return
+            if (!grouped.has(uid)) {
+              grouped.set(uid, {
+                id: row.id,
+                user_id: uid,
+                shop_name: row.shop_name || row.store_name || `Shop (${uid.slice(0, 8)})`,
+                created_at: row.created_at,
+                item_count: 1,
+              })
+            } else {
+              grouped.get(uid).item_count += 1
+            }
+          })
+          setShops(Array.from(grouped.values()))
+        } else {
+          setShops([])
+        }
+      }
     } catch (err) {
       console.error('Error fetching data:', err)
     } finally {
       setLoading(false)
+    }
+  }
+
+  // ဆိုင်ဖယ်ရှားခြင်း (စာရင်းဇယားမှ ဖျက်ခြင်း + အသုံးပြုနေသော User ဘက်မှ ဆိုင်/ပစ္စည်း ရှင်းလင်းခြင်း)
+  const handleRemoveShop = async (shop: any) => {
+    const uid = shop.user_id || shop.owner_id
+    const shopLabel = shop.shop_name || shop.name || shop.store_name || (uid ? `Shop (${String(uid).slice(0, 8)})` : shop.id)
+    const confirmed = window.confirm(
+      `"${shopLabel}" ဆိုင်ကို ဖယ်ရှားမှာ သေချာပါသလား?\nဖယ်ရှားပြီးပါက စာရင်းဇယားမှ ပျောက်သွားမည်ဖြစ်ပြီး အသုံးပြုနေသော User တွင်လည်း ဆိုင်ရှိတော့မည် မဟုတ်ပါ။`
+    )
+    if (!confirmed) return
+
+    const rowKey = String(shop.id || uid)
+    setRemovingShopKey(rowKey)
+
+    try {
+      // ၁။ သက်ဆိုင်ရာ User ၏ user_products / seller_products များ ရှိပါက ရှင်းလင်းခြင်း
+      if (uid) {
+        await supabase.from('user_products').delete().eq('user_id', uid)
+        await supabase.from('seller_products').delete().eq('user_id', uid)
+      }
+
+      // ၂။ store_stats သို့မဟုတ် သက်ဆိုင်ရာ table ထဲမှ ဖျက်ခြင်း
+      if (shopTableName === 'store_stats') {
+        if (shop.id) {
+          await supabase.from('store_stats').delete().eq('id', shop.id)
+        }
+        if (uid) {
+          await supabase.from('store_stats').delete().eq('user_id', uid)
+        }
+      } else if (shopTableName === 'user_products' && uid) {
+        await supabase.from('user_products').delete().eq('user_id', uid)
+      } else if (shop.id) {
+        await supabase.from(shopTableName).delete().eq('id', shop.id)
+      }
+
+      setShops((prev: any[]) =>
+        prev.filter((item: any) => {
+          const itemKey = String(item.id || item.user_id || item.owner_id)
+          return itemKey !== rowKey
+        })
+      )
+
+      alert(`"${shopLabel}" ဆိုင်ကို ဖယ်ရှားပြီးပါပြီ။`)
+      await fetchAllData()
+    } catch (err: any) {
+      alert('ဆိုင်ဖယ်ရှားရာတွင် အမှားရှိနေပါသည်: ' + (err.message || 'Unknown error'))
+    } finally {
+      setRemovingShopKey(null)
     }
   }
 
@@ -169,13 +258,11 @@ export default function MasterAdminControlPage() {
     )
   }
 
-  // UUID / string user_id ကို မှန်ကန်စွာ ရှာဖွေပေးသော Helper
   const findExistingWallet = (uid: string) => {
     const cleanUid = String(uid || '').trim().toLowerCase()
     return wallets.find((w: any) => String(w.user_id || '').trim().toLowerCase() === cleanUid)
   }
 
-  // Admin မှ Balance ကို စိတ်ကြိုက်ပြင်ဆင်ခြင်း (+ Add သို့မဟုတ် Set Exact)
   const handleSaveBalance = async () => {
     if (!editingWallet) return
     const currentBal = Number(editingWallet.balance || 0)
@@ -233,7 +320,6 @@ export default function MasterAdminControlPage() {
     }
   }
 
-  // Deposit အတည်ပြုလျှင် မူလ Wallet Balance + Deposit Amount ပေါင်းထည့်ခြင်း
   const handleDepositAction = async (dep: any, status: 'approved' | 'rejected') => {
     const { error } = await supabase.from('transactions').update({ status }).eq('id', dep.id)
     if (error) {
@@ -479,7 +565,6 @@ export default function MasterAdminControlPage() {
     )
   }
 
-  // Unique user_id စာရင်း
   const userMap = new Map<string, { user_id: string; balance: number }>()
 
   const registerUser = (uid: any, bal: number) => {
@@ -514,6 +599,15 @@ export default function MasterAdminControlPage() {
   const filteredUserBalances = userBalancesList.filter((item) =>
     String(item.user_id || '').toLowerCase().includes(searchQuery.trim().toLowerCase())
   )
+
+  const filteredShops = shops.filter((s: any) => {
+    const q = shopSearch.trim().toLowerCase()
+    if (!q) return true
+    const nameMatch = String(s.shop_name || s.name || s.store_name || '').toLowerCase().includes(q)
+    const userMatch = String(s.user_id || s.owner_id || '').toLowerCase().includes(q)
+    const idMatch = String(s.id || '').toLowerCase().includes(q)
+    return nameMatch || userMatch || idMatch
+  })
 
   return (
     <div className="min-h-screen bg-gray-100 font-sans pb-12">
@@ -575,6 +669,7 @@ export default function MasterAdminControlPage() {
             { id: 'withdrawals', label: `ငွေထုတ် အတည်ပြု (${pendingWithdrawals.length})`, icon: ArrowUpCircle, alert: pendingWithdrawals.length > 0 },
             { id: 'chat', label: `ဖောက်သည်ဝန်ဆောင်မှု Chat (${unreadMessagesCount})`, icon: MessageSquare, alert: unreadMessagesCount > 0 },
             { id: 'users', label: 'Balance / Deposit ပြင်ရန်', icon: Wallet },
+            { id: 'shops', label: `ဆိုင်များ ဖယ်ရှားရန် (${shops.length})`, icon: Store },
             { id: 'orders', label: 'အော်ဒါများ ထိန်းချုပ်ရန်', icon: ShoppingBag },
             { id: 'settings', label: 'Admin ဆက်တင်များ', icon: Settings },
           ].map((tab) => {
@@ -594,6 +689,83 @@ export default function MasterAdminControlPage() {
             )
           })}
         </div>
+
+        {/* SHOPS MANAGEMENT (REMOVE INACTIVE SHOPS) */}
+        {activeTab === 'shops' && (
+          <div className="bg-white rounded-xl shadow-sm overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-gray-100 bg-red-50/40 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2">
+              <div>
+                <h2 className="font-bold text-gray-800 text-sm flex items-center gap-2">
+                  <Store size={16} className="text-red-600" /> ဆိုင်များ စီမံခန့်ခွဲရန် / ဖယ်ရှားရန် (Remove Shops)
+                </h2>
+                <p className="text-[11px] text-gray-500 mt-0.5">
+                  ဖယ်ရှားလိုက်ပါက စာရင်းဇယားမှ ပျောက်သွားမည်ဖြစ်ပြီး အသုံးပြုနေသော User ဘက်တွင်လည်း ဆိုင်ရှိတော့မည် မဟုတ်ပါ။
+                </p>
+              </div>
+              <div className="relative">
+                <Search size={14} className="absolute left-3 top-2.5 text-gray-400" />
+                <input
+                  type="text"
+                  value={shopSearch}
+                  onChange={(e) => setShopSearch(e.target.value)}
+                  placeholder="ဆိုင်အမည် / User ID ရှာရန်..."
+                  className="pl-8 pr-3 py-1.5 border border-gray-200 rounded-lg text-xs focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-gray-50 text-gray-500">
+                  <tr>
+                    <th className="px-5 py-3">ဆိုင်အမည် (Shop)</th>
+                    <th className="px-5 py-3">အသုံးပြုသူ User ID</th>
+                    <th className="px-5 py-3">မှတ်တမ်း</th>
+                    <th className="px-5 py-3 text-right">လုပ်ဆောင်ချက်</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {filteredShops.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-5 py-6 text-center text-gray-400">
+                        ဆိုင်မှတ်တမ်း မရှိပါ။
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredShops.map((shop: any) => {
+                      const uid = shop.user_id || shop.owner_id || '-'
+                      const rowKey = String(shop.id || uid)
+                      const isRemoving = removingShopKey === rowKey
+                      return (
+                        <tr key={rowKey} className="hover:bg-gray-50">
+                          <td className="px-5 py-3 font-bold text-gray-800">
+                            {shop.shop_name || shop.name || shop.store_name || (uid !== '-' ? `Shop (${String(uid).slice(0, 8)})` : 'Unnamed Shop')}
+                          </td>
+                          <td className="px-5 py-3 font-mono text-gray-600">
+                            {uid !== '-' ? `${String(uid).slice(0, 8).toUpperCase()} (${uid})` : '-'}
+                          </td>
+                          <td className="px-5 py-3 text-gray-500">
+                            {shop.item_count ? `${shop.item_count} items` : shop.created_at ? new Date(shop.created_at).toLocaleDateString() : '-'}
+                          </td>
+                          <td className="px-5 py-3 text-right">
+                            <button
+                              type="button"
+                              disabled={isRemoving}
+                              onClick={() => handleRemoveShop(shop)}
+                              className="inline-flex items-center space-x-1 bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50 transition"
+                            >
+                              {isRemoving ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                              <span>ဖယ်ရှားမည် (Remove)</span>
+                            </button>
+                          </td>
+                        </tr>
+                      )
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         {/* DEPOSITS */}
         {(activeTab === 'deposits' || activeTab === 'overview') && (
