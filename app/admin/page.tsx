@@ -168,48 +168,39 @@ export default function MasterAdminControlPage() {
     )
   }
 
-  // User တစ်ယောက်ချင်းစီ၏ လက်ကျန်ငွေကို တွက်ချက်ပေးသော Helper Function
-  const computeUserBalance = (uid: string, walletRow?: any) => {
-    if (walletRow) {
-      const rawBal = walletRow.balance ?? walletRow.total_balance ?? walletRow.available_balance
-      if (rawBal !== undefined && rawBal !== null && Number(rawBal) > 0) {
-        return Number(rawBal)
-      }
-    }
-
-    const approvedDepSum = deposits
-      .filter((d: any) => String(d.user_id) === String(uid) && String(d.status).toLowerCase() === 'approved')
-      .reduce((acc: number, d: any) => acc + Number(d.amount || d.total_amount || 0), 0)
-
-    const approvedWdSum = withdrawals
-      .filter((wd: any) => String(wd.user_id) === String(uid) && String(wd.status).toLowerCase() === 'approved')
-      .reduce((acc: number, wd: any) => acc + Number(wd.amount || 0), 0)
-
-    const computed = approvedDepSum - approvedWdSum
-    if (computed > 0) return computed
-
-    return Number(walletRow?.balance ?? walletRow?.total_balance ?? 0)
-  }
-
   const handleSaveBalance = async () => {
     if (!editingWallet) return
-    const currentDisplayBal = computeUserBalance(editingWallet.user_id, editingWallet)
-    const finalBalance = addAmount
-      ? currentDisplayBal + Number(addAmount)
+    const currentBal = Number(editingWallet.balance || 0)
+    const finalBalance = addAmount !== ''
+      ? currentBal + Number(addAmount)
       : Number(newBalance)
 
-    if (isNaN(finalBalance)) return
+    if (isNaN(finalBalance)) {
+      alert('မှန်ကန်သော ဂဏန်းထည့်သွင်းပါ။')
+      return
+    }
 
-    const existingWallet = wallets.find((w: any) => String(w.user_id) === String(editingWallet.user_id))
+    const targetUid = String(editingWallet.user_id)
 
-    const { error } = existingWallet
-      ? await supabase
-          .from('wallets')
-          .update({ balance: finalBalance })
-          .eq('user_id', editingWallet.user_id)
-      : await supabase
-          .from('wallets')
-          .insert([{ user_id: editingWallet.user_id, balance: finalBalance }])
+    // wallets ထဲတွင် ရှိပြီးသား row ရှိမရှိ စစ်ဆေးခြင်း (case-insensitive)
+    const matchedWallet = wallets.find(
+      (w: any) => String(w.user_id || '').toLowerCase() === targetUid.toLowerCase()
+    )
+
+    let error: any = null
+
+    if (matchedWallet) {
+      const res = await supabase
+        .from('wallets')
+        .update({ balance: finalBalance })
+        .eq('user_id', matchedWallet.user_id)
+      error = res.error
+    } else {
+      const res = await supabase
+        .from('wallets')
+        .upsert([{ user_id: targetUid, balance: finalBalance }], { onConflict: 'user_id' })
+      error = res.error
+    }
 
     if (!error) {
       alert(`User Balance ကို $${finalBalance.toFixed(2)} သို့ ပြင်ဆင်ပြီးပါပြီ။`)
@@ -232,7 +223,7 @@ export default function MasterAdminControlPage() {
           .from('wallets')
           .select('balance')
           .eq('user_id', dep.user_id)
-          .single()
+          .maybeSingle()
 
         if (walletData && !walletErr) {
           const currentBal = Number(walletData.balance || 0)
@@ -245,7 +236,7 @@ export default function MasterAdminControlPage() {
         } else {
           await supabase
             .from('wallets')
-            .insert([{ user_id: dep.user_id, balance: depositAmount }])
+            .upsert([{ user_id: dep.user_id, balance: depositAmount }], { onConflict: 'user_id' })
         }
       }
       alert(`Deposit ကို ${status.toUpperCase()} လုပ်ပြီးပါပြီ။`)
@@ -263,7 +254,7 @@ export default function MasterAdminControlPage() {
           .from('wallets')
           .select('balance')
           .eq('user_id', wd.user_id)
-          .single()
+          .maybeSingle()
 
         const currentBal = walletData ? Number(walletData.balance || 0) : 0
         const withdrawAmount = Number(wd.amount || 0)
@@ -277,7 +268,7 @@ export default function MasterAdminControlPage() {
           .from('wallets')
           .select('balance')
           .eq('user_id', wd.user_id)
-          .single()
+          .maybeSingle()
 
         const currentBal = walletData ? Number(walletData.balance || 0) : 0
         await supabase
@@ -450,30 +441,32 @@ export default function MasterAdminControlPage() {
     )
   }
 
-  // User ID အားလုံးကို စုစည်းခြင်း
-  const allUserIdsSet = new Set<string>()
-  wallets.forEach((w: any) => { if (w.user_id) allUserIdsSet.add(String(w.user_id)) })
-  deposits.forEach((d: any) => { if (d.user_id) allUserIdsSet.add(String(d.user_id)) })
-  withdrawals.forEach((wd: any) => { if (wd.user_id) allUserIdsSet.add(String(wd.user_id)) })
-  orders.forEach((o: any) => { if (o.user_id) allUserIdsSet.add(String(o.user_id)) })
-  messages.forEach((m: any) => { if (m.user_id) allUserIdsSet.add(String(m.user_id)) })
+  // Unique user_id စာရင်း (case-insensitive deduplication)
+  const userMap = new Map<string, { user_id: string; balance: number }>()
 
-  const allUserIdsList = Array.from(allUserIdsSet)
-  const totalUsersCount = allUserIdsList.length
-
-  // User တစ်ယောက်ချင်းစီ၏ Balance စာရင်း
-  const userBalancesList = allUserIdsList.map((uid) => {
-    const walletRow = wallets.find((w: any) => String(w.user_id) === uid)
-    const balance = computeUserBalance(uid, walletRow)
-    return {
-      id: walletRow?.id || uid,
-      user_id: uid,
-      balance,
-      walletRow,
+  const registerUser = (uid: any, bal: number) => {
+    if (!uid) return
+    const rawId = String(uid).trim()
+    const key = rawId.toLowerCase()
+    if (!userMap.has(key)) {
+      userMap.set(key, { user_id: rawId, balance: Number(bal || 0) })
     }
-  })
+  }
 
+  wallets.forEach((w: any) => {
+    registerUser(w.user_id, Number(w.balance ?? w.total_balance ?? 0))
+  })
+  deposits.forEach((d: any) => registerUser(d.user_id, 0))
+  withdrawals.forEach((wd: any) => registerUser(wd.user_id, 0))
+  orders.forEach((o: any) => registerUser(o.user_id, 0))
+  messages.forEach((m: any) => registerUser(m.user_id, 0))
+
+  const userBalancesList = Array.from(userMap.values())
+  const totalUsersCount = userBalancesList.length
+
+  // User တစ်ယောက်ချင်းစီ၏ balance များကိုသာ တိုက်ရိုက်ပေါင်းသော User Total Balance
   const totalBalance = userBalancesList.reduce((sum, item) => sum + Number(item.balance || 0), 0)
+
   const pendingDeposits = deposits.filter((d: any) => (d.status || 'pending') === 'pending')
   const pendingWithdrawals = withdrawals.filter((w: any) => (w.status || 'pending') === 'pending')
   const unreadMessagesCount = messages.filter((m: any) => m.sender === 'user' && !m.is_read).length
