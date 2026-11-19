@@ -21,14 +21,39 @@ export default function MinePage() {
   })
 
   useEffect(() => {
+    let isMounted = true
+    let channel: ReturnType<typeof supabase.channel> | null = null
+    let currentUid: string | null = null
+
+    const checkAndKickIfRemoved = async (uid: string) => {
+      const { data: stats } = await supabase
+        .from('store_stats')
+        .select('is_removed')
+        .eq('user_id', uid)
+        .maybeSingle()
+
+      if (stats?.is_removed && isMounted) {
+        await supabase.auth.signOut()
+        router.replace('/login')
+        return true
+      }
+      return false
+    }
+
     async function getUserData() {
       const { data: { session } } = await supabase.auth.getSession()
       
       if (!session?.user) {
-        router.replace('/login')
+        if (isMounted) router.replace('/login')
         return
       }
 
+      currentUid = session.user.id
+
+      const kicked = await checkAndKickIfRemoved(currentUid)
+      if (kicked) return
+
+      if (!isMounted) return
       setUserId(session.user.id.slice(0, 8).toUpperCase())
       
       const { data: walletData, error } = await supabase
@@ -37,7 +62,7 @@ export default function MinePage() {
         .eq('user_id', session.user.id)
         .single()
 
-      if (walletData && !error) {
+      if (walletData && !error && isMounted) {
         setBalance(walletData.balance.toString())
       } 
 
@@ -46,7 +71,7 @@ export default function MinePage() {
         .select('status')
         .eq('user_id', session.user.id)
 
-      if (ordersData && !ordersError) {
+      if (ordersData && !ordersError && isMounted) {
         setOrderCounts({
           shipment: ordersData.filter((o) => o.status?.toLowerCase() === 'shipment').length,
           refund: ordersData.filter((o) => o.status?.toLowerCase() === 'refund').length,
@@ -54,9 +79,43 @@ export default function MinePage() {
         })
       }
 
-      setLoading(false)
+      if (isMounted) setLoading(false)
+
+      channel = supabase
+        .channel(`mine-removed-watch-${currentUid}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'store_stats',
+            filter: `user_id=eq.${currentUid}`,
+          },
+          async () => {
+            if (currentUid) await checkAndKickIfRemoved(currentUid)
+          }
+        )
+        .subscribe()
     }
+
+    const handleVisibilityOrFocus = async () => {
+      if (document.visibilityState === 'visible' && currentUid) {
+        await checkAndKickIfRemoved(currentUid)
+      }
+    }
+
     getUserData()
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus)
+    window.addEventListener('focus', handleVisibilityOrFocus)
+
+    return () => {
+      isMounted = false
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
+      window.removeEventListener('focus', handleVisibilityOrFocus)
+      if (channel) {
+        supabase.removeChannel(channel)
+      }
+    }
   }, [router])
 
   const handleSignOut = async () => {
