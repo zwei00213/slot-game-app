@@ -76,7 +76,7 @@ export default function LoginPage() {
       if (isRemoved) {
         await supabase.auth.signOut()
         setLoading(false)
-        setErrorMsg('ဤဆိုင်ကို Amazon မှ ဖယ်ရှားလိုက်ပါသဖြင့် Log in ဝင်၍ မရတော့ပါ။ဖောက်သည်ဝန်ဆောင်မူကိုဆက်သွယ်ပြီးဆိုင်ကိုပြန်ဖွင့်နိုင်ပါသည်။')
+        setErrorMsg('This store has been removed by Amazon, so you can no longer log in. Please contact customer service to reopen your store.')
         return
       }
     }
