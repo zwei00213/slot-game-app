@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, Suspense } from 'react'
+import { useState, useEffect, useCallback, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import {
@@ -25,6 +25,8 @@ interface ChatMessage {
   created_at: string
 }
 
+const CHAT_TABLES = ['chat_messages', 'messages'] as const
+
 function MerchantBuyerChatContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -39,6 +41,7 @@ function MerchantBuyerChatContent() {
   const [resolvedMerchantId, setResolvedMerchantId] =
     useState<string>(paramMerchantId)
   const [resolvedBuyerId, setResolvedBuyerId] = useState<string>(paramBuyerId)
+  const [activeTable, setActiveTable] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
@@ -50,49 +53,124 @@ function MerchantBuyerChatContent() {
     return `peer_chat_${mPart}_${bPart}_${oId || 'general'}`
   }
 
-  const loadThreadMessages = async (
-    mId: string,
-    bId: string,
-    oId: string
-  ) => {
-    const storageKey = getThreadStorageKey(mId, bId, oId)
-    let localMsgs: ChatMessage[] = []
-    try {
-      localMsgs = JSON.parse(localStorage.getItem(storageKey) || '[]')
-    } catch {
-      localMsgs = []
-    }
+  const normalizeDbRow = (
+    row: any,
+    fallbackMerchantId: string,
+    fallbackBuyerId: string
+  ): ChatMessage | null => {
+    if (!row) return null
+    const msgText =
+      row.message ?? row.content ?? row.text ?? row.body ?? row.msg ?? ''
+    if (!String(msgText).trim()) return null
 
-    // Merchant account ထဲက ဝင်ကြည့်နေချိန်မှာ ဒီ merchantId နဲ့ သက်ဆိုင်သော message များအားလုံးကိုပါ ပေါင်းဆွဲထုတ်ခြင်း
-    if (mId) {
-      const prefix = `peer_chat_${mId}_`
-      try {
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i)
-          if (k && k.startsWith(prefix)) {
-            const parsed: ChatMessage[] = JSON.parse(
-              localStorage.getItem(k) || '[]'
-            )
-            localMsgs = [...localMsgs, ...parsed]
-          }
+    const mId = String(row.merchant_id || fallbackMerchantId || '').trim()
+    const bId = String(row.buyer_id || fallbackBuyerId || '').trim()
+    const sId = String(row.sender_id || row.user_id || '').trim()
+    const roleVal =
+      String(row.sender_role || '').toLowerCase() === 'merchant' ||
+      (sId && mId && sId === mId)
+        ? 'merchant'
+        : 'buyer'
+
+    return {
+      id: String(row.id || `${Date.now()}_${Math.random()}`),
+      merchant_id: mId,
+      buyer_id: bId,
+      sender_id: sId,
+      sender_role: roleVal,
+      order_id: row.order_id ? String(row.order_id) : undefined,
+      product_name: row.product_name ? String(row.product_name) : undefined,
+      message: String(msgText),
+      created_at: String(row.created_at || new Date().toISOString()),
+    }
+  }
+
+  const loadThreadMessages = useCallback(
+    async (
+      mId: string,
+      bId: string,
+      oId: string,
+      preferredTable?: string | null
+    ) => {
+      let combined: ChatMessage[] = []
+
+      const tablesToTry = preferredTable
+        ? [preferredTable, ...CHAT_TABLES.filter((t) => t !== preferredTable)]
+        : [...CHAT_TABLES]
+
+      for (const tbl of tablesToTry) {
+        const { data, error } = await supabase
+          .from(tbl)
+          .select('*')
+          .order('created_at', { ascending: true })
+          .limit(200)
+
+        if (!error && Array.isArray(data)) {
+          setActiveTable(tbl)
+          const filtered = data
+            .map((r) => normalizeDbRow(r, mId, bId))
+            .filter((item): item is ChatMessage => {
+              if (!item) return false
+              const matchMerchant =
+                !mId || !item.merchant_id || item.merchant_id === mId
+              const matchOrder =
+                !oId || !item.order_id || String(item.order_id) === String(oId)
+              const involvesPair =
+                (!mId || item.merchant_id === mId || item.sender_id === mId) &&
+                (!bId || item.buyer_id === bId || item.sender_id === bId || item.merchant_id === mId)
+              return matchMerchant && matchOrder && involvesPair
+            })
+          combined = [...combined, ...filtered]
+          break
         }
+      }
+
+      // Local fallback merge
+      const storageKey = getThreadStorageKey(mId, bId, oId)
+      try {
+        const localMsgs: ChatMessage[] = JSON.parse(
+          localStorage.getItem(storageKey) || '[]'
+        )
+        combined = [...combined, ...localMsgs]
       } catch {
         // ignore storage errors
       }
-    }
 
-    const uniqueMap = new Map<string, ChatMessage>()
-    for (const item of localMsgs) {
-      if (item?.id) uniqueMap.set(item.id, item)
-    }
+      if (mId) {
+        const prefix = `peer_chat_${mId}_`
+        try {
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i)
+            if (k && k.startsWith(prefix)) {
+              const parsed: ChatMessage[] = JSON.parse(
+                localStorage.getItem(k) || '[]'
+              )
+              combined = [...combined, ...parsed]
+            }
+          }
+        } catch {
+          // ignore storage errors
+        }
+      }
 
-    const sorted = Array.from(uniqueMap.values()).sort((a, b) =>
-      String(a.created_at).localeCompare(String(b.created_at))
-    )
-    setMessages(sorted)
-  }
+      const uniqueMap = new Map<string, ChatMessage>()
+      for (const item of combined) {
+        if (item?.id) uniqueMap.set(item.id, item)
+      }
+
+      const sorted = Array.from(uniqueMap.values()).sort((a, b) =>
+        String(a.created_at).localeCompare(String(b.created_at))
+      )
+      setMessages(sorted)
+    },
+    []
+  )
 
   useEffect(() => {
+    let isMounted = true
+    const channels: ReturnType<typeof supabase.channel>[] = []
+    let pollTimer: ReturnType<typeof setInterval> | null = null
+
     async function initChat() {
       const {
         data: { session },
@@ -102,33 +180,81 @@ function MerchantBuyerChatContent() {
         router.push('/login')
         return
       }
+      if (!isMounted) return
       setCurrentUserId(uid)
 
       let mId = paramMerchantId
       let bId = paramBuyerId
 
-      if (!mId && paramOrderId) {
+      if ((!mId || !bId) && paramOrderId) {
         const { data: ord } = await supabase
           .from('orders')
           .select('user_id, merchant_id')
           .eq('id', paramOrderId)
           .maybeSingle()
         if (ord) {
-          mId = String(ord.merchant_id || '').trim()
-          bId = String(ord.user_id || '').trim()
+          if (!mId) mId = String(ord.merchant_id || '').trim()
+          if (!bId) bId = String(ord.user_id || '').trim()
         }
+      }
+
+      if (!bId && paramChatWith === 'buyer' && uid !== mId) {
+        bId = uid
+      }
+      if (!mId && paramChatWith === 'merchant' && uid !== bId) {
+        mId = uid
       }
 
       if (!mId) mId = uid
       if (!bId) bId = uid
 
+      if (!isMounted) return
       setResolvedMerchantId(mId)
       setResolvedBuyerId(bId)
       await loadThreadMessages(mId, bId, paramOrderId)
+
+      for (const tbl of CHAT_TABLES) {
+        const ch = supabase
+          .channel(`peer-chat-${tbl}-${mId}-${bId}-${paramOrderId || 'all'}`)
+          .on(
+            'postgres_changes',
+            {
+              event: '*',
+              schema: 'public',
+              table: tbl,
+            },
+            () => {
+              if (isMounted) {
+                loadThreadMessages(mId, bId, paramOrderId, tbl)
+              }
+            }
+          )
+          .subscribe()
+        channels.push(ch)
+      }
+
+      pollTimer = setInterval(() => {
+        if (isMounted) {
+          loadThreadMessages(mId, bId, paramOrderId)
+        }
+      }, 2500)
     }
 
     initChat()
-  }, [paramMerchantId, paramBuyerId, paramOrderId, router])
+
+    return () => {
+      isMounted = false
+      if (pollTimer) clearInterval(pollTimer)
+      channels.forEach((ch) => supabase.removeChannel(ch))
+    }
+  }, [
+    paramMerchantId,
+    paramBuyerId,
+    paramOrderId,
+    paramChatWith,
+    router,
+    loadThreadMessages,
+  ])
 
   const isCurrentUserMerchant =
     Boolean(currentUserId) &&
@@ -141,6 +267,47 @@ function MerchantBuyerChatContent() {
   const headerSubtitle = isCurrentUserMerchant
     ? 'Direct Merchant - Buyer Chat'
     : 'Direct Buyer - Merchant Chat'
+
+  const insertIntoSupabaseChat = async (
+    msg: ChatMessage
+  ): Promise<boolean> => {
+    const tablesToTry = activeTable
+      ? [activeTable, ...CHAT_TABLES.filter((t) => t !== activeTable)]
+      : [...CHAT_TABLES]
+
+    for (const tbl of tablesToTry) {
+      const payloads: Record<string, any>[] = [
+        {
+          id: msg.id,
+          merchant_id: msg.merchant_id || null,
+          buyer_id: msg.buyer_id || null,
+          sender_id: msg.sender_id,
+          sender_role: msg.sender_role,
+          order_id: msg.order_id || null,
+          product_name: msg.product_name || null,
+          message: msg.message,
+          created_at: msg.created_at,
+        },
+        {
+          id: msg.id,
+          sender_id: msg.sender_id,
+          receiver_id:
+            msg.sender_role === 'merchant' ? msg.buyer_id : msg.merchant_id,
+          message: msg.message,
+          created_at: msg.created_at,
+        },
+      ]
+
+      for (const payload of payloads) {
+        const { error } = await supabase.from(tbl).insert(payload)
+        if (!error) {
+          setActiveTable(tbl)
+          return true
+        }
+      }
+    }
+    return false
+  }
 
   const handleSendMessage = async () => {
     const trimmed = text.trim()
@@ -163,26 +330,30 @@ function MerchantBuyerChatContent() {
         created_at: new Date().toISOString(),
       }
 
+      setMessages((prev) => [...prev, newMsg])
+      setText('')
+
       const storageKey = getThreadStorageKey(
         newMsg.merchant_id,
         newMsg.buyer_id,
         paramOrderId
       )
-      let existing: ChatMessage[] = []
       try {
-        existing = JSON.parse(localStorage.getItem(storageKey) || '[]')
-      } catch {
-        existing = []
-      }
-      const nextList = [...existing, newMsg]
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(nextList))
+        const existing: ChatMessage[] = JSON.parse(
+          localStorage.getItem(storageKey) || '[]'
+        )
+        localStorage.setItem(storageKey, JSON.stringify([...existing, newMsg]))
       } catch {
         // ignore storage error
       }
 
-      setMessages((prev) => [...prev, newMsg])
-      setText('')
+      await insertIntoSupabaseChat(newMsg)
+      await loadThreadMessages(
+        newMsg.merchant_id,
+        newMsg.buyer_id,
+        paramOrderId,
+        activeTable
+      )
     } finally {
       setSending(false)
     }
@@ -241,8 +412,8 @@ function MerchantBuyerChatContent() {
       <div className="flex-1 p-4 space-y-3 overflow-y-auto">
         {messages.length === 0 ? (
           <div className="bg-white rounded-2xl p-6 text-center text-xs text-gray-400 border border-gray-100 shadow-sm">
-            Send a message directly to {headerTitle}. Messages appear in the
-            merchant account.
+            Send a message directly to {headerTitle}. Both buyer and merchant
+            will see messages here.
           </div>
         ) : (
           messages.map((m) => {
