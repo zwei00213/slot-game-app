@@ -11,12 +11,15 @@ import {
   FileCheck2, BadgeCheck
 } from 'lucide-react'
 
+const CHAT_TABLES = ['chat_messages', 'messages'] as const
+
 export default function MinePage() {
   const router = useRouter()
   const [userId, setUserId] = useState('')
   const [balance, setBalance] = useState('0.00')
   const [loading, setLoading] = useState(true)
   const [isMerchantVerified, setIsMerchantVerified] = useState(false)
+  const [chatUnreadCount, setChatUnreadCount] = useState(0)
   const [orderCounts, setOrderCounts] = useState({
     shipment: 0,
     refund: 0,
@@ -24,78 +27,165 @@ export default function MinePage() {
     unreadNoti: 0,
   })
 
-  const refreshOrdersAndWallet = useCallback(async (uid: string) => {
-    const [walletRes, appRes, userProdsRes, allOrdersRes] = await Promise.all([
-      supabase
-        .from('wallets')
-        .select('balance')
-        .eq('user_id', uid)
-        .maybeSingle(),
-      supabase
-        .from('merchant_applications')
-        .select('id, user_id')
-        .or(`user_id.eq.${uid},id.eq.${uid}`),
-      supabase
-        .from('user_products')
-        .select('product_id')
-        .eq('user_id', uid),
-      supabase
-        .from('orders')
-        .select('id, user_id, merchant_id, product_id, status'),
-    ])
-
-    if (walletRes.data && !walletRes.error && walletRes.data.balance !== undefined) {
-      setBalance(String(walletRes.data.balance))
+  const refreshChatUnreadCount = useCallback(async (uid: string) => {
+    let lastSeen = ''
+    try {
+      lastSeen = localStorage.getItem(`chat_last_seen_${uid}`) || ''
+    } catch {
+      lastSeen = ''
     }
 
-    const merchantIds = new Set<string>([uid])
-    ;(appRes.data || []).forEach((row: any) => {
-      if (row?.id) merchantIds.add(String(row.id).trim())
-      if (row?.user_id) merchantIds.add(String(row.user_id).trim())
-    })
+    const incomingIds = new Set<string>()
 
-    const ownedProductIds = new Set<string>()
-    ;(userProdsRes.data || []).forEach((up: any) => {
-      const pid = String(up?.product_id ?? '').trim()
-      if (pid) ownedProductIds.add(pid)
-    })
+    // 1. Supabase chat_messages / messages ထဲက incoming messages များကို ရေတွက်ခြင်း
+    for (const tbl of CHAT_TABLES) {
+      const { data, error } = await supabase
+        .from(tbl)
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(200)
 
-    if (allOrdersRes.data && !allOrdersRes.error) {
-      const relevantOrders = allOrdersRes.data.filter((o: any) => {
-        const buyerId = String(o.user_id ?? '').trim()
-        const mid = String(o.merchant_id ?? '').trim()
-        const pid = String(o.product_id ?? '').trim()
+      if (!error && Array.isArray(data)) {
+        data.forEach((row: any) => {
+          const senderId = String(row?.sender_id ?? row?.user_id ?? '').trim()
+          if (!senderId || senderId === uid) return
 
-        if (buyerId === uid) return true
-        if (mid && merchantIds.has(mid)) return true
-        if (pid && ownedProductIds.has(pid)) return true
-        return false
-      })
+          const merchantId = String(row?.merchant_id ?? '').trim()
+          const receiverId = String(row?.receiver_id ?? '').trim()
+          const buyerId = String(row?.buyer_id ?? '').trim()
 
-      const activeList = relevantOrders.length > 0 ? relevantOrders : allOrdersRes.data
+          const isForCurrentUser =
+            merchantId === uid || receiverId === uid || buyerId === uid
 
-      const unconfirmedCount = activeList.filter((o: any) => {
-        const st = String(o.status || 'shipment').toLowerCase()
-        return st !== 'confirmed' && st !== 'approved' && st !== 'completed' && st !== 'cancelled' && st !== 'refund'
-      }).length
+          if (!isForCurrentUser) return
 
-      setOrderCounts({
-        shipment: activeList.filter((o: any) => {
-          const st = String(o.status || '').toLowerCase()
-          return st === 'shipment' || st === 'confirmed'
-        }).length,
-        refund: activeList.filter((o: any) => String(o.status || '').toLowerCase() === 'refund').length,
-        total: activeList.length,
-        unreadNoti: unconfirmedCount,
-      })
+          const createdAt = String(row?.created_at || '')
+          if (lastSeen && createdAt && createdAt <= lastSeen) return
+
+          if (row?.id) incomingIds.add(String(row.id))
+          else incomingIds.add(`${senderId}_${createdAt}_${String(row?.message || '')}`)
+        })
+        break
+      }
     }
+
+    // 2. Local storage peer_chat thread များထဲက incoming messages များကိုလည်း ပေါင်းရေတွက်ခြင်း
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i)
+        if (k && k.startsWith('peer_chat_')) {
+          const parsed = JSON.parse(localStorage.getItem(k) || '[]')
+          if (Array.isArray(parsed)) {
+            parsed.forEach((m: any) => {
+              const senderId = String(m?.sender_id ?? '').trim()
+              if (!senderId || senderId === uid) return
+              const mId = String(m?.merchant_id ?? '').trim()
+              const bId = String(m?.buyer_id ?? '').trim()
+              if (mId !== uid && bId !== uid) return
+
+              const createdAt = String(m?.created_at || '')
+              if (lastSeen && createdAt && createdAt <= lastSeen) return
+
+              if (m?.id) incomingIds.add(String(m.id))
+            })
+          }
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    setChatUnreadCount(incomingIds.size)
   }, [])
+
+  const refreshOrdersAndWallet = useCallback(
+    async (uid: string) => {
+      const [walletRes, appRes, userProdsRes, allOrdersRes] = await Promise.all([
+        supabase
+          .from('wallets')
+          .select('balance')
+          .eq('user_id', uid)
+          .maybeSingle(),
+        supabase
+          .from('merchant_applications')
+          .select('id, user_id')
+          .or(`user_id.eq.${uid},id.eq.${uid}`),
+        supabase
+          .from('user_products')
+          .select('product_id')
+          .eq('user_id', uid),
+        supabase
+          .from('orders')
+          .select('id, user_id, merchant_id, product_id, status'),
+      ])
+
+      if (walletRes.data && !walletRes.error && walletRes.data.balance !== undefined) {
+        setBalance(String(walletRes.data.balance))
+      }
+
+      const merchantIds = new Set<string>([uid])
+      ;(appRes.data || []).forEach((row: any) => {
+        if (row?.id) merchantIds.add(String(row.id).trim())
+        if (row?.user_id) merchantIds.add(String(row.user_id).trim())
+      })
+
+      const ownedProductIds = new Set<string>()
+      ;(userProdsRes.data || []).forEach((up: any) => {
+        const pid = String(up?.product_id ?? '').trim()
+        if (pid) ownedProductIds.add(pid)
+      })
+
+      if (allOrdersRes.data && !allOrdersRes.error) {
+        const relevantOrders = allOrdersRes.data.filter((o: any) => {
+          const buyerId = String(o.user_id ?? '').trim()
+          const mid = String(o.merchant_id ?? '').trim()
+          const pid = String(o.product_id ?? '').trim()
+
+          if (buyerId === uid) return true
+          if (mid && merchantIds.has(mid)) return true
+          if (pid && ownedProductIds.has(pid)) return true
+          return false
+        })
+
+        const activeList =
+          relevantOrders.length > 0 ? relevantOrders : allOrdersRes.data
+
+        const unconfirmedCount = activeList.filter((o: any) => {
+          const st = String(o.status || 'shipment').toLowerCase()
+          return (
+            st !== 'confirmed' &&
+            st !== 'approved' &&
+            st !== 'completed' &&
+            st !== 'cancelled' &&
+            st !== 'refund'
+          )
+        }).length
+
+        setOrderCounts({
+          shipment: activeList.filter((o: any) => {
+            const st = String(o.status || '').toLowerCase()
+            return st === 'shipment' || st === 'confirmed'
+          }).length,
+          refund: activeList.filter(
+            (o: any) => String(o.status || '').toLowerCase() === 'refund'
+          ).length,
+          total: activeList.length,
+          unreadNoti: unconfirmedCount,
+        })
+      }
+
+      await refreshChatUnreadCount(uid)
+    },
+    [refreshChatUnreadCount]
+  )
 
   useEffect(() => {
     let isMounted = true
     let statsChannel: ReturnType<typeof supabase.channel> | null = null
     let merchantChannel: ReturnType<typeof supabase.channel> | null = null
     let ordersChannel: ReturnType<typeof supabase.channel> | null = null
+    const chatChannels: ReturnType<typeof supabase.channel>[] = []
+    let pollTimer: ReturnType<typeof setInterval> | null = null
     let currentUid: string | null = null
 
     const checkAndKickIfRemoved = async (uid: string) => {
@@ -220,6 +310,32 @@ export default function MinePage() {
           }
         )
         .subscribe()
+
+      for (const tbl of CHAT_TABLES) {
+        const ch = supabase
+          .channel(`mine-chat-watch-${tbl}-${currentUid}`)
+          .on(
+            'postgres_changes',
+            {
+              event: '*',
+              schema: 'public',
+              table: tbl,
+            },
+            async () => {
+              if (currentUid && isMounted) {
+                await refreshChatUnreadCount(currentUid)
+              }
+            }
+          )
+          .subscribe()
+        chatChannels.push(ch)
+      }
+
+      pollTimer = setInterval(() => {
+        if (currentUid && isMounted) {
+          refreshChatUnreadCount(currentUid)
+        }
+      }, 3000)
     }
 
     const handleVisibilityOrFocus = async () => {
@@ -238,13 +354,30 @@ export default function MinePage() {
 
     return () => {
       isMounted = false
+      if (pollTimer) clearInterval(pollTimer)
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
       window.removeEventListener('focus', handleVisibilityOrFocus)
       if (statsChannel) supabase.removeChannel(statsChannel)
       if (merchantChannel) supabase.removeChannel(merchantChannel)
       if (ordersChannel) supabase.removeChannel(ordersChannel)
+      chatChannels.forEach((ch) => supabase.removeChannel(ch))
     }
-  }, [router, refreshOrdersAndWallet])
+  }, [router, refreshOrdersAndWallet, refreshChatUnreadCount])
+
+  const handleOpenMessageBox = () => {
+    if (userId) {
+      try {
+        localStorage.setItem(
+          `chat_last_seen_${userId}`,
+          new Date().toISOString()
+        )
+      } catch {
+        // ignore storage error
+      }
+    }
+    setChatUnreadCount(0)
+    router.push('/messages')
+  }
 
   const handleSignOut = useCallback(async () => {
     await supabase.auth.signOut()
@@ -291,19 +424,19 @@ export default function MinePage() {
             </div>
           </div>
 
-          <Link
-            href="/orders"
-            prefetch={true}
-            className="text-white cursor-pointer relative p-1.5 hover:bg-white/10 rounded-full transition"
-            aria-label="Order notifications"
+          <button
+            type="button"
+            onClick={handleOpenMessageBox}
+            className="text-white cursor-pointer relative p-2 hover:bg-white/10 rounded-full transition"
+            aria-label="Message notifications"
           >
             <MessageSquare size={22} />
-            {orderCounts.unreadNoti > 0 && (
+            {chatUnreadCount > 0 && (
               <span className="absolute -top-0.5 -right-0.5 bg-red-500 text-white text-[10px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center shadow">
-                {orderCounts.unreadNoti}
+                {chatUnreadCount}
               </span>
             )}
-          </Link>
+          </button>
         </div>
 
         <div className="grid grid-cols-4 text-center text-xs pt-2">

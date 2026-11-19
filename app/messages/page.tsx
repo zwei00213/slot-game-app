@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, Suspense } from 'react'
+import { useState, useEffect, useCallback, useRef, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import {
@@ -11,6 +11,8 @@ import {
   Package,
   Copy,
   Check,
+  ImagePlus,
+  X,
 } from 'lucide-react'
 
 interface ChatMessage {
@@ -22,6 +24,7 @@ interface ChatMessage {
   order_id?: string
   product_name?: string
   message: string
+  image_url?: string
   created_at: string
 }
 
@@ -30,6 +33,7 @@ const CHAT_TABLES = ['chat_messages', 'messages'] as const
 function MerchantBuyerChatContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   const paramMerchantId = (searchParams.get('merchantId') || '').trim()
   const paramBuyerId = (searchParams.get('buyerId') || '').trim()
@@ -44,6 +48,7 @@ function MerchantBuyerChatContent() {
   const [activeTable, setActiveTable] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [text, setText] = useState('')
+  const [imagePreview, setImagePreview] = useState<string>('')
   const [sending, setSending] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
 
@@ -53,20 +58,70 @@ function MerchantBuyerChatContent() {
     return `peer_chat_${mPart}_${bPart}_${oId || 'general'}`
   }
 
+  const parseMessageAndImage = (rawVal: any, rowObj: any) => {
+    const imgFromRow =
+      rowObj?.image_url || rowObj?.image || rowObj?.attachment_url || ''
+    let rawStr = String(rawVal ?? '')
+
+    // Message ထဲမှာ [IMAGE_DATA]...[/IMAGE_DATA] သို့မဟုတ် [IMAGE_URL]...[/IMAGE_URL] ပါရှိရင် ခွဲထုတ်ခြင်း
+    const dataTagMatch = rawStr.match(/\[IMAGE_DATA\]([\s\S]*?)\[\/IMAGE_DATA\]/)
+    if (dataTagMatch && dataTagMatch[1]) {
+      const cleanText = rawStr
+        .replace(/\[IMAGE_DATA\][\s\S]*?\[\/IMAGE_DATA\]/g, '')
+        .trim()
+      return {
+        messageText: cleanText,
+        imageUrl: dataTagMatch[1].trim(),
+      }
+    }
+
+    const urlTagMatch = rawStr.match(/\[IMAGE_URL\]([\s\S]*?)\[\/IMAGE_URL\]/)
+    if (urlTagMatch && urlTagMatch[1]) {
+      const cleanText = rawStr
+        .replace(/\[IMAGE_URL\][\s\S]*?\[\/IMAGE_URL\]/g, '')
+        .trim()
+      return {
+        messageText: cleanText,
+        imageUrl: urlTagMatch[1].trim(),
+      }
+    }
+
+    return {
+      messageText: rawStr.trim(),
+      imageUrl: imgFromRow ? String(imgFromRow) : '',
+    }
+  }
+
   const normalizeDbRow = (
     row: any,
     fallbackMerchantId: string,
     fallbackBuyerId: string
   ): ChatMessage | null => {
     if (!row) return null
-    const msgText =
+    const rawMsg =
       row.message ?? row.content ?? row.text ?? row.body ?? row.msg ?? ''
-    if (!String(msgText).trim()) return null
+    const { messageText, imageUrl } = parseMessageAndImage(rawMsg, row)
 
-    const mId = String(row.merchant_id || fallbackMerchantId || '').trim()
-    const bId = String(row.buyer_id || fallbackBuyerId || '').trim()
+    if (!messageText && !imageUrl) return null
+
+    const mId = String(
+      row.merchant_id ||
+        (String(row.sender_role || '').toLowerCase() === 'buyer'
+          ? row.receiver_id
+          : '') ||
+        fallbackMerchantId ||
+        ''
+    ).trim()
+    const bId = String(
+      row.buyer_id ||
+        (String(row.sender_role || '').toLowerCase() === 'merchant'
+          ? row.receiver_id
+          : '') ||
+        fallbackBuyerId ||
+        ''
+    ).trim()
     const sId = String(row.sender_id || row.user_id || '').trim()
-    const roleVal =
+    const roleVal: 'merchant' | 'buyer' =
       String(row.sender_role || '').toLowerCase() === 'merchant' ||
       (sId && mId && sId === mId)
         ? 'merchant'
@@ -80,7 +135,8 @@ function MerchantBuyerChatContent() {
       sender_role: roleVal,
       order_id: row.order_id ? String(row.order_id) : undefined,
       product_name: row.product_name ? String(row.product_name) : undefined,
-      message: String(msgText),
+      message: messageText || (imageUrl ? 'Sent a photo' : ''),
+      image_url: imageUrl || undefined,
       created_at: String(row.created_at || new Date().toISOString()),
     }
   }
@@ -103,7 +159,7 @@ function MerchantBuyerChatContent() {
           .from(tbl)
           .select('*')
           .order('created_at', { ascending: true })
-          .limit(200)
+          .limit(300)
 
         if (!error && Array.isArray(data)) {
           setActiveTable(tbl)
@@ -112,13 +168,13 @@ function MerchantBuyerChatContent() {
             .filter((item): item is ChatMessage => {
               if (!item) return false
               const matchMerchant =
-                !mId || !item.merchant_id || item.merchant_id === mId
+                !mId ||
+                !item.merchant_id ||
+                item.merchant_id === mId ||
+                item.sender_id === mId
               const matchOrder =
                 !oId || !item.order_id || String(item.order_id) === String(oId)
-              const involvesPair =
-                (!mId || item.merchant_id === mId || item.sender_id === mId) &&
-                (!bId || item.buyer_id === bId || item.sender_id === bId || item.merchant_id === mId)
-              return matchMerchant && matchOrder && involvesPair
+              return matchMerchant && matchOrder
             })
           combined = [...combined, ...filtered]
           break
@@ -211,6 +267,17 @@ function MerchantBuyerChatContent() {
       if (!isMounted) return
       setResolvedMerchantId(mId)
       setResolvedBuyerId(bId)
+
+      // ဤ chat ကို ဖွင့်ကြည့်ပြီးချိန်တွင် unread count reset လုပ်ရန် timestamp မှတ်သားခြင်း
+      try {
+        localStorage.setItem(
+          `chat_last_seen_${uid}`,
+          new Date().toISOString()
+        )
+      } catch {
+        // ignore storage error
+      }
+
       await loadThreadMessages(mId, bId, paramOrderId)
 
       for (const tbl of CHAT_TABLES) {
@@ -268,12 +335,49 @@ function MerchantBuyerChatContent() {
     ? 'Direct Merchant - Buyer Chat'
     : 'Direct Buyer - Merchant Chat'
 
+  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    if (!file.type.startsWith('image/')) {
+      alert('Please select an image file.')
+      return
+    }
+
+    const reader = new FileReader()
+    reader.onload = () => {
+      const img = new window.Image()
+      img.onload = () => {
+        const maxWidth = 900
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(img.width * scale))
+        canvas.height = Math.max(1, Math.round(img.height * scale))
+        const ctx = canvas.getContext('2d')
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.72)
+          setImagePreview(compressedDataUrl)
+        } else {
+          setImagePreview(String(reader.result || ''))
+        }
+      }
+      img.src = String(reader.result || '')
+    }
+    reader.readAsDataURL(file)
+    e.target.value = ''
+  }
+
   const insertIntoSupabaseChat = async (
     msg: ChatMessage
   ): Promise<boolean> => {
     const tablesToTry = activeTable
       ? [activeTable, ...CHAT_TABLES.filter((t) => t !== activeTable)]
       : [...CHAT_TABLES]
+
+    const encodedMessage = msg.image_url
+      ? `${msg.message ? `${msg.message}\n` : ''}[IMAGE_DATA]${msg.image_url}[/IMAGE_DATA]`
+      : msg.message
 
     for (const tbl of tablesToTry) {
       const payloads: Record<string, any>[] = [
@@ -285,7 +389,7 @@ function MerchantBuyerChatContent() {
           sender_role: msg.sender_role,
           order_id: msg.order_id || null,
           product_name: msg.product_name || null,
-          message: msg.message,
+          message: encodedMessage,
           created_at: msg.created_at,
         },
         {
@@ -293,7 +397,7 @@ function MerchantBuyerChatContent() {
           sender_id: msg.sender_id,
           receiver_id:
             msg.sender_role === 'merchant' ? msg.buyer_id : msg.merchant_id,
-          message: msg.message,
+          message: encodedMessage,
           created_at: msg.created_at,
         },
       ]
@@ -311,7 +415,7 @@ function MerchantBuyerChatContent() {
 
   const handleSendMessage = async () => {
     const trimmed = text.trim()
-    if (!trimmed || !currentUserId || sending) return
+    if ((!trimmed && !imagePreview) || !currentUserId || sending) return
 
     setSending(true)
     try {
@@ -326,12 +430,14 @@ function MerchantBuyerChatContent() {
         sender_role: senderRole,
         order_id: paramOrderId || undefined,
         product_name: paramProduct || undefined,
-        message: trimmed,
+        message: trimmed || 'Sent a photo',
+        image_url: imagePreview || undefined,
         created_at: new Date().toISOString(),
       }
 
       setMessages((prev) => [...prev, newMsg])
       setText('')
+      setImagePreview('')
 
       const storageKey = getThreadStorageKey(
         newMsg.merchant_id,
@@ -412,8 +518,7 @@ function MerchantBuyerChatContent() {
       <div className="flex-1 p-4 space-y-3 overflow-y-auto">
         {messages.length === 0 ? (
           <div className="bg-white rounded-2xl p-6 text-center text-xs text-gray-400 border border-gray-100 shadow-sm">
-            Send a message directly to {headerTitle}. Both buyer and merchant
-            will see messages here.
+            Send a message or photo directly to {headerTitle}.
           </div>
         ) : (
           messages.map((m) => {
@@ -431,13 +536,20 @@ function MerchantBuyerChatContent() {
                 }`}
               >
                 <div
-                  className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 text-xs shadow-sm break-words ${
+                  className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 text-xs shadow-sm break-words space-y-2 ${
                     isMine
                       ? 'bg-[#4ca600] text-white rounded-br-sm'
                       : 'bg-white text-gray-800 border border-gray-100 rounded-bl-sm'
                   }`}
                 >
-                  {m.message}
+                  {m.image_url && (
+                    <img
+                      src={m.image_url}
+                      alt="Chat attachment"
+                      className="rounded-xl max-h-60 w-auto object-contain bg-black/5"
+                    />
+                  )}
+                  {m.message && <p>{m.message}</p>}
                 </div>
                 <div className="mt-1 flex items-center gap-2 text-[10px] text-gray-400 px-1">
                   <span>{timeLabel}</span>
@@ -465,8 +577,48 @@ function MerchantBuyerChatContent() {
         )}
       </div>
 
+      {/* Selected Photo Preview */}
+      {imagePreview && (
+        <div className="bg-white border-t border-gray-200 px-3 py-2 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <img
+              src={imagePreview}
+              alt="Preview"
+              className="w-12 h-12 rounded-lg object-cover border border-gray-200"
+            />
+            <span className="text-xs text-gray-600 font-medium">
+              Photo ready to send
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setImagePreview('')}
+            className="p-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 cursor-pointer"
+            aria-label="Remove photo"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
       {/* Input Box */}
       <div className="bg-white border-t border-gray-200 p-3 flex items-center gap-2 sticky bottom-0">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleImageSelect}
+          className="hidden"
+        />
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="w-10 h-10 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center transition cursor-pointer shrink-0"
+          aria-label="Attach photo"
+        >
+          <ImagePlus size={18} />
+        </button>
+
         <input
           type="text"
           value={text}
@@ -483,7 +635,7 @@ function MerchantBuyerChatContent() {
         <button
           type="button"
           onClick={handleSendMessage}
-          disabled={!text.trim() || sending}
+          disabled={(!text.trim() && !imagePreview) || sending}
           className="w-10 h-10 rounded-full bg-[#4ca600] hover:bg-[#3f8a00] disabled:bg-gray-300 text-white flex items-center justify-center transition cursor-pointer shrink-0"
           aria-label="Send message"
         >
