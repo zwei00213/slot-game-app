@@ -11,8 +11,6 @@ import {
   ShoppingBag,
   Grid,
   Headphones,
-  CheckCircle2,
-  X,
   Loader2,
 } from 'lucide-react'
 import Link from 'next/link'
@@ -49,13 +47,6 @@ export default function ApprovedShopPage() {
   const [activeTab, setActiveTab] = useState<'home' | 'intro'>('home')
   const [searchQuery, setSearchQuery] = useState('')
   const [focused, setFocused] = useState(false)
-
-  // Order Modal States
-  const [selectedProduct, setSelectedProduct] = useState<ShopProduct | null>(null)
-  const [quantity, setQuantity] = useState(1)
-  const [buyerAddress, setBuyerAddress] = useState('')
-  const [placingOrder, setPlacingOrder] = useState(false)
-  const [orderMessage, setOrderMessage] = useState('')
 
   useEffect(() => {
     let isMounted = true
@@ -103,7 +94,6 @@ export default function ApprovedShopPage() {
         }
       }
 
-      // ၁။ user_products မှ rows များ ဆွဲထုတ်ခြင်း
       const { data: userProds } = await supabase
         .from('user_products')
         .select('*')
@@ -120,7 +110,6 @@ export default function ApprovedShopPage() {
       let loadedProducts: ShopProduct[] = []
 
       if (prodIdSet.size > 0) {
-        // products table မှ အားလုံးဆွဲထုတ်ပြီး id / product_no ကို string အဖြစ် နှိုင်းယှဉ်ခြင်း (uuid / bigint type mismatch ကျော်လွှားရန်)
         const { data: allProducts } = await supabase
           .from('products')
           .select('*')
@@ -143,7 +132,6 @@ export default function ApprovedShopPage() {
         }
       }
 
-      // products မှာ မတွေ့သေးလျှင် user_products row ထဲတွင် ရှိသော အချက်အလက်ဖြင့် fallback ပြသခြင်း
       if (loadedProducts.length === 0 && rows.length > 0) {
         loadedProducts = rows
           .filter((r: any) => r.name || r.title || r.product_name)
@@ -176,63 +164,6 @@ export default function ApprovedShopPage() {
     return products.filter((p) => (p.name || '').toLowerCase().includes(q))
   }, [products, searchQuery])
 
-  const handlePlaceOrder = async () => {
-    if (!selectedProduct || !shop) return
-
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session?.user) {
-      router.push('/login')
-      return
-    }
-
-    if (!buyerAddress.trim()) {
-      setOrderMessage('Please enter your delivery address.')
-      return
-    }
-
-    setPlacingOrder(true)
-    setOrderMessage('')
-
-    try {
-      const totalAmount = Number(((selectedProduct.price || 0) * quantity).toFixed(2))
-
-      const { error } = await supabase.from('orders').insert([
-        {
-          user_id: session.user.id,
-          merchant_id: shop.user_id,
-          product_id: selectedProduct.id,
-          product_name: selectedProduct.name,
-          quantity,
-          total_amount: totalAmount,
-          shipping_address: buyerAddress.trim(),
-          status: 'shipment',
-        },
-      ])
-
-      if (error) {
-        const retry = await supabase.from('orders').insert([
-          {
-            user_id: session.user.id,
-            status: 'shipment',
-            total_amount: totalAmount,
-          },
-        ])
-        if (retry.error) throw retry.error
-      }
-
-      setOrderMessage('Order placed successfully!')
-      setTimeout(() => {
-        setSelectedProduct(null)
-        setOrderMessage('')
-        setQuantity(1)
-      }, 1200)
-    } catch (err: any) {
-      setOrderMessage(err.message || 'Failed to place order.')
-    } finally {
-      setPlacingOrder(false)
-    }
-  }
-
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-100 max-w-md mx-auto flex items-center justify-center">
@@ -256,6 +187,8 @@ export default function ApprovedShopPage() {
       </div>
     )
   }
+
+  const targetShopRouteId = shop.user_id || merchantId
 
   return (
     <div className="min-h-screen bg-[#f4f4f4] pb-20 max-w-md mx-auto font-sans shadow-xl flex flex-col">
@@ -369,14 +302,11 @@ export default function ApprovedShopPage() {
           ) : (
             <div className="grid grid-cols-2 gap-2.5">
               {filteredProducts.map((item) => (
-                <div
+                <Link
                   key={item.id}
-                  onClick={() => {
-                    setSelectedProduct(item)
-                    setQuantity(1)
-                    setOrderMessage('')
-                  }}
-                  className="bg-white rounded-lg overflow-hidden shadow-sm border border-gray-100 cursor-pointer active:scale-[0.99] transition flex flex-col"
+                  href={`/shop/${targetShopRouteId}/product/${item.id}`}
+                  prefetch={true}
+                  className="bg-white rounded-lg overflow-hidden shadow-sm border border-gray-100 active:scale-[0.99] transition flex flex-col"
                 >
                   <div className="aspect-square bg-gray-100 overflow-hidden">
                     <img
@@ -399,7 +329,7 @@ export default function ApprovedShopPage() {
                       </span>
                     </div>
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
           )}
@@ -429,94 +359,6 @@ export default function ApprovedShopPage() {
               <span className="text-gray-400 block mb-1">Shop Address</span>
               <p className="text-gray-800">{shop.address || '-'}</p>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* Order Modal */}
-      {selectedProduct && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-end justify-center">
-          <div className="bg-white w-full max-w-md rounded-t-2xl p-4 space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <img
-                  src={
-                    selectedProduct.image_url ||
-                    'https://images.unsplash.com/photo-1523275335684-37898b6baf30'
-                  }
-                  alt={selectedProduct.name}
-                  className="w-16 h-16 rounded-lg object-cover bg-gray-100"
-                />
-                <div>
-                  <h4 className="text-xs font-bold text-gray-900 line-clamp-2">
-                    {selectedProduct.name}
-                  </h4>
-                  <p className="text-sm font-extrabold text-[#e11d48] mt-1">
-                    $ {Number(selectedProduct.price || 0).toFixed(2)}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedProduct(null)}
-                className="p-1 text-gray-400 hover:text-gray-600"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between text-xs border-y border-gray-100 py-2.5">
-              <span className="font-semibold text-gray-700">Quantity</span>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  className="w-7 h-7 rounded-full bg-gray-100 font-bold text-gray-700"
-                >
-                  -
-                </button>
-                <span className="font-bold text-gray-900">{quantity}</span>
-                <button
-                  type="button"
-                  onClick={() => setQuantity((q) => q + 1)}
-                  className="w-7 h-7 rounded-full bg-gray-100 font-bold text-gray-700"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-gray-700 block">
-                Delivery Address
-              </label>
-              <input
-                type="text"
-                value={buyerAddress}
-                onChange={(e) => setBuyerAddress(e.target.value)}
-                placeholder="Enter your shipping address..."
-                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-800 focus:outline-none focus:border-emerald-500"
-              />
-            </div>
-
-            {orderMessage && (
-              <div className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-2 rounded-lg flex items-center gap-1.5">
-                <CheckCircle2 size={14} />
-                <span>{orderMessage}</span>
-              </div>
-            )}
-
-            <button
-              type="button"
-              disabled={placingOrder}
-              onClick={handlePlaceOrder}
-              className="w-full bg-[#e11d48] hover:bg-rose-700 disabled:bg-gray-300 text-white font-bold text-xs py-3 rounded-full transition flex items-center justify-center gap-2"
-            >
-              {placingOrder && <Loader2 size={14} className="animate-spin" />}
-              <span>
-                Order Now ($ {(Number(selectedProduct.price || 0) * quantity).toFixed(2)})
-              </span>
-            </button>
           </div>
         </div>
       )}
