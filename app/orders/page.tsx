@@ -1,205 +1,523 @@
 'use client'
 
-import { useState, useEffect, Suspense } from 'react'
-import Link from 'next/link'
-import { useSearchParams } from 'next/navigation'
+import { useState, useEffect, useCallback, Suspense } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
-import { ChevronLeft, Package, CreditCard } from 'lucide-react'
+import {
+  ChevronLeft,
+  Package,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+} from 'lucide-react'
 
-interface OrderItem {
+const TABS = ['All', 'Payment', 'Shipment', 'Delivery', 'Review', 'Refund'] as const
+type TabType = (typeof TABS)[number]
+
+interface OrderRow {
   id: string
-  order_number?: string
-  product_name: string
-  product_image?: string
-  price: number
-  quantity: number
-  total_amount: number
-  status: 'payment' | 'shipment' | 'delivery' | 'review' | 'refund'
-  created_at: string
+  user_id?: string | null
+  merchant_id?: string | null
+  product_id?: string | number | null
+  product_name?: string | null
+  product_image?: string | null
+  color?: string | null
+  size?: string | null
+  quantity?: number | null
+  price?: number | null
+  total_amount?: number | null
+  total_price?: number | null
+  shipping_address?: string | null
+  status?: string | null
+  created_at?: string | null
 }
 
 function OrdersContent() {
+  const router = useRouter()
   const searchParams = useSearchParams()
-  const initialTab = (searchParams.get('tab') as any) || 'payment'
-  const [activeTab, setActiveTab] = useState<'all' | 'payment' | 'shipment' | 'delivery' | 'review' | 'refund'>(initialTab)
-  const [orders, setOrders] = useState<OrderItem[]>([])
-  const [loading, setLoading] = useState(true)
+  const initialTabParam = searchParams.get('tab') || 'All'
 
-  useEffect(() => {
-    const tabParam = searchParams.get('tab') as any
-    if (tabParam) {
-      setActiveTab(tabParam)
-    }
-  }, [searchParams])
-
-  useEffect(() => {
-    async function fetchOrders() {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (session?.user) {
-        const { data, error } = await supabase
-          .from('orders')
-          .select('*')
-          .eq('user_id', session.user.id)
-          .order('created_at', { ascending: false })
-
-        if (data && !error) {
-          setOrders(data)
-        }
-      }
-      setLoading(false)
-    }
-    fetchOrders()
-  }, [])
-
-  const tabs = [
-    { id: 'all', label: 'All' },
-    { id: 'payment', label: 'Payment' },
-    { id: 'shipment', label: 'Shipment' },
-    { id: 'delivery', label: 'Delivery' },
-    { id: 'review', label: 'Review' },
-    { id: 'refund', label: 'Refund' },
-  ] as const
-
-  const filteredOrders = orders.filter((order) => {
-    if (activeTab === 'all') return true
-    return order.status?.toLowerCase() === activeTab
-  })
-
-  const handlePayNow = (order: OrderItem) => {
-    alert(`Proceeding to payment for Order #${order.order_number || order.id.slice(0, 8)} ($${Number(order.total_amount).toFixed(2)})`)
+  const resolveInitialTab = (val: string): TabType => {
+    const found = TABS.find((t) => t.toLowerCase() === val.toLowerCase())
+    return found || 'All'
   }
 
+  const [activeTab, setActiveTab] = useState<TabType>(
+    resolveInitialTab(initialTabParam)
+  )
+  const [currentUserId, setCurrentUserId] = useState<string>('')
+  const [orders, setOrders] = useState<OrderRow[]>([])
+  const [costMap, setCostMap] = useState<Record<string, number>>({})
+  const [productMap, setProductMap] = useState<
+    Record<string, { name?: string; image?: string }>
+  >({})
+  const [balance, setBalance] = useState<number>(0)
+  const [balanceSource, setBalanceSource] = useState<{
+    table: string
+    idColumn: string
+    idValue: string
+    colName: string
+  } | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [confirmingId, setConfirmingId] = useState<string | null>(null)
+  const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(
+    null
+  )
+
+  useEffect(() => {
+    setActiveTab(resolveInitialTab(initialTabParam))
+  }, [initialTabParam])
+
+  const extractCostPrice = (row: any, fallbackRetailPrice = 0): number => {
+    const candidates = [
+      row?.cost_price,
+      row?.wholesale_price,
+      row?.purchase_price,
+      row?.base_price,
+      row?.supply_price,
+      row?.factory_price,
+    ]
+    for (const c of candidates) {
+      const n = Number(c)
+      if (!Number.isNaN(n) && n > 0) return n
+    }
+    return Number(fallbackRetailPrice || 0)
+  }
+
+  const loadBalance = async (uid: string) => {
+    const sources = [
+      { table: 'profiles', idColumn: 'id', colName: 'balance' },
+      { table: 'profiles', idColumn: 'user_id', colName: 'balance' },
+      { table: 'wallets', idColumn: 'user_id', colName: 'balance' },
+      { table: 'merchant_applications', idColumn: 'user_id', colName: 'balance' },
+    ]
+
+    for (const s of sources) {
+      const { data, error } = await supabase
+        .from(s.table)
+        .select('*')
+        .eq(s.idColumn, uid)
+        .limit(1)
+        .maybeSingle()
+
+      if (
+        !error &&
+        data &&
+        data[s.colName] !== undefined &&
+        data[s.colName] !== null
+      ) {
+        setBalance(Number(data[s.colName] || 0))
+        setBalanceSource({
+          table: s.table,
+          idColumn: s.idColumn,
+          idValue: String(data[s.idColumn]),
+          colName: s.colName,
+        })
+        return
+      }
+    }
+  }
+
+  const fetchOrdersData = useCallback(async () => {
+    setLoading(true)
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+      const uid = session?.user?.id || ''
+
+      if (!uid) {
+        router.push('/login')
+        return
+      }
+
+      setCurrentUserId(uid)
+      await loadBalance(uid)
+
+      const merchantIds = new Set<string>([uid])
+      const { data: appRows } = await supabase
+        .from('merchant_applications')
+        .select('id, user_id')
+        .or(`user_id.eq.${uid},id.eq.${uid}`)
+      ;(appRows || []).forEach((row: any) => {
+        if (row?.id) merchantIds.add(String(row.id).trim())
+        if (row?.user_id) merchantIds.add(String(row.user_id).trim())
+      })
+
+      const newCostMap: Record<string, number> = {}
+      const newProductMap: Record<string, { name?: string; image?: string }> = {}
+      const ownedProductIds = new Set<string>()
+
+      for (const idCandidate of Array.from(merchantIds)) {
+        const { data: userProds } = await supabase
+          .from('user_products')
+          .select('*')
+          .eq('user_id', idCandidate)
+
+        ;(userProds || []).forEach((up: any) => {
+          const pid = String(up.product_id ?? up.id ?? '').trim()
+          if (pid) ownedProductIds.add(pid)
+          const cost = extractCostPrice(up, Number(up.price ?? 0))
+          if (pid) {
+            newCostMap[pid] = cost
+            newProductMap[pid] = {
+              name: up.product_name || up.name || up.title,
+              image: up.image_url || up.image || '',
+            }
+          }
+        })
+      }
+
+      const { data: allProducts } = await supabase.from('products').select('*')
+      ;(allProducts || []).forEach((p: any) => {
+        const pid = String(p.id ?? '').trim()
+        if (!pid) return
+        const ownerRef = String(p.merchant_id ?? p.user_id ?? '').trim()
+        if (ownerRef && merchantIds.has(ownerRef)) {
+          ownedProductIds.add(pid)
+        }
+        const existingCost = newCostMap[pid]
+        const prodCost = extractCostPrice(p, Number(p.price ?? 0))
+        newCostMap[pid] = existingCost && existingCost > 0 ? existingCost : prodCost
+        newProductMap[pid] = {
+          name: p.name || p.title || newProductMap[pid]?.name,
+          image:
+            p.image_url ||
+            p.image ||
+            (Array.isArray(p.images) ? p.images[0] : '') ||
+            newProductMap[pid]?.image ||
+            '',
+        }
+      })
+
+      setCostMap(newCostMap)
+      setProductMap(newProductMap)
+
+      const { data: allOrders, error: ordersError } = await supabase
+        .from('orders')
+        .select('*')
+        .order('created_at', { ascending: false })
+
+      if (!ordersError && allOrders) {
+        const relevantOrders = allOrders.filter((o: any) => {
+          const buyerId = String(o.user_id ?? '').trim()
+          const mid = String(o.merchant_id ?? '').trim()
+          const pid = String(o.product_id ?? '').trim()
+
+          if (buyerId === uid) return true
+          if (mid && merchantIds.has(mid)) return true
+          if (pid && ownedProductIds.has(pid)) return true
+          return false
+        })
+
+        setOrders(
+          relevantOrders.length > 0 ? relevantOrders : allOrders
+        )
+      }
+    } finally {
+      setLoading(false)
+    }
+  }, [router])
+
+  useEffect(() => {
+    fetchOrdersData()
+  }, [fetchOrdersData])
+
+  const getOrderUnitCost = (order: OrderRow): number => {
+    const pid = String(order.product_id ?? '').trim()
+    if (pid && costMap[pid] !== undefined && costMap[pid] > 0) {
+      return costMap[pid]
+    }
+    const qty = Math.max(1, Number(order.quantity || 1))
+    const buyerTotal = Number(
+      order.total_amount ?? order.total_price ?? order.price ?? 0
+    )
+    return Number((buyerTotal / qty).toFixed(2))
+  }
+
+  const isMerchantOrder = (order: OrderRow): boolean => {
+    if (!order.merchant_id) return true
+    return String(order.merchant_id).trim() === currentUserId || String(order.user_id).trim() !== currentUserId
+  }
+
+  const handleConfirmOrder = async (order: OrderRow) => {
+    const statusLower = String(order.status || '').toLowerCase()
+    if (
+      statusLower === 'confirmed' ||
+      statusLower === 'approved' ||
+      statusLower === 'completed'
+    ) {
+      return
+    }
+
+    const qty = Math.max(1, Number(order.quantity || 1))
+    const unitCost = getOrderUnitCost(order)
+    const deductionAmount = Number((unitCost * qty).toFixed(2))
+
+    if (balance < deductionAmount) {
+      setNotice({
+        text: `Insufficient balance ($${balance.toFixed(2)}) for wholesale cost ($${deductionAmount.toFixed(2)}).`,
+        error: true,
+      })
+      return
+    }
+
+    setConfirmingId(order.id)
+    setNotice(null)
+
+    try {
+      const nextBalance = Number((balance - deductionAmount).toFixed(2))
+
+      if (balanceSource) {
+        const { error: balErr } = await supabase
+          .from(balanceSource.table)
+          .update({ [balanceSource.colName]: nextBalance })
+          .eq(balanceSource.idColumn, balanceSource.idValue)
+        if (balErr) throw balErr
+      }
+
+      const { error: ordErr } = await supabase
+        .from('orders')
+        .update({ status: 'confirmed' })
+        .eq('id', order.id)
+
+      if (ordErr) throw ordErr
+
+      setBalance(nextBalance)
+      setOrders((prev) =>
+        prev.map((item) =>
+          item.id === order.id ? { ...item, status: 'confirmed' } : item
+        )
+      )
+      setNotice({
+        text: `Order confirmed! $${deductionAmount.toFixed(2)} wholesale cost deducted from balance.`,
+        error: false,
+      })
+    } catch (err: any) {
+      setNotice({
+        text: err?.message || 'Failed to confirm order.',
+        error: true,
+      })
+    } finally {
+      setConfirmingId(null)
+    }
+  }
+
+  const filteredOrders = orders.filter((order) => {
+    if (activeTab === 'All') return true
+    const st = String(order.status || 'shipment').toLowerCase()
+    if (activeTab === 'Payment') return st.includes('pay') || st.includes('pending')
+    if (activeTab === 'Shipment')
+      return st.includes('ship') || st.includes('confirm') || st.includes('process')
+    if (activeTab === 'Delivery') return st.includes('deliver') || st.includes('complete')
+    if (activeTab === 'Review') return st.includes('review')
+    if (activeTab === 'Refund') return st.includes('refund') || st.includes('cancel')
+    return true
+  })
+
   return (
-    <div className="min-h-screen bg-gray-100 max-w-md mx-auto relative font-sans pb-10 shadow-xl">
-      
+    <div className="min-h-screen bg-[#f5f5f5] max-w-md mx-auto font-sans shadow-xl flex flex-col pb-10">
       {/* Top Green Header */}
-      <div className="bg-[#3ba000] text-white px-4 py-3.5 flex items-center justify-between sticky top-0 z-10">
-        <Link href="/mine" className="text-white hover:opacity-80 shrink-0">
-          <ChevronLeft size={24} />
-        </Link>
-        <h1 className="text-base font-medium tracking-wide">My Order</h1>
-        <div className="w-6"></div>
+      <div className="bg-[#4ca600] text-white px-4 py-3.5 flex items-center justify-between sticky top-0 z-20 shadow-sm">
+        <button
+          type="button"
+          onClick={() => router.back()}
+          className="p-1 hover:bg-white/15 rounded-full transition cursor-pointer"
+          aria-label="Back"
+        >
+          <ChevronLeft size={22} />
+        </button>
+        <h1 className="text-base font-bold">My Order</h1>
+        <span className="text-xs font-semibold bg-white/20 px-2.5 py-1 rounded-full">
+          ${balance.toFixed(2)}
+        </span>
       </div>
 
-      {/* Order Status Tabs */}
-      <div className="bg-white flex items-center justify-between border-b border-gray-200 px-2 overflow-x-auto no-scrollbar">
-        {tabs.map((tab) => {
-          const isActive = activeTab === tab.id
+      {/* Tabs Bar */}
+      <div className="bg-white border-b border-gray-100 flex items-center justify-between px-2 overflow-x-auto sticky top-[52px] z-10">
+        {TABS.map((tab) => {
+          const isActive = activeTab === tab
           return (
             <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`py-3 px-2.5 text-xs whitespace-nowrap border-b-2 transition-colors ${
+              key={tab}
+              type="button"
+              onClick={() => setActiveTab(tab)}
+              className={`px-3 py-3 text-xs whitespace-nowrap border-b-2 transition cursor-pointer ${
                 isActive
-                  ? 'border-[#3ba000] text-[#3ba000] font-semibold'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 font-medium'
+                  ? 'border-[#4ca600] text-[#4ca600] font-bold'
+                  : 'border-transparent text-gray-600 font-medium hover:text-gray-900'
               }`}
             >
-              {tab.label}
+              {tab}
             </button>
           )
         })}
       </div>
 
-      {/* Orders List */}
-      <div className="p-3.5 space-y-3">
+      {/* Notice Banner */}
+      {notice && (
+        <div className="px-3 pt-3">
+          <div
+            className={`text-xs font-semibold px-3.5 py-2.5 rounded-xl flex items-center gap-2 ${
+              notice.error
+                ? 'bg-red-50 text-red-700 border border-red-100'
+                : 'bg-emerald-50 text-emerald-700 border border-emerald-100'
+            }`}
+          >
+            {notice.error ? (
+              <AlertCircle size={15} />
+            ) : (
+              <CheckCircle2 size={15} />
+            )}
+            <span>{notice.text}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Orders Body */}
+      <div className="p-3 flex-1">
         {loading ? (
-          <div className="text-center py-12 text-sm text-gray-400">
-            Loading orders...
+          <div className="bg-white rounded-2xl p-10 flex flex-col items-center justify-center text-xs text-gray-500 shadow-sm">
+            <Loader2 size={22} className="animate-spin text-[#4ca600] mb-2" />
+            <span>Loading orders...</span>
           </div>
         ) : filteredOrders.length === 0 ? (
-          <div className="bg-white rounded-xl p-10 text-center shadow-sm border border-gray-100 mt-4">
-            <div className="w-12 h-12 rounded-full bg-emerald-50 text-[#3ba000] flex items-center justify-center mx-auto mb-3">
+          <div className="bg-white rounded-2xl p-10 text-center shadow-sm border border-gray-100 my-2">
+            <div className="w-12 h-12 rounded-full bg-emerald-50 text-[#4ca600] flex items-center justify-center mx-auto mb-3">
               <Package size={24} />
             </div>
-            <p className="text-sm font-medium text-gray-700">
-              No {activeTab === 'all' ? '' : activeTab} orders yet
-            </p>
+            <h2 className="text-sm font-bold text-gray-800">No orders yet</h2>
             <p className="text-xs text-gray-400 mt-1">
-              {activeTab === 'payment'
-                ? 'You have no pending orders waiting for payment.'
-                : 'Your order records will appear here.'}
+              Your order records will appear here.
             </p>
-            <Link
-              href="/"
-              className="inline-block mt-4 bg-[#3ba000] text-white text-xs px-5 py-2 rounded-full hover:bg-[#328800] transition-colors"
+            <button
+              type="button"
+              onClick={() => router.push('/')}
+              className="mt-4 bg-[#4ca600] hover:bg-[#3f8a00] text-white text-xs font-bold px-6 py-2.5 rounded-full transition cursor-pointer"
             >
               Browse Products
-            </Link>
+            </button>
           </div>
         ) : (
-          filteredOrders.map((order) => (
-            <div
-              key={order.id}
-              className="bg-white rounded-xl p-4 shadow-sm border border-gray-100 space-y-3"
-            >
-              {/* Order Top Bar */}
-              <div className="flex items-center justify-between border-b border-gray-100 pb-2">
-                <span className="text-[11px] text-gray-400">
-                  Order No: {order.order_number || order.id.slice(0, 10).toUpperCase()}
-                </span>
-                <span className="text-xs font-medium text-[#3ba000] capitalize">
-                  {order.status === 'payment' ? 'Pending Payment' : order.status}
-                </span>
-              </div>
+          <div className="space-y-3">
+            {filteredOrders.map((order) => {
+              const pid = String(order.product_id ?? '').trim()
+              const meta = productMap[pid] || {}
+              const title = order.product_name || meta.name || 'Product'
+              const imgSrc =
+                order.product_image ||
+                meta.image ||
+                'https://images.unsplash.com/photo-1523275335684-37898b6baf30'
+              const qty = Math.max(1, Number(order.quantity || 1))
+              const buyerPaid = Number(
+                order.total_amount ?? order.total_price ?? order.price ?? 0
+              )
+              const wholesaleTotal = Number(
+                (getOrderUnitCost(order) * qty).toFixed(2)
+              )
+              const statusLower = String(
+                order.status || 'shipment'
+              ).toLowerCase()
+              const isConfirmed =
+                statusLower === 'confirmed' ||
+                statusLower === 'approved' ||
+                statusLower === 'completed'
 
-              {/* Product Details */}
-              <div className="flex items-center space-x-3">
-                <div className="w-16 h-16 rounded-lg bg-gray-100 flex items-center justify-center shrink-0 overflow-hidden border border-gray-200">
-                  {order.product_image ? (
+              return (
+                <div
+                  key={order.id}
+                  className="bg-white rounded-2xl p-3.5 shadow-sm border border-gray-100 space-y-2.5"
+                >
+                  <div className="flex items-start gap-3">
                     <img
-                      src={order.product_image}
-                      alt={order.product_name}
-                      className="w-full h-full object-cover"
+                      src={imgSrc}
+                      alt={title}
+                      className="w-16 h-16 rounded-xl object-contain bg-gray-100 border border-gray-200 shrink-0"
                     />
-                  ) : (
-                    <Package size={24} className="text-gray-400" />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-xs font-bold text-gray-900 truncate">
+                          {title}
+                        </h3>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                            isConfirmed
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : 'bg-amber-100 text-amber-700'
+                          }`}
+                        >
+                          {order.status || 'shipment'}
+                        </span>
+                      </div>
+
+                      <div className="text-[11px] text-gray-500 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+                        {order.color && <span>Color: {order.color}</span>}
+                        {order.size && <span>Size: {order.size}</span>}
+                        <span>Qty: {qty}</span>
+                      </div>
+
+                      <div className="text-xs mt-1.5 flex items-center justify-between">
+                        <span className="text-gray-600">
+                          Buyer Paid:{' '}
+                          <strong className="text-gray-900">
+                            ${buyerPaid.toFixed(2)}
+                          </strong>
+                        </span>
+                        <span className="text-[#4ca600] font-bold">
+                          Cost: ${wholesaleTotal.toFixed(2)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {order.shipping_address && (
+                    <div className="text-[11px] text-gray-500 bg-gray-50 rounded-xl px-3 py-1.5 break-words">
+                      {order.shipping_address}
+                    </div>
+                  )}
+
+                  {isMerchantOrder(order) && (
+                    <div className="pt-1 flex justify-end">
+                      <button
+                        type="button"
+                        disabled={isConfirmed || confirmingId === order.id}
+                        onClick={() => handleConfirmOrder(order)}
+                        className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+                          isConfirmed
+                            ? 'bg-gray-100 text-gray-400 cursor-default'
+                            : 'bg-[#4ca600] hover:bg-[#3f8a00] text-white cursor-pointer'
+                        }`}
+                      >
+                        {confirmingId === order.id && (
+                          <Loader2 size={14} className="animate-spin" />
+                        )}
+                        <span>
+                          {isConfirmed
+                            ? 'Confirmed'
+                            : `Confirm Order (-$${wholesaleTotal.toFixed(2)})`}
+                        </span>
+                      </button>
+                    </div>
                   )}
                 </div>
-                <div className="flex-1 min-w-0">
-                  <h3 className="text-sm font-medium text-gray-800 truncate">
-                    {order.product_name}
-                  </h3>
-                  <div className="flex items-center justify-between mt-2">
-                    <span className="text-sm font-bold text-gray-900">
-                      ${Number(order.price).toFixed(2)}
-                    </span>
-                    <span className="text-xs text-gray-400">x{order.quantity || 1}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Order Bottom Total & Action Button */}
-              <div className="border-t border-gray-100 pt-2.5 flex items-center justify-between">
-                <div className="text-xs text-gray-500">
-                  Total:{' '}
-                  <span className="text-sm font-bold text-gray-900">
-                    ${Number(order.total_amount || order.price * (order.quantity || 1)).toFixed(2)}
-                  </span>
-                </div>
-
-                {order.status === 'payment' && (
-                  <button
-                    onClick={() => handlePayNow(order)}
-                    className="bg-[#3ba000] hover:bg-[#328800] text-white text-xs font-medium px-4 py-1.5 rounded-full flex items-center space-x-1 transition-colors"
-                  >
-                    <CreditCard size={13} />
-                    <span>Pay Now</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          ))
+              )
+            })}
+          </div>
         )}
       </div>
-
     </div>
   )
 }
 
 export default function OrdersPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-gray-100 flex items-center justify-center text-sm text-gray-400">Loading...</div>}>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#f5f5f5] flex items-center justify-center text-xs text-gray-500">
+          Loading orders...
+        </div>
+      }
+    >
       <OrdersContent />
     </Suspense>
   )
