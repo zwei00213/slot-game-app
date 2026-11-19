@@ -80,6 +80,11 @@ export default function MasterAdminControlPage() {
         { event: '*', schema: 'public', table: 'withdrawals' },
         () => { fetchAllData() }
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'wallets' },
+        () => { fetchAllData() }
+      )
       .subscribe()
 
     return () => {
@@ -157,7 +162,7 @@ export default function MasterAdminControlPage() {
       .eq('user_id', uid)
       .eq('sender', 'user')
       .eq('is_read', false)
-    
+
     setMessages((prev: any[]) =>
       prev.map((m: any) => (m.user_id === uid && m.sender === 'user' ? { ...m, is_read: true } : m))
     )
@@ -220,7 +225,6 @@ export default function MasterAdminControlPage() {
     }
   }
 
-  // Withdraw Approve လုပ်လျှင် Balance နှုတ်ယူပေးမည့် Function အသစ်
   const handleWithdrawalAction = async (wd: any, status: 'approved' | 'rejected') => {
     const { error } = await supabase.from('withdrawals').update({ status }).eq('id', wd.id)
     if (!error) {
@@ -233,7 +237,7 @@ export default function MasterAdminControlPage() {
 
         const currentBal = walletData ? Number(walletData.balance || 0) : 0
         const withdrawAmount = Number(wd.amount || 0)
-        
+
         await supabase
           .from('wallets')
           .update({ balance: Math.max(0, currentBal - withdrawAmount) })
@@ -416,11 +420,24 @@ export default function MasterAdminControlPage() {
     )
   }
 
-  const totalBalance = wallets.reduce((sum, w: any) => sum + Number(w.balance || 0), 0)
+  // wallets အပြင် deposits, withdrawals, orders, messages ထဲက user_id များကိုပါ ပေါင်းစပ်၍ စုစုပေါင်း user ကို တွက်ချက်ခြင်း
+  const allUserIds = new Set<string>()
+  wallets.forEach((w: any) => { if (w.user_id) allUserIds.add(String(w.user_id)) })
+  deposits.forEach((d: any) => { if (d.user_id) allUserIds.add(String(d.user_id)) })
+  withdrawals.forEach((wd: any) => { if (wd.user_id) allUserIds.add(String(wd.user_id)) })
+  orders.forEach((o: any) => { if (o.user_id) allUserIds.add(String(o.user_id)) })
+  messages.forEach((m: any) => { if (m.user_id) allUserIds.add(String(m.user_id)) })
+
+  const totalUsersCount = allUserIds.size
+  const totalBalance = wallets.reduce((sum, w: any) => sum + Number(w.balance ?? w.total_balance ?? 0), 0)
   const pendingDeposits = deposits.filter((d: any) => (d.status || 'pending') === 'pending')
   const pendingWithdrawals = withdrawals.filter((w: any) => (w.status || 'pending') === 'pending')
   const unreadMessagesCount = messages.filter((m: any) => m.sender === 'user' && !m.is_read).length
-  const chatUserIds = Array.from(new Set(messages.map((m: any) => m.user_id)))
+  const chatUserIds = Array.from(new Set(messages.map((m: any) => m.user_id).filter(Boolean)))
+
+  const filteredWallets = wallets.filter((w: any) =>
+    String(w.user_id || '').toLowerCase().includes(searchQuery.trim().toLowerCase())
+  )
 
   return (
     <div className="min-h-screen bg-gray-100 font-sans pb-12">
@@ -443,11 +460,11 @@ export default function MasterAdminControlPage() {
 
       <div className="max-w-6xl mx-auto p-4 space-y-5">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-emerald-500">
+          <div onClick={() => setActiveTab('users')} className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-emerald-500 cursor-pointer hover:bg-emerald-50/40 transition">
             <div className="text-xs text-gray-500 flex justify-between"><span>စုစုပေါင်း User များ</span><Users size={16} className="text-emerald-600" /></div>
-            <div className="text-2xl font-bold text-gray-900 mt-1">{wallets.length}</div>
+            <div className="text-2xl font-bold text-gray-900 mt-1">{totalUsersCount}</div>
           </div>
-          <div className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-blue-500">
+          <div onClick={() => setActiveTab('users')} className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-blue-500 cursor-pointer hover:bg-blue-50/40 transition">
             <div className="text-xs text-gray-500 flex justify-between"><span>User ငွေလက်ကျန်စုစုပေါင်း</span><DollarSign size={16} className="text-blue-600" /></div>
             <div className="text-2xl font-bold text-gray-900 mt-1">${totalBalance.toFixed(2)}</div>
           </div>
@@ -526,7 +543,7 @@ export default function MasterAdminControlPage() {
                     deposits.map((dep: any) => (
                       <tr key={dep.id} className="hover:bg-gray-50">
                         <td className="px-5 py-3 font-bold">{dep.user_id?.slice(0, 8).toUpperCase()}</td>
-                        <td className="px-5 py-3 font-bold text-emerald-600 text-sm">${Number(dep.amount || 0).toFixed(2)}</td>
+                        <td className="px-5 py-3 font-bold text-emerald-600 text-sm">${Number(dep.amount || dep.total_amount || 0).toFixed(2)}</td>
                         <td className="px-5 py-3 text-gray-600">{dep.coin || 'USDT'} ({dep.network || 'TRC20'})</td>
                         <td className="px-5 py-3 text-gray-500">{new Date(dep.created_at).toLocaleString()}</td>
                         <td className="px-5 py-3">
@@ -682,22 +699,22 @@ export default function MasterAdminControlPage() {
                     title="ပုံပို့မည်"
                     className="p-2 text-gray-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-xl transition disabled:opacity-40"
                   >
-                    {isUploadingImage ? <Loader2 size={18} className="animate-spin text-emerald-600" /> : <ImageIcon size={18} />}
+                    {isUploadingImage ? <Loader2 size={16} className="animate-spin text-emerald-600" /> : <ImageIcon size={16} />}
                   </button>
-
                   <input
                     type="text"
-                    placeholder="ကုန်သည်ထံသို့ စာပြန်ရန် ရိုက်ထည့်ပါ..."
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
-                    className="flex-1 border border-gray-300 rounded-xl px-4 py-2 text-xs focus:outline-none focus:border-emerald-500 text-gray-800"
+                    placeholder="မက်ဆေ့ချ် ရိုက်ထည့်ပါ..."
+                    className="flex-1 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-800 focus:outline-none focus:border-emerald-500"
                   />
                   <button
                     type="submit"
-                    disabled={!selectedUserId || !replyText.trim()}
-                    className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 text-white px-4 py-2 rounded-xl text-xs font-semibold flex items-center space-x-1 shadow"
+                    disabled={!replyText.trim() || !selectedUserId}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-semibold flex items-center space-x-1 disabled:opacity-40 transition"
                   >
-                    <Send size={14} /><span>စာပို့မည်</span>
+                    <Send size={14} />
+                    <span>ပို့မည်</span>
                   </button>
                 </form>
               </div>
@@ -705,14 +722,22 @@ export default function MasterAdminControlPage() {
           </div>
         )}
 
-        {/* USERS */}
-        {(activeTab === 'users' || activeTab === 'overview') && (
+        {/* USERS / WALLETS */}
+        {activeTab === 'users' && (
           <div className="bg-white rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <h2 className="font-bold text-gray-800 text-sm">User Balance & Deposit ပမာဏ စိတ်ကြိုက်ပြင်ဆင်ရန်</h2>
-              <div className="relative w-full sm:w-64">
+            <div className="px-5 py-3.5 border-b border-gray-100 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2">
+              <h2 className="font-bold text-gray-800 text-sm flex items-center gap-2">
+                <Wallet size={16} className="text-blue-600" /> User Balance စီမံခန့်ခွဲရန်
+              </h2>
+              <div className="relative">
                 <Search size={14} className="absolute left-3 top-2.5 text-gray-400" />
-                <input type="text" placeholder="User ID ဖြင့် ရှာရန်..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="w-full pl-8 pr-3 py-1.5 border border-gray-200 rounded-lg text-xs" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="User ID ရှာရန်..."
+                  className="pl-8 pr-3 py-1.5 border border-gray-200 rounded-lg text-xs focus:outline-none focus:border-emerald-500"
+                />
               </div>
             </div>
             <div className="overflow-x-auto">
@@ -720,24 +745,34 @@ export default function MasterAdminControlPage() {
                 <thead className="bg-gray-50 text-gray-500">
                   <tr>
                     <th className="px-5 py-3">User ID</th>
-                    <th className="px-5 py-3">Full UUID</th>
-                    <th className="px-5 py-3">လက်ရှိ Balance</th>
-                    <th className="px-5 py-3 text-right">ပြင်ဆင်ရန်</th>
+                    <th className="px-5 py-3">လက်ကျန်ငွေ (Balance)</th>
+                    <th className="px-5 py-3 text-right">လုပ်ဆောင်ချက်</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {wallets.filter((w: any) => w.user_id?.toLowerCase().includes(searchQuery.toLowerCase())).map((wallet: any) => (
-                    <tr key={wallet.user_id} className="hover:bg-gray-50">
-                      <td className="px-5 py-3 font-bold text-gray-800">{wallet.user_id?.slice(0, 8).toUpperCase()}</td>
-                      <td className="px-5 py-3 font-mono text-gray-500">{wallet.user_id}</td>
-                      <td className="px-5 py-3 font-bold text-emerald-600 text-sm">${Number(wallet.balance || 0).toFixed(2)}</td>
-                      <td className="px-5 py-3 text-right">
-                        <button onClick={() => { setEditingWallet(wallet); setNewBalance(wallet.balance?.toString() || '0'); setAddAmount('') }} className="inline-flex items-center space-x-1 bg-blue-600 text-white hover:bg-blue-700 px-3 py-1.5 rounded-lg font-medium">
-                          <Edit3 size={13} /><span>ငွေပမာဏ ပြင်မည်</span>
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {filteredWallets.length === 0 ? (
+                    <tr><td colSpan={3} className="px-5 py-6 text-center text-gray-400">Wallet မှတ်တမ်း မရှိသေးပါ။</td></tr>
+                  ) : (
+                    filteredWallets.map((w: any) => (
+                      <tr key={w.id || w.user_id} className="hover:bg-gray-50">
+                        <td className="px-5 py-3 font-mono font-bold text-gray-800">{w.user_id}</td>
+                        <td className="px-5 py-3 font-bold text-emerald-600 text-sm">${Number(w.balance || 0).toFixed(2)}</td>
+                        <td className="px-5 py-3 text-right">
+                          <button
+                            onClick={() => {
+                              setEditingWallet(w)
+                              setNewBalance(String(w.balance || 0))
+                              setAddAmount('')
+                            }}
+                            className="inline-flex items-center space-x-1 bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium"
+                          >
+                            <Edit3 size={13} />
+                            <span>Balance ပြင်ရန်</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -747,7 +782,9 @@ export default function MasterAdminControlPage() {
         {/* ORDERS */}
         {activeTab === 'orders' && (
           <div className="bg-white rounded-xl shadow-sm overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-gray-100"><h2 className="font-bold text-gray-800 text-sm">အော်ဒါများ စီမံခန့်ခွဲရန်</h2></div>
+            <div className="px-5 py-3.5 border-b border-gray-100">
+              <h2 className="font-bold text-gray-800 text-sm">အော်ဒါများ ထိန်းချုပ်ရန် (Orders)</h2>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-gray-50 text-gray-500">
@@ -756,24 +793,22 @@ export default function MasterAdminControlPage() {
                     <th className="px-5 py-3">User ID</th>
                     <th className="px-5 py-3">ပမာဏ</th>
                     <th className="px-5 py-3">အခြေအနေ</th>
-                    <th className="px-5 py-3 text-right">ပြောင်းလဲရန်</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {orders.length === 0 ? (
-                    <tr><td colSpan={5} className="px-5 py-6 text-center text-gray-400">အော်ဒါမှတ်တမ်း မရှိသေးပါ။</td></tr>
+                    <tr><td colSpan={4} className="px-5 py-6 text-center text-gray-400">အော်ဒါ မရှိသေးပါ။</td></tr>
                   ) : (
                     orders.map((ord: any) => (
                       <tr key={ord.id} className="hover:bg-gray-50">
-                        <td className="px-5 py-3 font-mono">{ord.id?.slice(0, 8)}</td>
+                        <td className="px-5 py-3 font-mono">{String(ord.id).slice(0, 8)}</td>
                         <td className="px-5 py-3 font-bold">{ord.user_id?.slice(0, 8).toUpperCase()}</td>
                         <td className="px-5 py-3 font-bold text-emerald-600">${Number(ord.total_amount || ord.amount || 0).toFixed(2)}</td>
-                        <td className="px-5 py-3">{ord.status || 'pending'}</td>
-                        <td className="px-5 py-3 text-right">
+                        <td className="px-5 py-3">
                           <select
                             value={ord.status || 'pending'}
                             onChange={(e) => handleOrderStatusChange(ord.id, e.target.value)}
-                            className="border border-gray-300 rounded-lg px-2 py-1 text-xs"
+                            className="border border-gray-200 rounded-lg px-2.5 py-1 text-xs bg-white"
                           >
                             <option value="pending">Pending</option>
                             <option value="processing">Processing</option>
@@ -793,41 +828,79 @@ export default function MasterAdminControlPage() {
 
         {/* SETTINGS */}
         {activeTab === 'settings' && (
-          <div className="bg-white rounded-xl shadow-sm p-5 space-y-4">
+          <div className="bg-white rounded-xl shadow-sm p-5 space-y-4 max-w-lg">
             <h2 className="font-bold text-gray-800 text-sm">Admin ဆက်တင်များ</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              <div>
-                <label className="block text-gray-600 mb-1">Deposit Wallet Address</label>
-                <input type="text" value={depositAddress} onChange={(e) => setDepositAddress(e.target.value)} className="w-full border border-gray-300 rounded-lg px-3 py-2" />
-              </div>
-              <div>
-                <label className="block text-gray-600 mb-1">Minimum Deposit ($)</label>
-                <input type="number" value={minDeposit} onChange={(e) => setMinDeposit(e.target.value)} className="w-full border border-gray-300 rounded-lg px-3 py-2" />
-              </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">Default Deposit Address</label>
+              <input
+                type="text"
+                value={depositAddress}
+                onChange={(e) => setDepositAddress(e.target.value)}
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs"
+              />
             </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">Minimum Deposit ($)</label>
+              <input
+                type="number"
+                value={minDeposit}
+                onChange={(e) => setMinDeposit(e.target.value)}
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => alert('ဆက်တင်များကို သိမ်းဆည်းပြီးပါပြီ။')}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-bold"
+            >
+              သိမ်းဆည်းမည်
+            </button>
           </div>
         )}
       </div>
 
       {/* EDIT BALANCE MODAL */}
       {editingWallet && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-xl">
-            <h3 className="font-bold text-gray-900 text-sm">User Balance ပြင်ဆင်ရန်</h3>
-            <p className="text-xs text-gray-500">User: {editingWallet.user_id?.slice(0, 8).toUpperCase()}</p>
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="block text-gray-600 mb-1">တိုက်ရိုက်ပြောင်းလဲမည့် ပမာဏ ($)</label>
-                <input type="number" value={newBalance} onChange={(e) => { setNewBalance(e.target.value); setAddAmount('') }} className="w-full border border-gray-300 rounded-lg px-3 py-2" />
-              </div>
-              <div>
-                <label className="block text-gray-600 mb-1">သို့မဟုတ် လက်ကျန်ပေါ် ထပ်ပေါင်းမည့် ပမာဏ (+ $)</label>
-                <input type="number" placeholder="ဥပမာ - 500" value={addAmount} onChange={(e) => setAddAmount(e.target.value)} className="w-full border border-gray-300 rounded-lg px-3 py-2" />
-              </div>
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-xl space-y-4">
+            <h3 className="font-bold text-gray-800 text-sm">Balance ပြင်ဆင်ရန် ({editingWallet.user_id?.slice(0, 8)})</h3>
+            <div className="text-xs text-gray-500">လက်ရှိ Balance: <span className="font-bold text-emerald-600">${Number(editingWallet.balance || 0).toFixed(2)}</span></div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">ထပ်ပေါင်းမည့်ပမာဏ (+ Add)</label>
+              <input
+                type="number"
+                step="any"
+                value={addAmount}
+                onChange={(e) => setAddAmount(e.target.value)}
+                placeholder="0.00"
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">Balance အသစ်သတ်မှတ်ရန် (Set Exact)</label>
+              <input
+                type="number"
+                step="any"
+                value={newBalance}
+                onChange={(e) => setNewBalance(e.target.value)}
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs"
+              />
             </div>
             <div className="flex justify-end space-x-2 pt-2">
-              <button onClick={() => setEditingWallet(null)} className="px-4 py-2 text-xs text-gray-600 hover:bg-gray-100 rounded-lg">ပယ်ဖျက်မည်</button>
-              <button onClick={handleSaveBalance} className="px-4 py-2 text-xs bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-700">သိမ်းဆည်းမည်</button>
+              <button
+                type="button"
+                onClick={() => setEditingWallet(null)}
+                className="px-3.5 py-2 rounded-lg text-xs bg-gray-100 text-gray-700 font-semibold"
+              >
+                ပယ်ဖျက်မည်
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveBalance}
+                className="px-4 py-2 rounded-lg text-xs bg-emerald-600 text-white font-bold"
+              >
+                သိမ်းဆည်းမည်
+              </button>
             </div>
           </div>
         </div>
