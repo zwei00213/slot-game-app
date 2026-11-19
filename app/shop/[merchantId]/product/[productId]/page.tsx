@@ -12,6 +12,7 @@ import {
   Star,
   ChevronRight,
   CheckCircle2,
+  AlertCircle,
   X,
   Loader2,
   Send,
@@ -72,12 +73,18 @@ function BuyerShopProductDetailContent({
   const [shippingAddress, setShippingAddress] = useState<string>('')
   const [submittingOrder, setSubmittingOrder] = useState(false)
   const [statusMessage, setStatusMessage] = useState('')
+  const [isErrorMessage, setIsErrorMessage] = useState(false)
 
   // Buyer <-> Merchant Chat States
   const [showChatModal, setShowChatModal] = useState(false)
   const [chatInput, setChatInput] = useState('')
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [sendingChat, setSendingChat] = useState(false)
+
+  const showNotice = (msg: string, isError = false) => {
+    setStatusMessage(msg)
+    setIsErrorMessage(isError)
+  }
 
   useEffect(() => {
     let isMounted = true
@@ -155,6 +162,7 @@ function BuyerShopProductDetailContent({
   }, [merchantId, productId])
 
   const targetMerchantId = shop?.user_id || merchantId
+  const localChatKey = `shop_chat_${targetMerchantId || 'default'}`
 
   const loadChatMessages = async () => {
     if (!targetMerchantId) return
@@ -162,19 +170,29 @@ function BuyerShopProductDetailContent({
       data: { session },
     } = await supabase.auth.getSession()
     const uid = session?.user?.id || currentUserId
-    if (!uid) return
 
-    const { data } = await supabase
+    let localMsgs: ChatMessage[] = []
+    try {
+      localMsgs = JSON.parse(localStorage.getItem(localChatKey) || '[]')
+    } catch {
+      localMsgs = []
+    }
+
+    const { data, error } = await supabase
       .from('shop_messages')
       .select('*')
       .eq('merchant_id', targetMerchantId)
       .order('created_at', { ascending: true })
 
-    if (data) {
-      const filtered = data.filter(
-        (m: any) => m.buyer_id === uid || m.merchant_id === uid || m.sender_id === uid
-      )
-      setMessages(filtered)
+    if (!error && data) {
+      const filtered = uid
+        ? data.filter(
+            (m: any) => m.buyer_id === uid || m.merchant_id === uid || m.sender_id === uid
+          )
+        : data
+      setMessages(filtered.length > 0 ? filtered : localMsgs)
+    } else {
+      setMessages(localMsgs)
     }
   }
 
@@ -219,6 +237,16 @@ function BuyerShopProductDetailContent({
     const textToSend = chatInput.trim()
     setChatInput('')
 
+    const newMsg: ChatMessage = {
+      id: `msg-${Date.now()}`,
+      merchant_id: targetMerchantId,
+      buyer_id: session.user.id,
+      sender_id: session.user.id,
+      product_id: String(product?.id || productId),
+      message: textToSend,
+      created_at: new Date().toISOString(),
+    }
+
     const { data: inserted, error } = await supabase
       .from('shop_messages')
       .insert([
@@ -226,35 +254,30 @@ function BuyerShopProductDetailContent({
           merchant_id: targetMerchantId,
           buyer_id: session.user.id,
           sender_id: session.user.id,
-          product_id: product?.id || productId,
+          product_id: String(product?.id || productId),
           message: textToSend,
         },
       ])
       .select()
       .single()
 
-    if (!error && inserted) {
-      setMessages((prev) => [...prev, inserted])
-    } else {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `local-${Date.now()}`,
-          merchant_id: targetMerchantId,
-          buyer_id: session.user.id,
-          sender_id: session.user.id,
-          product_id: product?.id || productId,
-          message: textToSend,
-        },
-      ])
-    }
+    const savedMsg = !error && inserted ? inserted : newMsg
+    setMessages((prev) => {
+      const updated = [...prev, savedMsg]
+      try {
+        localStorage.setItem(localChatKey, JSON.stringify(updated))
+      } catch {
+        // ignore storage error
+      }
+      return updated
+    })
 
     setSendingChat(false)
   }
 
   const handleAddCart = async () => {
     if (!product) return
-    setStatusMessage('')
+    showNotice('', false)
 
     const {
       data: { session },
@@ -288,7 +311,7 @@ function BuyerShopProductDetailContent({
       }
     }
 
-    setStatusMessage('Added to Cart!')
+    showNotice('Added to Cart!', false)
     setTimeout(() => setStatusMessage(''), 2000)
   }
 
@@ -304,59 +327,92 @@ function BuyerShopProductDetailContent({
     }
 
     if (!shippingAddress.trim()) {
-      setStatusMessage('Please enter your delivery address.')
+      showNotice('Please enter your delivery address.', true)
       return
     }
 
     setSubmittingOrder(true)
-    setStatusMessage('')
+    showNotice('', false)
 
     try {
       const unitPrice = Number(product.price || 0)
       const totalAmount = Number((unitPrice * quantity).toFixed(2))
       const orderImage = selectedImage || images[0] || ''
+      const noteWithVariants = `${shippingAddress.trim()} | Color: ${selectedColor} | Size: ${selectedSize} | Qty: ${quantity}`
 
-      const { error } = await supabase.from('orders').insert([
+      const fullPayload: Record<string, any> = {
+        user_id: session.user.id,
+        merchant_id: targetMerchantId || null,
+        product_id: product.id,
+        product_name: product.name,
+        product_image: orderImage,
+        color: selectedColor,
+        size: selectedSize,
+        quantity,
+        total_amount: totalAmount,
+        shipping_address: noteWithVariants,
+        status: 'shipment',
+      }
+
+      const candidatePayloads: Record<string, any>[] = [
+        fullPayload,
         {
           user_id: session.user.id,
           merchant_id: targetMerchantId || null,
           product_id: product.id,
           product_name: product.name,
-          product_image: orderImage,
-          color: selectedColor,
-          size: selectedSize,
           quantity,
-          total_amount: totalAmount,
-          shipping_address: shippingAddress.trim(),
+          total_price: totalAmount,
+          shipping_address: noteWithVariants,
           status: 'shipment',
         },
-      ])
-
-      if (error) {
-        const fallbackPayload = {
+        {
           user_id: session.user.id,
           merchant_id: targetMerchantId || null,
           product_id: product.id,
           product_name: product.name,
           quantity,
           total_amount: totalAmount,
-          shipping_address: shippingAddress.trim(),
           status: 'shipment',
+        },
+        {
+          user_id: session.user.id,
+          merchant_id: targetMerchantId || null,
+          product_id: product.id,
+          quantity,
+          total_price: totalAmount,
+          status: 'shipment',
+        },
+        {
+          user_id: session.user.id,
+          merchant_id: targetMerchantId || null,
+          product_id: product.id,
+          quantity,
+          status: 'shipment',
+        },
+        {
+          user_id: session.user.id,
+          status: 'shipment',
+        },
+      ]
+
+      let insertedOk = false
+      let lastErrorMsg = 'Failed to place order.'
+
+      for (const payload of candidatePayloads) {
+        const { error } = await supabase.from('orders').insert([payload])
+        if (!error) {
+          insertedOk = true
+          break
         }
-        const retry = await supabase.from('orders').insert([fallbackPayload])
-        if (retry.error) {
-          const minimalRetry = await supabase.from('orders').insert([
-            {
-              user_id: session.user.id,
-              status: 'shipment',
-              total_amount: totalAmount,
-            },
-          ])
-          if (minimalRetry.error) throw minimalRetry.error
-        }
+        lastErrorMsg = error.message || lastErrorMsg
       }
 
-      setStatusMessage('Order placed successfully!')
+      if (!insertedOk) {
+        throw new Error(lastErrorMsg)
+      }
+
+      showNotice('Order placed successfully!', false)
       setTimeout(() => {
         setShowBuySheet(false)
         setStatusMessage('')
@@ -364,7 +420,7 @@ function BuyerShopProductDetailContent({
         setShippingAddress('')
       }, 1200)
     } catch (err: any) {
-      setStatusMessage(err.message || 'Failed to place order.')
+      showNotice(err?.message || 'Failed to place order.', true)
     } finally {
       setSubmittingOrder(false)
     }
@@ -488,7 +544,7 @@ function BuyerShopProductDetailContent({
 
         <div
           onClick={() => {
-            setStatusMessage('')
+            showNotice('', false)
             setShowBuySheet(true)
           }}
           className="px-3.5 py-3 flex items-center justify-between cursor-pointer hover:bg-gray-50"
@@ -545,8 +601,12 @@ function BuyerShopProductDetailContent({
 
       {/* Toast Message */}
       {statusMessage && !showBuySheet && (
-        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 max-w-md w-[90%] bg-emerald-700 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg flex items-center justify-center gap-1.5 z-50">
-          <CheckCircle2 size={15} />
+        <div
+          className={`fixed bottom-16 left-1/2 -translate-x-1/2 max-w-md w-[90%] text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg flex items-center justify-center gap-1.5 z-50 ${
+            isErrorMessage ? 'bg-red-600' : 'bg-emerald-700'
+          }`}
+        >
+          {isErrorMessage ? <AlertCircle size={15} /> : <CheckCircle2 size={15} />}
           <span>{statusMessage}</span>
         </div>
       )}
@@ -591,7 +651,7 @@ function BuyerShopProductDetailContent({
           <button
             type="button"
             onClick={() => {
-              setStatusMessage('')
+              showNotice('', false)
               setShowBuySheet(true)
             }}
             className="flex-1 bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-bold py-2.5 transition cursor-pointer"
@@ -722,8 +782,14 @@ function BuyerShopProductDetailContent({
             </div>
 
             {statusMessage && (
-              <div className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-2 rounded-lg flex items-center gap-1.5">
-                <CheckCircle2 size={14} />
+              <div
+                className={`text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 ${
+                  isErrorMessage
+                    ? 'text-red-700 bg-red-50'
+                    : 'text-emerald-700 bg-emerald-50'
+                }`}
+              >
+                {isErrorMessage ? <AlertCircle size={14} /> : <CheckCircle2 size={14} />}
                 <span>{statusMessage}</span>
               </div>
             )}
