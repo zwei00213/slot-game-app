@@ -3,7 +3,10 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
-import { ChevronLeft, Image as ImageIcon, Loader2, CheckCircle2, Clock } from 'lucide-react'
+import { ChevronLeft, Image as ImageIcon, Loader2, CheckCircle2, Clock, AlertCircle } from 'lucide-react'
+
+// Admin သတ်မှတ်ထားသော သီးသန့် Invitation Code
+const ADMIN_INVITATION_CODE = 'AMZ1994'
 
 export default function ApplyMerchantPage() {
   const router = useRouter()
@@ -31,6 +34,7 @@ export default function ApplyMerchantPage() {
   const [uploadingField, setUploadingField] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [message, setMessage] = useState('')
+  const [isError, setIsError] = useState(false)
 
   useEffect(() => {
     const loadData = async () => {
@@ -85,6 +89,7 @@ export default function ApplyMerchantPage() {
     onPreview(localUrl)
     setUploadingField(fieldKey)
     setMessage('')
+    setIsError(false)
 
     try {
       const ext = file.name.split('.').pop() || 'jpg'
@@ -101,6 +106,7 @@ export default function ApplyMerchantPage() {
       const { data } = supabase.storage.from(bucket).getPublicUrl(path)
       onUploaded(data.publicUrl)
     } catch (err: any) {
+      setIsError(true)
       setMessage('ပုံတင်ရာတွင် အမှားရှိနေပါသည်: ' + (err.message || 'Upload failed'))
     } finally {
       setUploadingField(null)
@@ -112,12 +118,26 @@ export default function ApplyMerchantPage() {
     if (!userId) return
 
     if (!businessName.trim() || !contact.trim() || !idNumber.trim() || !merchantClassification.trim() || !address.trim()) {
+      setIsError(true)
       setMessage('လိုအပ်သော အချက်အလက်များကို ပြည့်စုံစွာ ဖြည့်သွင်းပါ။')
+      return
+    }
+
+    if (!invitationCode.trim()) {
+      setIsError(true)
+      setMessage('Admin Invitation Code ထည့်သွင်းရန် လိုအပ်ပါသည်။')
+      return
+    }
+
+    if (invitationCode.trim().toUpperCase() !== ADMIN_INVITATION_CODE.toUpperCase()) {
+      setIsError(true)
+      setMessage('Invitation Code မှားယွင်းနေပါသည်။ Admin ပေးထားသော ကုတ်အမှန်ကိုသာ ထည့်သွင်းပါ။')
       return
     }
 
     setSubmitting(true)
     setMessage('')
+    setIsError(false)
 
     try {
       const payload = {
@@ -126,7 +146,7 @@ export default function ApplyMerchantPage() {
         business_name: businessName.trim(),
         contact: contact.trim(),
         id_number: idNumber.trim(),
-        invitation_code: invitationCode.trim() || null,
+        invitation_code: invitationCode.trim().toUpperCase(),
         id_card_front_url: idFrontUrl || null,
         id_card_back_url: idBackUrl || null,
         merchant_classification: merchantClassification.trim(),
@@ -154,8 +174,10 @@ export default function ApplyMerchantPage() {
         setExistingApp(data)
       }
 
-      setMessage('လျှောက်လွှာ တင်သွင်းပြီးပါပြီ။ Admin အတည်ပြုပြီးမှ Verified အဖြစ် ပြောင်းလဲပါမည်။')
+      setIsError(false)
+      setMessage('လျှောက်လွှာ တင်သွင်းပြီးပါပြီ။ Admin အတည်ပြုပြီးမှ Verified ဖြစ်ပြီး Wholesale ကို အသုံးပြုနိုင်ပါမည်။')
     } catch (err: any) {
+      setIsError(true)
       setMessage('တင်သွင်းရာတွင် အမှားရှိနေပါသည်: ' + (err.message || 'Submit failed'))
     } finally {
       setSubmitting(false)
@@ -249,13 +271,13 @@ export default function ApplyMerchantPage() {
         </div>
 
         <div className="px-4 py-4 flex items-center gap-4">
-          <label className="w-28 font-bold text-gray-900 shrink-0">Invitation code</label>
+          <label className="w-28 font-bold text-gray-900 shrink-0">Invitation code *</label>
           <input
             type="text"
             value={invitationCode}
             onChange={(e) => setInvitationCode(e.target.value)}
-            placeholder="Please enter the invitation code"
-            className="flex-1 bg-transparent text-gray-800 placeholder-gray-300 focus:outline-none"
+            placeholder="Enter Admin invitation code"
+            className="flex-1 bg-transparent text-gray-800 placeholder-gray-300 focus:outline-none font-mono"
           />
         </div>
 
@@ -348,8 +370,13 @@ export default function ApplyMerchantPage() {
         </div>
 
         {message && (
-          <div className="px-4 py-3 text-xs font-medium text-emerald-700 bg-emerald-50/70">
-            {message}
+          <div
+            className={`px-4 py-3 text-xs font-medium flex items-center gap-2 ${
+              isError ? 'text-red-600 bg-red-50' : 'text-emerald-700 bg-emerald-50/70'
+            }`}
+          >
+            {isError && <AlertCircle size={15} className="shrink-0" />}
+            <span>{message}</span>
           </div>
         )}
 
