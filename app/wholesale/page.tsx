@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { Search, Check, Plus, Home, Grid, ShoppingBag, User, Lock, FileCheck2, Clock, Loader2 } from 'lucide-react'
+import { Search, Check, Plus, Home, Grid, ShoppingBag, User, Lock, FileCheck2, Clock } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import Link from 'next/link'
 
@@ -16,6 +16,8 @@ interface Product {
   product_no?: string
 }
 
+const CATEGORIES = ['All', 'digital', 'accessories', "Women's", 'shoes', 'Baby & Kids']
+
 export default function WholesalePage() {
   const router = useRouter()
   const [products, setProducts] = useState<Product[]>([])
@@ -27,65 +29,68 @@ export default function WholesalePage() {
   const [merchantStatus, setMerchantStatus] = useState<string | null>(null)
   const [checkingAccess, setCheckingAccess] = useState(true)
 
-  const categories = ['All', 'digital', 'accessories', "Women's", 'shoes', 'Baby & Kids']
-
   useEffect(() => {
     let isMounted = true
     let channel: ReturnType<typeof supabase.channel> | null = null
 
-    const fetchMerchantStatus = async (uid: string) => {
-      const { data: appRow } = await supabase
-        .from('merchant_applications')
-        .select('status')
-        .eq('user_id', uid)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle()
-
-      if (!isMounted) return
-      const st = appRow?.status || null
-      setMerchantStatus(st)
-      setIsApprovedMerchant(st === 'approved')
-    }
-
     async function initData() {
       const { data: { session } } = await supabase.auth.getSession()
       if (!session?.user) {
-        if (isMounted) router.push('/login')
+        if (isMounted) router.replace('/login')
         return
       }
 
       const uid = session.user.id
       if (isMounted) setUserId(uid)
 
-      await fetchMerchantStatus(uid)
+      // ၃ ခုလုံးကို တစ်ပြိုင်နက် (Parallel) အမြန်ဆွဲထုတ်ခြင်း
+      const [appRes, prodRes, listedRes] = await Promise.all([
+        supabase
+          .from('merchant_applications')
+          .select('status')
+          .eq('user_id', uid)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        supabase
+          .from('products')
+          .select('id, name, cost, price, image_url, category, product_no')
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('user_products')
+          .select('product_id')
+          .eq('user_id', uid),
+      ])
 
-      const { data: prodData } = await supabase.from('products').select('*')
-      if (prodData && isMounted) setProducts(prodData)
+      if (!isMounted) return
 
-      const { data: listedData } = await supabase
-        .from('user_products')
-        .select('product_id')
-        .eq('user_id', uid)
+      const st = appRes.data?.status || null
+      setMerchantStatus(st)
+      setIsApprovedMerchant(st === 'approved')
 
-      if (listedData && isMounted) {
-        setListedProductIds(new Set(listedData.map((item) => item.product_id)))
+      if (prodRes.data) setProducts(prodRes.data)
+      if (listedRes.data) {
+        setListedProductIds(new Set(listedRes.data.map((item) => item.product_id)))
       }
 
-      if (isMounted) setCheckingAccess(false)
+      setCheckingAccess(false)
 
       channel = supabase
         .channel(`wholesale-merchant-watch-${uid}`)
         .on(
           'postgres_changes',
           {
-            event: '*',
+            event: 'UPDATE',
             schema: 'public',
             table: 'merchant_applications',
             filter: `user_id=eq.${uid}`,
           },
-          async () => {
-            await fetchMerchantStatus(uid)
+          (payload: any) => {
+            const nextStatus = payload?.new?.status || null
+            if (isMounted) {
+              setMerchantStatus(nextStatus)
+              setIsApprovedMerchant(nextStatus === 'approved')
+            }
           }
         )
         .subscribe()
@@ -101,30 +106,43 @@ export default function WholesalePage() {
     }
   }, [router])
 
-  const handleListToStore = async (productId: string) => {
+  // နှိပ်လိုက်တာနဲ့ ချက်ချင်း Smooth ဖြစ်အောင် Optimistic Update သုံးထားသည်
+  const handleListToStore = useCallback(async (productId: string) => {
     if (!userId || !isApprovedMerchant || listedProductIds.has(productId)) return
+
+    setListedProductIds((prev) => {
+      const next = new Set(prev)
+      next.add(productId)
+      return next
+    })
 
     const { error } = await supabase
       .from('user_products')
       .insert({ user_id: userId, product_id: productId })
 
-    if (!error) {
-      setListedProductIds((prev) => new Set(prev).add(productId))
+    if (error) {
+      setListedProductIds((prev) => {
+        const rollback = new Set(prev)
+        rollback.delete(productId)
+        return rollback
+      })
     }
-  }
+  }, [userId, isApprovedMerchant, listedProductIds])
 
-  const filteredProducts = products.filter((p) => {
-    const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase())
-    const matchesCategory =
-      selectedCategory === 'All' ||
-      p.category?.toLowerCase() === selectedCategory.toLowerCase()
-    return matchesSearch && matchesCategory
-  })
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    const cat = selectedCategory.toLowerCase()
+    return products.filter((p) => {
+      const matchesSearch = !q || p.name.toLowerCase().includes(q)
+      const matchesCategory = cat === 'all' || p.category?.toLowerCase() === cat
+      return matchesSearch && matchesCategory
+    })
+  }, [products, searchQuery, selectedCategory])
 
   return (
     <div className="min-h-screen bg-gray-100 pb-24 max-w-md mx-auto font-sans shadow-xl flex flex-col">
       {/* Top Header with Search */}
-      <div className="bg-white px-4 py-3 sticky top-0 z-20 border-b border-gray-200 shadow-sm">
+      <div className="bg-white px-4 py-3 sticky top-0 z-20 border-b border-gray-200">
         <div className="relative">
           <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">
             <Search size={16} />
@@ -141,16 +159,16 @@ export default function WholesalePage() {
 
         {/* Categories Horizontal Scroll */}
         <div className="flex gap-2 overflow-x-auto pt-3 pb-1 no-scrollbar">
-          {categories.map((cat) => (
+          {CATEGORIES.map((cat) => (
             <button
               key={cat}
               type="button"
               disabled={!isApprovedMerchant}
               onClick={() => setSelectedCategory(cat)}
-              className={`text-xs px-3.5 py-1.5 rounded-full whitespace-nowrap transition ${
+              className={`text-xs px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors ${
                 selectedCategory === cat
-                  ? 'bg-[#389e0d] text-white font-medium shadow-sm'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  ? 'bg-[#389e0d] text-white font-medium'
+                  : 'bg-gray-100 text-gray-600 active:bg-gray-200'
               } disabled:opacity-60`}
             >
               {cat}
@@ -161,9 +179,17 @@ export default function WholesalePage() {
 
       {/* Main Content */}
       {checkingAccess ? (
-        <div className="flex-1 flex items-center justify-center py-20 text-emerald-600 text-xs font-semibold gap-2">
-          <Loader2 size={18} className="animate-spin" />
-          <span>Checking merchant verification...</span>
+        <div className="p-3 space-y-3 flex-1">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <div key={n} className="bg-white rounded-2xl p-3 flex gap-3 items-center animate-pulse">
+              <div className="w-24 h-24 bg-gray-200 rounded-xl shrink-0" />
+              <div className="flex-1 space-y-2">
+                <div className="h-3.5 bg-gray-200 rounded w-3/4" />
+                <div className="h-3 bg-gray-100 rounded w-1/3" />
+                <div className="h-6 bg-gray-200 rounded-full w-24 mt-3 ml-auto" />
+              </div>
+            </div>
+          ))}
         </div>
       ) : !isApprovedMerchant ? (
         <div className="p-5 flex-1 flex items-center justify-center">
@@ -203,7 +229,7 @@ export default function WholesalePage() {
           </div>
         </div>
       ) : (
-        <div className="p-3 space-y-3 flex-1 overflow-y-auto">
+        <div className="p-3 space-y-3 flex-1">
           {filteredProducts.length === 0 ? (
             <div className="text-center py-12 text-xs text-gray-400">
               No wholesale products found.
@@ -218,23 +244,26 @@ export default function WholesalePage() {
               return (
                 <div
                   key={item.id}
-                  className="bg-white rounded-2xl p-3 shadow-sm border border-gray-100 flex gap-3 items-center"
+                  style={{ contentVisibility: 'auto', containIntrinsicSize: '120px' }}
+                  className="bg-white rounded-2xl p-3 border border-gray-100 flex gap-3 items-center"
                 >
-                  <Link href={`/products/${item.id}`} className="w-24 h-24 bg-gray-100 rounded-xl overflow-hidden shrink-0 block hover:opacity-90 transition">
+                  <Link href={`/products/${item.id}`} prefetch={true} className="w-24 h-24 bg-gray-100 rounded-xl overflow-hidden shrink-0 block">
                     <img
                       src={
                         item.image_url ||
                         'https://images.unsplash.com/photo-1523275335684-37898b6baf30'
                       }
                       alt={item.name}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover"
                     />
                   </Link>
 
-                  <div className="flex-1 flex flex-col justify-between">
+                  <div className="flex-1 flex flex-col justify-between min-w-0">
                     <div>
-                      <Link href={`/products/${item.id}`}>
-                        <h4 className="text-xs font-bold text-gray-800 line-clamp-2 hover:text-emerald-600 transition">
+                      <Link href={`/products/${item.id}`} prefetch={true}>
+                        <h4 className="text-xs font-bold text-gray-800 line-clamp-2">
                           {item.name}
                         </h4>
                       </Link>
@@ -260,10 +289,10 @@ export default function WholesalePage() {
                         type="button"
                         onClick={() => handleListToStore(item.id)}
                         disabled={isListed}
-                        className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 transition shadow-sm ${
+                        className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 transition-transform active:scale-95 ${
                           isListed
                             ? 'bg-red-600 text-white cursor-not-allowed'
-                            : 'bg-[#389e0d] hover:bg-emerald-700 text-white'
+                            : 'bg-[#389e0d] text-white'
                         }`}
                       >
                         {isListed ? (
@@ -287,19 +316,19 @@ export default function WholesalePage() {
 
       {/* Bottom Navigation Bar */}
       <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t border-gray-200 flex justify-around py-2.5 z-50 text-[10px] text-gray-500">
-        <Link href="/" className="flex flex-col items-center hover:text-emerald-600">
+        <Link href="/" prefetch={true} className="flex flex-col items-center">
           <Home size={20} />
           <span className="mt-0.5">Home</span>
         </Link>
-        <Link href="/wholesale" className="flex flex-col items-center text-[#389e0d]">
+        <Link href="/wholesale" prefetch={true} className="flex flex-col items-center text-[#389e0d]">
           <Grid size={20} />
           <span className="mt-0.5">Classification</span>
         </Link>
-        <Link href="/cart" className="flex flex-col items-center hover:text-emerald-600">
+        <Link href="/cart" prefetch={true} className="flex flex-col items-center">
           <ShoppingBag size={20} />
           <span className="mt-0.5">Cart</span>
         </Link>
-        <Link href="/mine" className="flex flex-col items-center hover:text-emerald-600">
+        <Link href="/mine" prefetch={true} className="flex flex-col items-center">
           <User size={20} />
           <span className="mt-0.5">Mine</span>
         </Link>
