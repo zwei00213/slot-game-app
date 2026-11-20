@@ -78,8 +78,23 @@ function MerchantBuyerChatContent() {
   )
   const [text, setText] = useState('')
   const [imagePreview, setImagePreview] = useState<string>('')
+  const [viewerImage, setViewerImage] = useState<{
+    url: string
+    caption?: string
+  } | null>(null)
   const [sending, setSending] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!viewerImage) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setViewerImage(null)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [viewerImage])
 
   const getReadStorageKey = (uid: string) => `read_chat_msg_ids_${uid}`
 
@@ -858,11 +873,23 @@ function MerchantBuyerChatContent() {
                       }`}
                     >
                       {m.image_url && (
-                        <img
-                          src={m.image_url}
-                          alt="Chat attachment"
-                          className="rounded-xl max-h-60 w-auto object-contain bg-black/5"
-                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setViewerImage({
+                              url: m.image_url!,
+                              caption: m.message,
+                            })
+                          }
+                          className="block text-left cursor-pointer group focus:outline-none"
+                          aria-label="View full photo"
+                        >
+                          <img
+                            src={m.image_url}
+                            alt="Chat attachment"
+                            className="rounded-xl max-h-60 w-auto object-contain bg-black/5 group-hover:opacity-95 transition"
+                          />
+                        </button>
                       )}
                       {m.message && <p>{m.message}</p>}
                     </div>
@@ -958,6 +985,44 @@ function MerchantBuyerChatContent() {
             </button>
           </div>
         </>
+      )}
+
+      {/* Full-Screen Photo Lightbox with Top-Left Back Arrow */}
+      {viewerImage && (
+        <div
+          className="fixed inset-0 z-50 bg-black/95 flex flex-col"
+          onClick={() => setViewerImage(null)}
+        >
+          <div
+            className="flex items-center justify-between px-4 py-3 bg-black/70 text-white shrink-0"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setViewerImage(null)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition cursor-pointer"
+              aria-label="Back from photo"
+            >
+              <ChevronLeft size={20} />
+              <span>Back</span>
+            </button>
+
+            {viewerImage.caption && (
+              <p className="text-xs text-gray-200 truncate max-w-[65%]">
+                {viewerImage.caption}
+              </p>
+            )}
+          </div>
+
+          <div className="flex-1 flex items-center justify-center p-4 overflow-auto">
+            <img
+              src={viewerImage.url}
+              alt={viewerImage.caption || 'Full size chat photo'}
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-full max-w-full object-contain rounded-lg shadow-2xl"
+            />
+          </div>
+        </div>
       )}
     </div>
   )
