@@ -124,7 +124,7 @@ export default function MasterAdminControlPage() {
     }
   }, [])
 
-  // Realtime INSERT Event ကို State ထဲ ချက်ချင်း ထည့်ပေးသည့်နေရာ
+  // Realtime INSERT & table changes subscription
   useEffect(() => {
     if (!isAuthenticated) return
 
@@ -135,13 +135,19 @@ export default function MasterAdminControlPage() {
         { event: 'INSERT', schema: 'public', table: 'support_messages' },
         (payload: any) => {
           const newRow = payload?.new
-          if (newRow) {
-            setMessages((prev: any[]) => {
-              if (prev.some((m: any) => String(m.id) === String(newRow.id))) {
-                return prev
-              }
-              return [...prev, newRow]
-            })
+          if (!newRow) return
+
+          setMessages((prev: any[]) => {
+            if (newRow.id && prev.some((m: any) => String(m.id) === String(newRow.id))) {
+              return prev
+            }
+            return [...prev, newRow]
+          })
+
+          const partnerId = getMessagePartnerId(newRow)
+          if (partnerId && normalizeId(newRow.sender) !== 'admin') {
+            setHiddenChatUserIds((prev) => prev.filter((id) => id !== partnerId))
+            setSelectedUserId((prevSelected) => prevSelected || partnerId)
           }
         }
       )
@@ -202,6 +208,15 @@ export default function MasterAdminControlPage() {
     return () => {
       supabase.removeChannel(channel)
     }
+  }, [isAuthenticated])
+
+  // Fast silent sync fallback every 2 seconds
+  useEffect(() => {
+    if (!isAuthenticated) return
+    const timer = setInterval(() => {
+      fetchAllData(undefined, true)
+    }, 2000)
+    return () => clearInterval(timer)
   }, [isAuthenticated])
 
   useEffect(() => {
