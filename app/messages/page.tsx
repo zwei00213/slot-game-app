@@ -44,6 +44,14 @@ interface ThreadSummary {
 }
 
 const CHAT_TABLES = ['chat_messages', 'messages'] as const
+const MESSAGE_TTL_MS = 24 * 60 * 60 * 1000 // 24 hours
+
+function isWithin24Hours(createdAt?: string): boolean {
+  if (!createdAt) return true
+  const ts = Date.parse(String(createdAt))
+  if (Number.isNaN(ts)) return true
+  return Date.now() - ts < MESSAGE_TTL_MS
+}
 
 function MerchantBuyerChatContent() {
   const router = useRouter()
@@ -121,6 +129,47 @@ function MerchantBuyerChatContent() {
     const bPart = bId || 'default_buyer'
     return `peer_chat_${mPart}_${bPart}_${oId || 'general'}`
   }
+
+  const pruneExpiredLocalMessages = useCallback(() => {
+    try {
+      const keysToRemove: string[] = []
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i)
+        if (k && k.startsWith('peer_chat_')) {
+          const parsed: ChatMessage[] = JSON.parse(
+            localStorage.getItem(k) || '[]'
+          )
+          if (Array.isArray(parsed)) {
+            const valid = parsed.filter(
+              (m) => m && isWithin24Hours(m.created_at)
+            )
+            if (valid.length === 0) {
+              keysToRemove.push(k)
+            } else if (valid.length !== parsed.length) {
+              localStorage.setItem(k, JSON.stringify(valid))
+            }
+          }
+        }
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k))
+    } catch {
+      // ignore storage error
+    }
+  }, [])
+
+  const deleteExpiredDbMessages = useCallback(
+    async (preferredTable?: string | null) => {
+      const cutoffIso = new Date(Date.now() - MESSAGE_TTL_MS).toISOString()
+      const tablesToTry = preferredTable
+        ? [preferredTable, ...CHAT_TABLES.filter((t) => t !== preferredTable)]
+        : [...CHAT_TABLES]
+
+      for (const tbl of tablesToTry) {
+        await supabase.from(tbl).delete().lt('created_at', cutoffIso)
+      }
+    },
+    []
+  )
 
   const parseMessageAndImage = (rawVal: any, rowObj: any) => {
     const imgFromRow =
@@ -206,6 +255,9 @@ function MerchantBuyerChatContent() {
 
   const loadAllUserMessages = useCallback(
     async (uid: string, preferredTable?: string | null) => {
+      pruneExpiredLocalMessages()
+      await deleteExpiredDbMessages(preferredTable)
+
       let combined: ChatMessage[] = []
 
       const tablesToTry = preferredTable
@@ -225,6 +277,7 @@ function MerchantBuyerChatContent() {
             .map((r) => normalizeDbRow(r, '', ''))
             .filter((item): item is ChatMessage => {
               if (!item) return false
+              if (!isWithin24Hours(item.created_at)) return false
               return (
                 item.merchant_id === uid ||
                 item.buyer_id === uid ||
@@ -247,6 +300,7 @@ function MerchantBuyerChatContent() {
               parsed.forEach((m) => {
                 if (
                   m &&
+                  isWithin24Hours(m.created_at) &&
                   (m.merchant_id === uid ||
                     m.buyer_id === uid ||
                     m.sender_id === uid)
@@ -263,7 +317,9 @@ function MerchantBuyerChatContent() {
 
       const uniqueMap = new Map<string, ChatMessage>()
       for (const item of combined) {
-        if (item?.id) uniqueMap.set(item.id, item)
+        if (item?.id && isWithin24Hours(item.created_at)) {
+          uniqueMap.set(item.id, item)
+        }
       }
 
       const sorted = Array.from(uniqueMap.values()).sort((a, b) =>
@@ -271,7 +327,7 @@ function MerchantBuyerChatContent() {
       )
       setAllMessages(sorted)
     },
-    []
+    [pruneExpiredLocalMessages, deleteExpiredDbMessages]
   )
 
   useEffect(() => {
@@ -383,6 +439,8 @@ function MerchantBuyerChatContent() {
 
   const doesMessageBelongToActiveThread = useCallback(
     (m: ChatMessage): boolean => {
+      if (!isWithin24Hours(m.created_at)) return false
+
       const msgMerchant = String(m.merchant_id || '').trim()
       const msgBuyer = String(m.buyer_id || '').trim()
       const msgSender = String(m.sender_id || '').trim()
@@ -419,6 +477,8 @@ function MerchantBuyerChatContent() {
   const threadSummaries: ThreadSummary[] = (() => {
     const map = new Map<string, ThreadSummary>()
     for (const m of allMessages) {
+      if (!isWithin24Hours(m.created_at)) continue
+
       const mId = String(m.merchant_id || '').trim()
       const bId = String(m.buyer_id || '').trim()
       const peerIsMerchant = Boolean(mId && mId !== currentUserId)
@@ -509,9 +569,9 @@ function MerchantBuyerChatContent() {
   const headerSubtitle =
     activePeerId && activePeerId !== currentUserId
       ? isCurrentUserMerchant
-        ? 'Direct Merchant - Buyer Chat'
-        : 'Direct Buyer - Merchant Chat'
-      : `${threadSummaries.length} conversation(s)`
+        ? 'Direct Merchant - Buyer Chat (24h auto-delete)'
+        : 'Direct Buyer - Merchant Chat (24h auto-delete)'
+      : `${threadSummaries.length} conversation(s) • Auto-delete 24h`
 
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -722,8 +782,7 @@ function MerchantBuyerChatContent() {
         <div className="flex-1 p-3 space-y-2.5 overflow-y-auto">
           {threadSummaries.length === 0 ? (
             <div className="bg-white rounded-2xl p-6 text-center text-xs text-gray-400 border border-gray-100 shadow-sm">
-              No message records yet. Messages from any buyer or merchant will
-              appear here.
+              No message records within the last 24 hours.
             </div>
           ) : (
             threadSummaries.map((t) => (
@@ -773,7 +832,8 @@ function MerchantBuyerChatContent() {
           <div className="flex-1 p-4 space-y-3 overflow-y-auto">
             {activeThreadMessages.length === 0 ? (
               <div className="bg-white rounded-2xl p-6 text-center text-xs text-gray-400 border border-gray-100 shadow-sm">
-                Send a message or photo directly to {headerTitle}.
+                Send a message or photo directly to {headerTitle}. Messages are
+                auto-deleted after 24 hours.
               </div>
             ) : (
               activeThreadMessages.map((m) => {
