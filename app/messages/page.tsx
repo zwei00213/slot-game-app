@@ -40,6 +40,7 @@ interface ThreadSummary {
   lastMessage: string
   lastTime: string
   unreadCount: number
+  messageIds: string[]
 }
 
 const CHAT_TABLES = ['chat_messages', 'messages'] as const
@@ -63,6 +64,7 @@ function MerchantBuyerChatContent() {
   const [selectedProduct, setSelectedProduct] = useState<string>(paramProduct)
   const [activeTable, setActiveTable] = useState<string | null>(null)
   const [allMessages, setAllMessages] = useState<ChatMessage[]>([])
+  const [readMsgIds, setReadMsgIds] = useState<Set<string>>(new Set())
   const [showThreadList, setShowThreadList] = useState<boolean>(
     !paramMerchantId && !paramBuyerId && !paramOrderId
   )
@@ -70,6 +72,49 @@ function MerchantBuyerChatContent() {
   const [imagePreview, setImagePreview] = useState<string>('')
   const [sending, setSending] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+
+  const getReadStorageKey = (uid: string) => `read_chat_msg_ids_${uid}`
+
+  const loadReadIds = useCallback((uid: string): Set<string> => {
+    if (!uid) return new Set()
+    try {
+      const parsed = JSON.parse(
+        localStorage.getItem(getReadStorageKey(uid)) || '[]'
+      )
+      if (Array.isArray(parsed)) {
+        return new Set(parsed.map((x) => String(x)))
+      }
+    } catch {
+      // ignore storage error
+    }
+    return new Set()
+  }, [])
+
+  const markMessageIdsAsRead = useCallback(
+    (uid: string, ids: string[]) => {
+      if (!uid || ids.length === 0) return
+      setReadMsgIds((prev) => {
+        const next = new Set(prev)
+        ids.forEach((id) => {
+          if (id) next.add(String(id))
+        })
+        try {
+          localStorage.setItem(
+            getReadStorageKey(uid),
+            JSON.stringify(Array.from(next))
+          )
+          localStorage.setItem(
+            `chat_last_seen_${uid}`,
+            new Date().toISOString()
+          )
+        } catch {
+          // ignore storage error
+        }
+        return next
+      })
+    },
+    []
+  )
 
   const getThreadStorageKey = (mId: string, bId: string, oId: string) => {
     const mPart = mId || 'default_merchant'
@@ -191,7 +236,6 @@ function MerchantBuyerChatContent() {
         }
       }
 
-      // Local storage peer chat threads
       try {
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i)
@@ -246,6 +290,7 @@ function MerchantBuyerChatContent() {
       }
       if (!isMounted) return
       setCurrentUserId(uid)
+      setReadMsgIds(loadReadIds(uid))
 
       let mId = paramMerchantId
       let bId = paramBuyerId
@@ -333,9 +378,9 @@ function MerchantBuyerChatContent() {
     selectedProduct,
     router,
     loadAllUserMessages,
+    loadReadIds,
   ])
 
-  // မက်ဆေ့ပို့သူ/ဆက်သွယ်သူအလိုက် Conversation မှတ်တမ်းစာရင်း (၂ ယောက်ရှိရင် ၂ ယောက်စာ ပြပေးမည်)
   const threadSummaries: ThreadSummary[] = (() => {
     const map = new Map<string, ThreadSummary>()
     for (const m of allMessages) {
@@ -352,7 +397,11 @@ function MerchantBuyerChatContent() {
         : 'buyer'
       const threadKey = `${peerRole}_${peerId}_${m.order_id || 'all'}`
 
-      const isIncoming = m.sender_id && m.sender_id !== currentUserId
+      const isIncoming =
+        Boolean(m.sender_id) &&
+        m.sender_id !== currentUserId &&
+        !readMsgIds.has(String(m.id))
+
       const existing = map.get(threadKey)
 
       if (!existing) {
@@ -367,6 +416,7 @@ function MerchantBuyerChatContent() {
           lastMessage: m.image_url && !m.message ? '[Photo]' : m.message,
           lastTime: m.created_at,
           unreadCount: isIncoming ? 1 : 0,
+          messageIds: [String(m.id)],
         })
       } else {
         existing.lastMessage =
@@ -375,6 +425,7 @@ function MerchantBuyerChatContent() {
         if (m.product_name) existing.productName = m.product_name
         if (m.order_id) existing.orderId = m.order_id
         if (isIncoming) existing.unreadCount += 1
+        existing.messageIds.push(String(m.id))
       }
     }
 
@@ -383,7 +434,45 @@ function MerchantBuyerChatContent() {
     )
   })()
 
-  // လက်ရှိ ရွေးထားသော Conversation မက်ဆေ့များ
+  // လက်ရှိ ရွေးထားသော Conversation ထဲ ဝင်ကြည့်လိုက်တာနဲ့ incoming message များကို read အဖြစ် ချက်ချင်းမှတ်သားခြင်း
+  useEffect(() => {
+    if (!currentUserId || showThreadList || allMessages.length === 0) return
+
+    const matchingIds = allMessages
+      .filter((m) => {
+        const matchMerchant =
+          !resolvedMerchantId ||
+          !m.merchant_id ||
+          m.merchant_id === resolvedMerchantId
+        const matchBuyer =
+          !resolvedBuyerId ||
+          resolvedBuyerId === resolvedMerchantId ||
+          !m.buyer_id ||
+          m.buyer_id === resolvedBuyerId ||
+          m.sender_id === resolvedBuyerId
+        const matchOrder =
+          !selectedOrderId ||
+          !m.order_id ||
+          String(m.order_id) === String(selectedOrderId)
+        return matchMerchant && matchBuyer && matchOrder
+      })
+      .map((m) => String(m.id))
+      .filter((id) => Boolean(id) && !readMsgIds.has(id))
+
+    if (matchingIds.length > 0) {
+      markMessageIdsAsRead(currentUserId, matchingIds)
+    }
+  }, [
+    currentUserId,
+    showThreadList,
+    allMessages,
+    resolvedMerchantId,
+    resolvedBuyerId,
+    selectedOrderId,
+    readMsgIds,
+    markMessageIdsAsRead,
+  ])
+
   const activeThreadMessages = allMessages.filter((m) => {
     const matchMerchant =
       !resolvedMerchantId ||
@@ -521,6 +610,7 @@ function MerchantBuyerChatContent() {
       }
 
       setAllMessages((prev) => [...prev, newMsg])
+      markMessageIdsAsRead(currentUserId, [newMsg.id])
       setText('')
       setImagePreview('')
 
@@ -556,6 +646,9 @@ function MerchantBuyerChatContent() {
   }
 
   const handleSelectThread = (thread: ThreadSummary) => {
+    if (currentUserId && thread.messageIds.length > 0) {
+      markMessageIdsAsRead(currentUserId, thread.messageIds)
+    }
     setResolvedMerchantId(thread.merchantId)
     setResolvedBuyerId(thread.buyerId)
     setSelectedOrderId(thread.orderId || '')
@@ -620,7 +713,7 @@ function MerchantBuyerChatContent() {
         </div>
       )}
 
-      {/* Thread List View (မက်ဆေ့ပို့သူအလိုက် မှတ်တမ်းစာရင်း) */}
+      {/* Thread List View */}
       {showThreadList ? (
         <div className="flex-1 p-3 space-y-2.5 overflow-y-auto">
           {threadSummaries.length === 0 ? (
