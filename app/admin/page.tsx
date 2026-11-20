@@ -124,35 +124,80 @@ export default function MasterAdminControlPage() {
     }
   }, [])
 
+  // Realtime INSERT Event ကို State ထဲ ချက်ချင်း ထည့်ပေးသည့်နေရာ
   useEffect(() => {
     if (!isAuthenticated) return
 
-    const realtimeTables = [
-      'support_messages',
-      'transactions',
-      'withdrawals',
-      'wallets',
-      'store_stats',
-      'profiles',
-      'user_products',
-      'seller_products',
-      'orders',
-      'merchant_applications',
-    ]
-
-    const channel = supabase.channel('admin-realtime-auto-sync')
-
-    realtimeTables.forEach((tbl) => {
-      channel.on(
+    const channel = supabase
+      .channel('admin-realtime-auto-sync')
+      .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: tbl },
-        () => {
-          fetchAllData()
+        { event: 'INSERT', schema: 'public', table: 'support_messages' },
+        (payload: any) => {
+          const newRow = payload?.new
+          if (newRow) {
+            setMessages((prev: any[]) => {
+              if (prev.some((m: any) => String(m.id) === String(newRow.id))) {
+                return prev
+              }
+              return [...prev, newRow]
+            })
+          }
         }
       )
-    })
-
-    channel.subscribe()
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'support_messages' },
+        () => {
+          fetchAllData(undefined, true)
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'transactions' },
+        () => fetchAllData(undefined, true)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'withdrawals' },
+        () => fetchAllData(undefined, true)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'wallets' },
+        () => fetchAllData(undefined, true)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'store_stats' },
+        () => fetchAllData(undefined, true)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'profiles' },
+        () => fetchAllData(undefined, true)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'user_products' },
+        () => fetchAllData(undefined, true)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'seller_products' },
+        () => fetchAllData(undefined, true)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'orders' },
+        () => fetchAllData(undefined, true)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'merchant_applications' },
+        () => fetchAllData(undefined, true)
+      )
+      .subscribe()
 
     return () => {
       supabase.removeChannel(channel)
@@ -284,9 +329,9 @@ export default function MasterAdminControlPage() {
     return Array.from(shopMap.values())
   }
 
-  const fetchAllData = async (overrideRemovedIds?: string[]) => {
+  const fetchAllData = async (overrideRemovedIds?: string[], silent = false) => {
     const activeRemoved = overrideRemovedIds ?? removedUserIds
-    setLoading(true)
+    if (!silent) setLoading(true)
     try {
       const [
         { data: wData },
@@ -380,7 +425,7 @@ export default function MasterAdminControlPage() {
     } catch (err) {
       console.error('Error fetching data:', err)
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }
 
