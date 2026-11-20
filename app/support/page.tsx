@@ -24,6 +24,47 @@ interface ChatMessage {
   created_at: string
 }
 
+function Amazon3DSupportWatermark() {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none select-none absolute inset-0 overflow-hidden flex items-center justify-end pr-4 opacity-20"
+    >
+      <div
+        className="flex flex-col items-center justify-center"
+        style={{
+          transform: 'perspective(500px) rotateX(12deg) rotateY(-14deg) scale(1.05)',
+          filter: 'drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35))',
+        }}
+      >
+        <span className="text-white font-black tracking-tight text-lg leading-none">
+          amazon
+        </span>
+        <svg
+          viewBox="0 0 120 34"
+          className="w-16 h-5 -mt-0.5"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M12 12C34 27 72 28 99 14"
+            stroke="#ffffff"
+            strokeWidth="4.5"
+            strokeLinecap="round"
+          />
+          <path
+            d="M91 10L102 13L98 23"
+            stroke="#ffffff"
+            strokeWidth="4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+    </div>
+  )
+}
+
 export default function CustomerServicePage() {
   const router = useRouter()
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -41,7 +82,7 @@ export default function CustomerServicePage() {
 
     async function initChat() {
       const { data: { session } } = await supabase.auth.getSession()
-      
+
       // အကောင့်မဝင်ရသေးပါက Login စာမျက်နှာသို့ ပို့မည် (အကောင့်ဝင်ပြီးသားဆိုလျှင် ပုံမှန်အတိုင်း ဝင်နိုင်မည်)
       if (!session?.user) {
         router.push('/login')
@@ -262,28 +303,25 @@ export default function CustomerServicePage() {
 
   return (
     <div className="min-h-screen bg-gray-100 max-w-md mx-auto font-sans shadow-xl flex flex-col">
-      <div className="bg-[#389e0d] text-white px-4 py-3.5 flex items-center justify-between sticky top-0 z-20">
+      {/* Top Amazon Orange Header with 3D Logo Watermark */}
+      <div className="relative overflow-hidden bg-gradient-to-r from-[#ff6600] via-[#ff7700] to-[#ff9900] text-white px-4 py-3.5 flex items-center justify-between sticky top-0 z-20 shadow-sm">
+        <Amazon3DSupportWatermark />
         <button
+          type="button"
           onClick={() => router.back()}
-          className="p-1 hover:bg-white/10 rounded-full transition"
+          className="relative z-10 p-1 hover:bg-white/15 rounded-full transition cursor-pointer"
         >
           <ChevronLeft size={22} />
         </button>
 
-        <div className="flex items-center gap-2">
+        <div className="relative z-10 flex items-center gap-2">
           <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
             <Headphones size={18} />
           </div>
-          <div>
-            <h1 className="text-sm font-bold leading-tight">Customer Service</h1>
-            <p className="text-[11px] text-emerald-100 flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-green-300 inline-block animate-pulse" />
-              Admin Online
-            </p>
-          </div>
+          <h1 className="text-sm font-bold leading-tight">Customer Service</h1>
         </div>
 
-        <ShieldCheck size={20} className="text-emerald-200" />
+        <ShieldCheck size={20} className="relative z-10 text-orange-100" />
       </div>
 
       <div className="flex-1 p-4 space-y-3 overflow-y-auto pb-24">
@@ -303,7 +341,7 @@ export default function CustomerServicePage() {
               <div
                 className={`max-w-[80%] px-3.5 py-2.5 rounded-2xl text-sm leading-relaxed shadow-sm select-text ${
                   isUser
-                    ? 'bg-[#389e0d] text-white rounded-br-none'
+                    ? 'bg-gradient-to-r from-[#ff6600] to-[#ff8800] text-white rounded-br-none'
                     : 'bg-white text-gray-800 rounded-bl-none border border-gray-100'
                 }`}
               >
@@ -329,7 +367,7 @@ export default function CustomerServicePage() {
                 </span>
 
                 {isUser && (
-                  <span className={`font-medium ${msg.is_read ? 'text-emerald-600' : 'text-gray-400'}`}>
+                  <span className={`font-medium ${msg.is_read ? 'text-[#e65c00]' : 'text-gray-400'}`}>
                     {msg.is_read ? 'Seen ✓✓' : 'Delivered ✓'}
                   </span>
                 )}
@@ -339,9 +377,9 @@ export default function CustomerServicePage() {
                     <button
                       type="button"
                       onClick={() => handleCopyImage(msg.id, msg.image_url!)}
-                      className="flex items-center gap-0.5 hover:text-emerald-600 transition"
+                      className="flex items-center gap-0.5 hover:text-[#ff6600] transition cursor-pointer"
                     >
-                      {isCopied ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+                      {isCopied ? <Check size={11} className="text-[#ff6600]" /> : <Copy size={11} />}
                       {isCopied ? 'Copied' : 'Copy Photo'}
                     </button>
                     <a
@@ -349,7 +387,7 @@ export default function CustomerServicePage() {
                       download
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center gap-0.5 hover:text-emerald-600 transition"
+                      className="flex items-center gap-0.5 hover:text-[#ff6600] transition"
                     >
                       <Download size={11} /> Save
                     </a>
@@ -358,9 +396,9 @@ export default function CustomerServicePage() {
                   <button
                     type="button"
                     onClick={() => handleCopyText(msg.id, msg.message)}
-                    className="flex items-center gap-0.5 hover:text-emerald-600 transition"
+                    className="flex items-center gap-0.5 hover:text-[#ff6600] transition cursor-pointer"
                   >
-                    {isCopied ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+                    {isCopied ? <Check size={11} className="text-[#ff6600]" /> : <Copy size={11} />}
                     {isCopied ? 'Copied' : 'Copy'}
                   </button>
                 )}
@@ -379,7 +417,7 @@ export default function CustomerServicePage() {
                 key={q}
                 type="button"
                 onClick={() => setInput(q)}
-                className="text-[11px] bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-full whitespace-nowrap border border-emerald-100 hover:bg-emerald-100 transition"
+                className="text-[11px] bg-orange-50 text-[#e65c00] px-2.5 py-1 rounded-full whitespace-nowrap border border-orange-100 hover:bg-orange-100 transition cursor-pointer"
               >
                 {q}
               </button>
@@ -399,7 +437,7 @@ export default function CustomerServicePage() {
             type="button"
             disabled={uploading}
             onClick={() => fileInputRef.current?.click()}
-            className="w-10 h-10 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center shrink-0 transition"
+            className="w-10 h-10 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center shrink-0 transition cursor-pointer"
             title="Upload Photo"
           >
             <ImagePlus size={19} />
@@ -414,12 +452,12 @@ export default function CustomerServicePage() {
             onChange={(e) => setInput(e.target.value)}
             onPaste={handlePaste}
             disabled={uploading}
-            className="flex-1 bg-gray-100 text-sm px-3.5 py-2.5 rounded-full focus:outline-none focus:ring-1 focus:ring-emerald-500 text-gray-800"
+            className="flex-1 bg-gray-100 text-sm px-3.5 py-2.5 rounded-full focus:outline-none focus:ring-1 focus:ring-[#ff6600] text-gray-800"
           />
           <button
             type="submit"
             disabled={!input.trim() || sending || uploading}
-            className="w-10 h-10 rounded-full bg-[#389e0d] hover:bg-emerald-700 disabled:bg-gray-300 text-white flex items-center justify-center shrink-0 transition shadow-sm"
+            className="w-10 h-10 rounded-full bg-gradient-to-r from-[#ff6600] to-[#ff9900] hover:from-[#e65c00] hover:to-[#e68a00] disabled:bg-gray-300 text-white flex items-center justify-center shrink-0 transition shadow-sm cursor-pointer"
           >
             <Send size={17} />
           </button>
