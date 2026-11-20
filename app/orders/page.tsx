@@ -19,6 +19,7 @@ type TabType = (typeof TABS)[number]
 interface OrderRow {
   id: string
   user_id?: string | null
+  buyer_id?: string | null
   merchant_id?: string | null
   product_id?: string | number | null
   product_name?: string | null
@@ -44,6 +45,47 @@ interface BalanceSource {
   colName: string
 }
 
+function Amazon3DOrdersWatermark() {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none select-none absolute inset-0 overflow-hidden flex items-center justify-end pr-4 opacity-20"
+    >
+      <div
+        className="flex flex-col items-center justify-center"
+        style={{
+          transform: 'perspective(500px) rotateX(12deg) rotateY(-14deg) scale(1.05)',
+          filter: 'drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35))',
+        }}
+      >
+        <span className="text-white font-black tracking-tight text-lg leading-none">
+          amazon
+        </span>
+        <svg
+          viewBox="0 0 120 34"
+          className="w-16 h-5 -mt-0.5"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M12 12C34 27 72 28 99 14"
+            stroke="#ffffff"
+            strokeWidth="4.5"
+            strokeLinecap="round"
+          />
+          <path
+            d="M91 10L102 13L98 23"
+            stroke="#ffffff"
+            strokeWidth="4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+    </div>
+  )
+}
+
 function OrdersContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -58,6 +100,10 @@ function OrdersContent() {
     resolveInitialTab(initialTabParam)
   )
   const [currentUserId, setCurrentUserId] = useState<string>('')
+  const [merchantIdSet, setMerchantIdSet] = useState<Set<string>>(new Set())
+  const [ownedProductIdSet, setOwnedProductIdSet] = useState<Set<string>>(
+    new Set()
+  )
   const [orders, setOrders] = useState<OrderRow[]>([])
   const [costByIdMap, setCostByIdMap] = useState<Record<string, number>>({})
   const [costByNameMap, setCostByNameMap] = useState<Record<string, number>>({})
@@ -304,7 +350,7 @@ function OrdersContent() {
       const {
         data: { session },
       } = await supabase.auth.getSession()
-      const uid = session?.user?.id || ''
+      const uid = String(session?.user?.id || '').trim()
 
       if (!uid) {
         router.push('/login')
@@ -389,6 +435,8 @@ function OrdersContent() {
         }
       })
 
+      setMerchantIdSet(merchantIds)
+      setOwnedProductIdSet(ownedProductIds)
       setCostByIdMap(newCostById)
       setCostByNameMap(newCostByName)
       setProductMap(newProductMap)
@@ -399,19 +447,17 @@ function OrdersContent() {
         .order('created_at', { ascending: false })
 
       if (!ordersError && allOrders) {
+        // Strict per-user isolation: show orders where user is buyer OR merchant
         const relevantOrders: OrderRow[] = allOrders.filter((o: any) => {
-          const buyerId = String(o.user_id ?? '').trim()
+          const buyerId = String(o.user_id ?? o.buyer_id ?? '').trim()
           const mid = String(o.merchant_id ?? '').trim()
           const pid = String(o.product_id ?? '').trim()
 
-          if (buyerId === uid) return true
+          if (buyerId && buyerId === uid) return true
           if (mid && merchantIds.has(mid)) return true
           if (pid && ownedProductIds.has(pid)) return true
           return false
         })
-
-        const finalOrders =
-          relevantOrders.length > 0 ? relevantOrders : allOrders
 
         const deductStorageKey = `deducted_buyer_paid_orders_${uid}`
         let alreadyDeducted: string[] = []
@@ -424,10 +470,10 @@ function OrdersContent() {
         }
 
         const newlyDeductedIds: string[] = []
-        let totalBuyerCostToDeduct = 0
 
-        for (const ord of finalOrders) {
-          const isBuyerOrder = String(ord.user_id ?? '').trim() === uid
+        for (const ord of relevantOrders) {
+          const buyerId = String(ord.user_id ?? ord.buyer_id ?? '').trim()
+          const isBuyerOrder = buyerId === uid
           const st = String(ord.status || '').toLowerCase()
           const isPendingOrUnpaid =
             st === 'pending' || st === 'unpaid' || st === 'payment'
@@ -440,9 +486,6 @@ function OrdersContent() {
             const buyerCost = getBuyerPaidTotal(ord)
             if (buyerCost > 0 && currentBal >= buyerCost) {
               currentBal = Number((currentBal - buyerCost).toFixed(2))
-              totalBuyerCostToDeduct = Number(
-                (totalBuyerCostToDeduct + buyerCost).toFixed(2)
-              )
               newlyDeductedIds.push(String(ord.id))
             }
           }
@@ -468,12 +511,14 @@ function OrdersContent() {
         }
 
         let totalCreditedNow = 0
-        for (const ord of finalOrders) {
+        for (const ord of relevantOrders) {
           const st = String(ord.status || '').toLowerCase()
+          const mid = String(ord.merchant_id ?? '').trim()
           const isMerchantOwned =
-            String(ord.merchant_id ?? '').trim() === uid ||
-            (!String(ord.merchant_id ?? '').trim() &&
-              String(ord.user_id ?? '').trim() !== uid)
+            (mid && merchantIds.has(mid)) ||
+            (!mid &&
+              String(ord.user_id ?? ord.buyer_id ?? '').trim() !== uid &&
+              ownedProductIdSet.has(String(ord.product_id ?? '').trim()))
           if (
             isMerchantOwned &&
             (st === 'received' || st === 'delivered' || st === 'completed')
@@ -501,7 +546,7 @@ function OrdersContent() {
           })
         }
 
-        setOrders(finalOrders)
+        setOrders(relevantOrders)
       }
     } finally {
       setLoading(false)
@@ -521,20 +566,15 @@ function OrdersContent() {
     )
   }
 
-  const isBuyerOrderRow = (order: OrderRow): boolean => {
-    const buyerId = String(order.user_id ?? '').trim()
-    const merchantId = String(order.merchant_id ?? '').trim()
-    if (buyerId && buyerId === currentUserId) return true
-    if (merchantId && merchantId !== currentUserId) return true
-    return false
-  }
-
   const isMerchantOrderRow = (order: OrderRow): boolean => {
-    if (isBuyerOrderRow(order)) return false
+    const buyerId = String(order.user_id ?? order.buyer_id ?? '').trim()
     const merchantId = String(order.merchant_id ?? '').trim()
-    if (merchantId) return merchantId === currentUserId
     const pid = String(order.product_id ?? '').trim()
-    return Boolean(pid && costByIdMap[pid] !== undefined)
+
+    if (merchantId && merchantIdSet.has(merchantId)) return true
+    if (buyerId && buyerId === currentUserId) return false
+    if (pid && ownedProductIdSet.has(pid)) return true
+    return false
   }
 
   const handleDirectChat = (
@@ -543,7 +583,7 @@ function OrdersContent() {
     contactRole: 'merchant' | 'buyer'
   ) => {
     const mid = String(order.merchant_id || '').trim()
-    const bid = String(order.user_id || '').trim()
+    const bid = String(order.user_id || order.buyer_id || '').trim()
     const params = new URLSearchParams()
     params.set('chatWith', contactRole)
     params.set('senderRole', contactRole === 'merchant' ? 'buyer' : 'merchant')
@@ -698,18 +738,19 @@ function OrdersContent() {
 
   return (
     <div className="min-h-screen bg-[#f5f5f5] max-w-md mx-auto font-sans shadow-xl flex flex-col pb-10">
-      {/* Top Green Header */}
-      <div className="bg-[#4ca600] text-white px-4 py-3.5 flex items-center justify-between sticky top-0 z-20 shadow-sm">
+      {/* Top Amazon Orange Header with 3D Logo Watermark */}
+      <div className="relative overflow-hidden bg-gradient-to-r from-[#ff6600] via-[#ff7700] to-[#ff9900] text-white px-4 py-3.5 flex items-center justify-between sticky top-0 z-20 shadow-sm">
+        <Amazon3DOrdersWatermark />
         <button
           type="button"
           onClick={() => router.back()}
-          className="p-1 hover:bg-white/15 rounded-full transition cursor-pointer"
+          className="relative z-10 p-1 hover:bg-white/15 rounded-full transition cursor-pointer"
           aria-label="Back"
         >
           <ChevronLeft size={22} />
         </button>
-        <h1 className="text-base font-bold">My Order</h1>
-        <span className="text-xs font-semibold bg-white/20 px-2.5 py-1 rounded-full">
+        <h1 className="relative z-10 text-base font-bold">My Order</h1>
+        <span className="relative z-10 text-xs font-semibold bg-white/20 px-2.5 py-1 rounded-full">
           ${balance.toFixed(2)}
         </span>
       </div>
@@ -725,7 +766,7 @@ function OrdersContent() {
               onClick={() => setActiveTab(tab)}
               className={`px-3 py-3 text-xs whitespace-nowrap border-b-2 transition cursor-pointer ${
                 isActive
-                  ? 'border-[#4ca600] text-[#4ca600] font-bold'
+                  ? 'border-[#ff6600] text-[#ff6600] font-bold'
                   : 'border-transparent text-gray-600 font-medium hover:text-gray-900'
               }`}
             >
@@ -742,7 +783,7 @@ function OrdersContent() {
             className={`text-xs font-semibold px-3.5 py-2.5 rounded-xl flex items-center gap-2 ${
               notice.error
                 ? 'bg-red-50 text-red-700 border border-red-100'
-                : 'bg-emerald-50 text-emerald-700 border border-emerald-100'
+                : 'bg-orange-50 text-[#e65c00] border border-orange-100'
             }`}
           >
             {notice.error ? (
@@ -759,12 +800,12 @@ function OrdersContent() {
       <div className="p-3 flex-1">
         {loading ? (
           <div className="bg-white rounded-2xl p-10 flex flex-col items-center justify-center text-xs text-gray-500 shadow-sm">
-            <Loader2 size={22} className="animate-spin text-[#4ca600] mb-2" />
+            <Loader2 size={22} className="animate-spin text-[#ff6600] mb-2" />
             <span>Loading orders...</span>
           </div>
         ) : filteredOrders.length === 0 ? (
           <div className="bg-white rounded-2xl p-10 text-center shadow-sm border border-gray-100 my-2">
-            <div className="w-12 h-12 rounded-full bg-emerald-50 text-[#4ca600] flex items-center justify-center mx-auto mb-3">
+            <div className="w-12 h-12 rounded-full bg-orange-50 text-[#ff6600] flex items-center justify-center mx-auto mb-3">
               <Package size={24} />
             </div>
             <h2 className="text-sm font-bold text-gray-800">No orders yet</h2>
@@ -774,7 +815,7 @@ function OrdersContent() {
             <button
               type="button"
               onClick={() => router.push('/')}
-              className="mt-4 bg-[#4ca600] hover:bg-[#3f8a00] text-white text-xs font-bold px-6 py-2.5 rounded-full transition cursor-pointer"
+              className="mt-4 bg-gradient-to-r from-[#ff6600] to-[#ff9900] hover:from-[#e65c00] hover:to-[#e68a00] text-white text-xs font-bold px-6 py-2.5 rounded-full transition cursor-pointer shadow-sm"
             >
               Browse Products
             </button>
@@ -839,7 +880,7 @@ function OrdersContent() {
                             isReceived
                               ? 'bg-blue-100 text-blue-700'
                               : isConfirmed
-                              ? 'bg-emerald-100 text-emerald-700'
+                              ? 'bg-orange-100 text-[#e65c00]'
                               : 'bg-amber-100 text-amber-700'
                           }`}
                         >
@@ -861,7 +902,7 @@ function OrdersContent() {
                           </strong>
                         </span>
                         {showMerchantFields && (
-                          <span className="text-[#4ca600] font-bold">
+                          <span className="text-[#e65c00] font-bold">
                             Cost+Profit: ${costPlusProfit.toFixed(2)} (Profit: +$
                             {profitTotal.toFixed(2)})
                           </span>
@@ -880,7 +921,7 @@ function OrdersContent() {
                     <button
                       type="button"
                       onClick={() => handleDirectChat(order, title, contactRole)}
-                      className="px-3.5 py-2 rounded-xl text-xs font-bold border border-[#4ca600] text-[#4ca600] hover:bg-emerald-50 transition flex items-center gap-1.5 cursor-pointer"
+                      className="px-3.5 py-2 rounded-xl text-xs font-bold border border-[#ff6600] text-[#ff6600] hover:bg-orange-50 transition flex items-center gap-1.5 cursor-pointer"
                     >
                       <MessageSquare size={14} />
                       <span>{contactButtonLabel}</span>
@@ -894,7 +935,7 @@ function OrdersContent() {
                         className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
                           isReceived
                             ? 'bg-gray-100 text-gray-400 cursor-default'
-                            : 'bg-[#4ca600] hover:bg-[#3f8a00] text-white cursor-pointer'
+                            : 'bg-gradient-to-r from-[#ff6600] to-[#ff9900] hover:from-[#e65c00] hover:to-[#e68a00] text-white cursor-pointer'
                         }`}
                       >
                         {receivingId === order.id ? (
@@ -914,7 +955,7 @@ function OrdersContent() {
                         className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
                           isConfirmed
                             ? 'bg-gray-100 text-gray-400 cursor-default'
-                            : 'bg-[#4ca600] hover:bg-[#3f8a00] text-white cursor-pointer'
+                            : 'bg-gradient-to-r from-[#ff6600] to-[#ff9900] hover:from-[#e65c00] hover:to-[#e68a00] text-white cursor-pointer'
                         }`}
                       >
                         {confirmingId === order.id && (
@@ -923,7 +964,7 @@ function OrdersContent() {
                         <span>
                           {isConfirmed
                             ? 'Confirmed'
-                            : `Confirm Order (-$${costTotal.toFixed(2)})`}
+                            : `Confirm ($${costTotal.toFixed(2)})`}
                         </span>
                       </button>
                     )}
@@ -942,8 +983,8 @@ export default function OrdersPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#f5f5f5] flex items-center justify-center text-xs text-gray-500">
-          Loading orders...
+        <div className="min-h-screen bg-[#f5f5f5] max-w-md mx-auto flex items-center justify-center text-xs text-gray-500">
+          Loading...
         </div>
       }
     >
