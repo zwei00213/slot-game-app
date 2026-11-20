@@ -14,6 +14,47 @@ import {
 
 const CHAT_TABLES = ['chat_messages', 'messages'] as const
 
+function Amazon3DBannerWatermark() {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none select-none absolute inset-0 overflow-hidden flex items-center justify-end pr-4 opacity-20"
+    >
+      <div
+        className="flex flex-col items-center justify-center"
+        style={{
+          transform: 'perspective(550px) rotateX(14deg) rotateY(-16deg) scale(1.15)',
+          filter: 'drop-shadow(0 8px 14px rgba(0, 0, 0, 0.35))',
+        }}
+      >
+        <span className="text-white font-black tracking-tight text-2xl leading-none">
+          amazon
+        </span>
+        <svg
+          viewBox="0 0 120 34"
+          className="w-24 h-7 -mt-0.5"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M12 12C34 27 72 28 99 14"
+            stroke="#ffffff"
+            strokeWidth="4.5"
+            strokeLinecap="round"
+          />
+          <path
+            d="M91 10L102 13L98 23"
+            stroke="#ffffff"
+            strokeWidth="4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+    </div>
+  )
+}
+
 export default function MinePage() {
   const router = useRouter()
   const { t } = useLanguage()
@@ -481,7 +522,7 @@ export default function MinePage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-100 pb-20 max-w-md mx-auto font-sans shadow-xl animate-pulse">
-        <div className="bg-emerald-600/85 px-5 pt-6 pb-8 rounded-b-[2.5rem] h-48" />
+        <div className="bg-gradient-to-r from-[#ff6600] via-[#ff7700] to-[#ff9900] px-5 pt-6 pb-8 rounded-b-[2.5rem] h-48" />
         <div className="px-4 -mt-4 space-y-4">
           <div className="bg-white rounded-xl p-4 h-28" />
           <div className="bg-white rounded-xl p-4 h-24" />
@@ -493,25 +534,27 @@ export default function MinePage() {
 
   return (
     <div className="min-h-screen bg-gray-100 pb-20 max-w-md mx-auto relative font-sans shadow-xl">
-      <div className="bg-emerald-600 text-white px-5 pt-6 pb-8 rounded-b-[2.5rem] relative shadow-md">
-        <div className="flex justify-between items-center mb-6">
+      <div className="relative overflow-hidden bg-gradient-to-r from-[#ff6600] via-[#ff7700] to-[#ff9900] text-white px-5 pt-6 pb-8 rounded-b-[2.5rem] shadow-md">
+        <Amazon3DBannerWatermark />
+
+        <div className="relative z-10 flex justify-between items-center mb-6">
           <div className="flex items-center space-x-3">
-            <div className="w-14 h-14 bg-white rounded-full flex items-center justify-center shadow-inner border-2 border-emerald-400 overflow-hidden">
+            <div className="w-14 h-14 bg-white rounded-full flex items-center justify-center shadow-lg border-2 border-amber-200 overflow-hidden">
               <span className="text-2xl">🛒</span>
             </div>
             <div>
               <div className="flex items-center space-x-2">
                 <span className="font-bold text-base tracking-wide">ID: {userId}</span>
-                <span className="text-xs bg-emerald-700 p-0.5 rounded cursor-pointer">✏️</span>
+                <span className="text-xs bg-black/20 px-1.5 py-0.5 rounded cursor-pointer">✏️</span>
               </div>
-              <div className="inline-flex items-center bg-amber-400 text-amber-950 text-[11px] font-semibold px-2 py-0.5 rounded-full mt-1 shadow-sm">
+              <div className="inline-flex items-center bg-amber-300 text-gray-900 text-[11px] font-bold px-2.5 py-0.5 rounded-full mt-1 shadow-sm">
                 👑 {t('ordinaryMember')}
               </div>
-              <div className="flex items-center space-x-1 text-amber-300 text-xs mt-1">
+              <div className="flex items-center space-x-1 text-amber-200 text-xs mt-1">
                 <span>0.0</span>
                 <div className="flex">
                   {[...Array(5)].map((_, i) => (
-                    <Star key={i} size={12} fill="currentColor" className="text-amber-300" />
+                    <Star key={i} size={12} fill="currentColor" className="text-amber-200" />
                   ))}
                 </div>
               </div>
@@ -521,34 +564,34 @@ export default function MinePage() {
           <button
             type="button"
             onClick={handleOpenMessageBox}
-            className="text-white cursor-pointer relative p-2 hover:bg-white/10 rounded-full transition"
+            className="text-white cursor-pointer relative p-2 hover:bg-white/15 rounded-full transition"
             aria-label="Message notifications"
           >
             <MessageSquare size={22} />
             {chatUnreadCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 bg-red-500 text-white text-[10px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center shadow">
+              <span className="absolute -top-0.5 -right-0.5 bg-red-600 text-white text-[10px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center shadow">
                 {chatUnreadCount}
               </span>
             )}
           </button>
         </div>
 
-        <div className="grid grid-cols-4 text-center text-xs pt-2">
+        <div className="relative z-10 grid grid-cols-4 text-center text-xs pt-2">
           <div>
             <div className="font-bold text-sm">0</div>
-            <div className="text-emerald-100 text-[11px]">{t('collection')}</div>
+            <div className="text-orange-100 text-[11px]">{t('collection')}</div>
           </div>
           <div>
             <div className="font-bold text-sm">0</div>
-            <div className="text-emerald-100 text-[11px]">{t('coupon')}</div>
+            <div className="text-orange-100 text-[11px]">{t('coupon')}</div>
           </div>
           <div>
             <div className="font-bold text-sm">0</div>
-            <div className="text-emerald-100 text-[11px]">{t('shopCollection')}</div>
+            <div className="text-orange-100 text-[11px]">{t('shopCollection')}</div>
           </div>
           <div>
             <div className="font-bold text-sm">0</div>
-            <div className="text-emerald-100 text-[11px]">{t('browse')}</div>
+            <div className="text-orange-100 text-[11px]">{t('browse')}</div>
           </div>
         </div>
       </div>
@@ -563,11 +606,11 @@ export default function MinePage() {
           </div>
           <div className="grid grid-cols-5 text-center text-xs text-gray-600">
             <Link href="/orders?tab=payment" prefetch={true} className="flex flex-col items-center cursor-pointer">
-              <div className="text-emerald-600 mb-1 relative"><Wallet size={22} /></div>
+              <div className="text-[#ff6600] mb-1 relative"><Wallet size={22} /></div>
               <span>{t('payment')}</span>
             </Link>
             <Link href="/orders?tab=shipment" prefetch={true} className="flex flex-col items-center cursor-pointer relative">
-              <div className="text-emerald-600 mb-1"><Truck size={22} /></div>
+              <div className="text-[#ff6600] mb-1"><Truck size={22} /></div>
               {orderCounts.shipment > 0 && (
                 <span className="absolute -top-1 right-3 bg-red-500 text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center">
                   {orderCounts.shipment}
@@ -576,15 +619,15 @@ export default function MinePage() {
               <span>{t('shipment')}</span>
             </Link>
             <Link href="/orders?tab=delivery" prefetch={true} className="flex flex-col items-center cursor-pointer">
-              <div className="text-emerald-600 mb-1"><Package size={22} /></div>
+              <div className="text-[#ff6600] mb-1"><Package size={22} /></div>
               <span>{t('delivery')}</span>
             </Link>
             <Link href="/orders?tab=review" prefetch={true} className="flex flex-col items-center cursor-pointer">
-              <div className="text-emerald-600 mb-1"><FileText size={22} /></div>
+              <div className="text-[#ff6600] mb-1"><FileText size={22} /></div>
               <span>{t('review')}</span>
             </Link>
             <Link href="/orders?tab=refund" prefetch={true} className="flex flex-col items-center cursor-pointer relative">
-              <div className="text-emerald-600 mb-1"><RotateCcw size={22} /></div>
+              <div className="text-[#ff6600] mb-1"><RotateCcw size={22} /></div>
               {orderCounts.refund > 0 && (
                 <span className="absolute -top-1 right-3 bg-red-500 text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center">
                   {orderCounts.refund}
@@ -625,35 +668,35 @@ export default function MinePage() {
             <span className="text-xs text-gray-400 flex items-center cursor-pointer">{t('more')} <ChevronRight size={14} /></span>
           </div>
           <div className="grid grid-cols-4 gap-y-5 text-center text-xs text-gray-700">
-            <Link href="/address" prefetch={true} className="flex flex-col items-center hover:text-emerald-600"><MapPin size={22} className="text-emerald-600 mb-1.5" /><span>{t('address')}</span></Link>
-            <Link href="/apply-merchant" prefetch={true} className="flex flex-col items-center hover:text-emerald-600">
+            <Link href="/address" prefetch={true} className="flex flex-col items-center hover:text-[#ff6600]"><MapPin size={22} className="text-[#ff6600] mb-1.5" /><span>{t('address')}</span></Link>
+            <Link href="/apply-merchant" prefetch={true} className="flex flex-col items-center hover:text-[#ff6600]">
               {isMerchantVerified ? (
                 <>
-                  <BadgeCheck size={22} className="text-emerald-600 mb-1.5" />
-                  <span className="text-emerald-700 font-semibold">{t('verified')}</span>
+                  <BadgeCheck size={22} className="text-[#ff6600] mb-1.5" />
+                  <span className="text-[#e65c00] font-semibold">{t('verified')}</span>
                 </>
               ) : (
                 <>
-                  <FileCheck2 size={22} className="text-emerald-600 mb-1.5" />
+                  <FileCheck2 size={22} className="text-[#ff6600] mb-1.5" />
                   <span>{t('apply')}</span>
                 </>
               )}
             </Link>
-            <Link href="/support" prefetch={true} className="flex flex-col items-center hover:text-emerald-600"><MessageSquare size={22} className="text-emerald-600 mb-1.5" /><span>{t('customerService')}</span></Link>
-            <Link href="/wholesale" prefetch={true} className="flex flex-col items-center hover:text-emerald-600"><Globe size={22} className="text-emerald-600 mb-1.5" /><span>{t('wholesale')}</span></Link>
-            <Link href="/store-details" prefetch={true} className="flex flex-col items-center hover:text-emerald-600"><Store size={22} className="text-emerald-600 mb-1.5" /><span>{t('storeDetails')}</span></Link>
-            <Link href="/goods" prefetch={true} className="flex flex-col items-center hover:text-emerald-600"><Package size={22} className="text-emerald-600 mb-1.5" /><span>{t('goods')}</span></Link>
-            <Link href="/orders" prefetch={true} className="flex flex-col items-center hover:text-emerald-600 relative">
-              <FileText size={22} className="text-emerald-600 mb-1.5" />
+            <Link href="/support" prefetch={true} className="flex flex-col items-center hover:text-[#ff6600]"><MessageSquare size={22} className="text-[#ff6600] mb-1.5" /><span>{t('customerService')}</span></Link>
+            <Link href="/wholesale" prefetch={true} className="flex flex-col items-center hover:text-[#ff6600]"><Globe size={22} className="text-[#ff6600] mb-1.5" /><span>{t('wholesale')}</span></Link>
+            <Link href="/store-details" prefetch={true} className="flex flex-col items-center hover:text-[#ff6600]"><Store size={22} className="text-[#ff6600] mb-1.5" /><span>{t('storeDetails')}</span></Link>
+            <Link href="/goods" prefetch={true} className="flex flex-col items-center hover:text-[#ff6600]"><Package size={22} className="text-[#ff6600] mb-1.5" /><span>{t('goods')}</span></Link>
+            <Link href="/orders" prefetch={true} className="flex flex-col items-center hover:text-[#ff6600] relative">
+              <FileText size={22} className="text-[#ff6600] mb-1.5" />
               {orderCounts.unreadNoti > 0 && (
                 <span className="absolute -top-1 right-4 bg-red-500 text-white text-[9px] px-1 rounded-full">{orderCounts.unreadNoti}</span>
               )}
               <span>{t('order')}</span>
             </Link>
-            <Link href="/store-news" prefetch={true} className="flex flex-col items-center hover:text-emerald-600"><MessageSquare size={22} className="text-emerald-600 mb-1.5" /><span>{t('storeNews')}</span></Link>
-            <Link href="/settings/password" prefetch={true} className="flex flex-col items-center hover:text-emerald-600"><ShieldCheck size={22} className="text-emerald-600 mb-1.5" /><span>{t('loginPassword')}</span></Link>
-            <Link href="/settings/payment-password" prefetch={true} className="flex flex-col items-center hover:text-emerald-600"><Wallet size={22} className="text-emerald-600 mb-1.5" /><span>{t('paymentPassword')}</span></Link>
-            <button type="button" onClick={() => alert('Downloading APP...')} className="flex flex-col items-center hover:text-emerald-600"><Download size={22} className="text-emerald-600 mb-1.5" /></button>
+            <Link href="/store-news" prefetch={true} className="flex flex-col items-center hover:text-[#ff6600]"><MessageSquare size={22} className="text-[#ff6600] mb-1.5" /><span>{t('storeNews')}</span></Link>
+            <Link href="/settings/password" prefetch={true} className="flex flex-col items-center hover:text-[#ff6600]"><ShieldCheck size={22} className="text-[#ff6600] mb-1.5" /><span>{t('loginPassword')}</span></Link>
+            <Link href="/settings/payment-password" prefetch={true} className="flex flex-col items-center hover:text-[#ff6600]"><Wallet size={22} className="text-[#ff6600] mb-1.5" /><span>{t('paymentPassword')}</span></Link>
+            <button type="button" onClick={() => alert('Downloading APP...')} className="flex flex-col items-center hover:text-[#ff6600]"><Download size={22} className="text-[#ff6600] mb-1.5" /></button>
             <button type="button" onClick={handleSignOut} className="flex flex-col items-center hover:text-red-500 text-gray-700"><LogOut size={22} className="text-red-500 mb-1.5" /><span>{t('signOut')}</span></button>
           </div>
         </div>
@@ -664,7 +707,7 @@ export default function MinePage() {
         <Link href="/classification" prefetch={true} className="flex flex-col items-center"><Grid size={20} /><span className="mt-0.5">{t('classification')}</span></Link>
         <Link href="/cart" prefetch={true} className="flex flex-col items-center"><ShoppingCart size={20} /><span className="mt-0.5">{t('cart')}</span></Link>
         <Link href="/street" prefetch={true} className="flex flex-col items-center"><Compass size={20} /><span className="mt-0.5">{t('street')}</span></Link>
-        <Link href="/mine" prefetch={true} className="flex flex-col items-center text-emerald-600 font-semibold"><User size={20} /><span className="mt-0.5">{t('mine')}</span></Link>
+        <Link href="/mine" prefetch={true} className="flex flex-col items-center text-[#ff6600] font-semibold"><User size={20} /><span className="mt-0.5">{t('mine')}</span></Link>
       </div>
     </div>
   )
