@@ -464,6 +464,10 @@ export default function MasterAdminControlPage() {
           )
       }
 
+      setMerchantApps((prev: any[]) =>
+        prev.map((m: any) => (m.id === appRow.id ? { ...m, status } : m))
+      )
+
       alert(
         status === 'approved'
           ? `"${appRow.business_name}" ကို Confirm / Approve လုပ်ပြီးပါပြီ။ User ၏ Mine မျက်နှာတွင် Verified ပြောင်းသွားပါမည်။`
@@ -1185,6 +1189,7 @@ export default function MasterAdminControlPage() {
                 {merchantApps.map((appRow: any) => {
                   const photos = getMerchantPhotos(appRow)
                   const nrcNo = appRow?.nrc_number || appRow?.nrc || appRow?.id_number
+                  const appStatus = normalizeId(appRow.status)
                   return (
                     <div
                       key={appRow.id}
@@ -1247,22 +1252,36 @@ export default function MasterAdminControlPage() {
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          disabled={processingMerchantId === String(appRow.id)}
-                          onClick={() => handleMerchantAction(appRow, 'approved')}
-                          className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
-                        >
-                          Approve
-                        </button>
-                        <button
-                          type="button"
-                          disabled={processingMerchantId === String(appRow.id)}
-                          onClick={() => handleMerchantAction(appRow, 'rejected')}
-                          className="px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
-                        >
-                          Reject
-                        </button>
+                        {appStatus === 'approved' ? (
+                          <span className="px-3.5 py-2 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold inline-flex items-center gap-1">
+                            <CheckCircle size={14} />
+                            <span>Approved</span>
+                          </span>
+                        ) : appStatus === 'rejected' ? (
+                          <span className="px-3.5 py-2 rounded-lg bg-red-100 text-red-800 border border-red-300 text-xs font-bold inline-flex items-center gap-1">
+                            <XCircle size={14} />
+                            <span>Rejected</span>
+                          </span>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              disabled={processingMerchantId === String(appRow.id)}
+                              onClick={() => handleMerchantAction(appRow, 'approved')}
+                              className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              disabled={processingMerchantId === String(appRow.id)}
+                              onClick={() => handleMerchantAction(appRow, 'rejected')}
+                              className="px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                            >
+                              Reject
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
                   )
