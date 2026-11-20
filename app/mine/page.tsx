@@ -241,8 +241,8 @@ export default function MinePage() {
           return false
         })
 
-        const activeList =
-          relevantOrders.length > 0 ? relevantOrders : allOrdersRes.data
+        // Strictly use only orders belonging to this user (never fall back to all orders)
+        const activeList = relevantOrders
 
         const unhandledOrderCount = activeList.filter((o: any) => {
           const orderIdStr = String(o.id ?? '').trim()
