@@ -1,4 +1,5 @@
 import './globals.css'
+import { LanguageProvider } from '@/lib/i18n'
 
 export const metadata = {
   title: {
@@ -24,7 +25,9 @@ export default function RootLayout({
         {/* Browser တိုင်းတွင် လိုဂိုနှင့် Title ကို အချိန်မီဆွဲယူဖော်ပြရန် */}
         <link rel="icon" href="https://www.amazon.com/favicon.ico" sizes="any" />
       </head>
-      <body>{children}</body>
+      <body>
+        <LanguageProvider>{children}</LanguageProvider>
+      </body>
     </html>
   )
 }
