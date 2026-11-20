@@ -3,12 +3,14 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
+import { useLanguage } from '@/lib/i18n'
 import { ChevronLeft, Image as ImageIcon, Loader2, CheckCircle2, Clock, AlertCircle } from 'lucide-react'
 
 const ADMIN_INVITATION_CODE = 'AMZ1994'
 
 export default function ApplyMerchantPage() {
   const router = useRouter()
+  const { t } = useLanguage()
 
   const [userId, setUserId] = useState<string | null>(null)
   const [existingApp, setExistingApp] = useState<any>(null)
@@ -196,7 +198,7 @@ export default function ApplyMerchantPage() {
         >
           <ChevronLeft size={22} />
         </button>
-        <h1 className="text-base font-bold tracking-wide">Apply for Merchant</h1>
+        <h1 className="text-base font-bold tracking-wide">{t('applyForMerchant')}</h1>
         <div className="w-7" />
       </header>
 
@@ -204,18 +206,18 @@ export default function ApplyMerchantPage() {
         {existingApp?.status === 'approved' && (
           <div className="px-4 py-3 bg-emerald-50 text-emerald-700 flex items-center gap-2 font-semibold">
             <CheckCircle2 size={16} />
-            <span>Merchant Verified</span>
+            <span>{t('merchantVerified')}</span>
           </div>
         )}
         {existingApp?.status === 'pending' && (
           <div className="px-4 py-3 bg-amber-50 text-amber-700 flex items-center gap-2 font-semibold">
             <Clock size={16} />
-            <span>Pending Verification</span>
+            <span>{t('pending')}</span>
           </div>
         )}
 
         <div className="px-4 py-4 flex items-center justify-between">
-          <span className="font-bold text-gray-900">shop logo</span>
+          <span className="font-bold text-gray-900">{t('shopLogo')}</span>
           <label className="w-20 h-20 rounded-full bg-gray-100 flex items-center justify-center overflow-hidden cursor-pointer border border-gray-200 relative">
             {uploadingField === 'logo' ? (
               <Loader2 size={20} className="animate-spin text-gray-500" />
@@ -239,51 +241,51 @@ export default function ApplyMerchantPage() {
         </div>
 
         <div className="px-4 py-4 flex items-center gap-4">
-          <label className="w-28 font-bold text-gray-900 shrink-0">Business Name</label>
+          <label className="w-28 font-bold text-gray-900 shrink-0">{t('businessName')}</label>
           <input
             type="text"
             value={businessName}
             onChange={(e) => setBusinessName(e.target.value)}
-            placeholder="Please enter a business name"
+            placeholder={t('businessName')}
             className="flex-1 bg-transparent text-gray-800 placeholder-gray-300 focus:outline-none"
           />
         </div>
 
         <div className="px-4 py-4 flex items-center gap-4">
-          <label className="w-28 font-bold text-gray-900 shrink-0">contact</label>
+          <label className="w-28 font-bold text-gray-900 shrink-0">{t('contact')}</label>
           <input
             type="text"
             value={contact}
             onChange={(e) => setContact(e.target.value)}
-            placeholder="Please enter a contact"
+            placeholder={t('contact')}
             className="flex-1 bg-transparent text-gray-800 placeholder-gray-300 focus:outline-none"
           />
         </div>
 
         <div className="px-4 py-4 flex items-center gap-4">
-          <label className="w-28 font-bold text-gray-900 shrink-0">ID number</label>
+          <label className="w-28 font-bold text-gray-900 shrink-0">{t('idNumber')}</label>
           <input
             type="text"
             value={idNumber}
             onChange={(e) => setIdNumber(e.target.value)}
-            placeholder="Please enter your ID number"
+            placeholder={t('idNumber')}
             className="flex-1 bg-transparent text-gray-800 placeholder-gray-300 focus:outline-none"
           />
         </div>
 
         <div className="px-4 py-4 flex items-center gap-4">
-          <label className="w-28 font-bold text-gray-900 shrink-0">Invitation code *</label>
+          <label className="w-28 font-bold text-gray-900 shrink-0">{t('invitationCode')} *</label>
           <input
             type="text"
             value={invitationCode}
             onChange={(e) => setInvitationCode(e.target.value)}
-            placeholder="Please enter the invitation code"
+            placeholder={t('invitationCode')}
             className="flex-1 bg-transparent text-gray-800 placeholder-gray-300 focus:outline-none font-mono"
           />
         </div>
 
         <div className="px-4 py-4 space-y-3">
-          <div className="font-bold text-gray-900">ID card</div>
+          <div className="font-bold text-gray-900">{t('idCard')}</div>
           <div className="grid grid-cols-2 gap-3">
             <label className="rounded-lg overflow-hidden border border-blue-100 bg-[#e8f1fc] cursor-pointer flex flex-col">
               <div className="h-28 flex items-center justify-center p-2 relative">
@@ -298,7 +300,7 @@ export default function ApplyMerchantPage() {
                 )}
               </div>
               <div className="bg-[#b7d4fa] text-[#2b6cb0] text-[11px] font-medium text-center py-1.5">
-                ID card front photo
+                {t('idCardFront')}
               </div>
               <input
                 type="file"
@@ -326,7 +328,7 @@ export default function ApplyMerchantPage() {
                 )}
               </div>
               <div className="bg-[#b7d4fa] text-[#2b6cb0] text-[11px] font-medium text-center py-1.5">
-                Reverse photo of ID card
+                {t('idCardBack')}
               </div>
               <input
                 type="file"
@@ -344,13 +346,13 @@ export default function ApplyMerchantPage() {
         </div>
 
         <div className="px-4 py-4 flex items-center gap-4">
-          <label className="w-28 font-bold text-gray-900 shrink-0">Merchant classification</label>
+          <label className="w-28 font-bold text-gray-900 shrink-0">{t('merchantClassification')}</label>
           <select
             value={merchantClassification}
             onChange={(e) => setMerchantClassification(e.target.value)}
             className="flex-1 bg-transparent text-gray-800 focus:outline-none"
           >
-            <option value="">Please select a merchant classification</option>
+            <option value="">{t('merchantClassification')}</option>
             <option value="Wholesale & General">Wholesale & General</option>
             <option value="Apparel & Fashion">Apparel & Fashion</option>
             <option value="Electronics & Accessories">Electronics & Accessories</option>
@@ -360,12 +362,12 @@ export default function ApplyMerchantPage() {
         </div>
 
         <div className="px-4 py-4 space-y-2">
-          <label className="block font-bold text-gray-900">Address</label>
+          <label className="block font-bold text-gray-900">{t('address')}</label>
           <textarea
             rows={3}
             value={address}
             onChange={(e) => setAddress(e.target.value)}
-            placeholder="Address"
+            placeholder={t('address')}
             className="w-full bg-transparent text-gray-800 placeholder-gray-300 focus:outline-none resize-none"
           />
         </div>
@@ -385,10 +387,10 @@ export default function ApplyMerchantPage() {
           <button
             type="submit"
             disabled={submitting || !!uploadingField}
-            className="w-full bg-[#52b817] hover:bg-[#469f13] disabled:bg-gray-300 text-white font-semibold text-sm py-3 rounded-lg transition flex items-center justify-center gap-2"
+            className="w-full bg-[#52b817] hover:bg-[#469f13] disabled:bg-gray-300 text-white font-semibold text-sm py-3 rounded-lg transition flex items-center justify-center gap-2 cursor-pointer"
           >
             {submitting && <Loader2 size={16} className="animate-spin" />}
-            <span>{submitting ? 'Submitting...' : 'submit'}</span>
+            <span>{submitting ? '...' : t('submit')}</span>
           </button>
         </div>
       </form>
