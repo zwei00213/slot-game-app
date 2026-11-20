@@ -10,6 +10,7 @@ import {
   AlertCircle,
   Loader2,
   MessageSquare,
+  Check,
 } from 'lucide-react'
 
 const TABS = ['All', 'Payment', 'Shipment', 'Delivery', 'Review', 'Refund'] as const
@@ -36,6 +37,13 @@ interface OrderRow {
   created_at?: string | null
 }
 
+interface BalanceSource {
+  table: string
+  idColumn: string
+  idValue: string
+  colName: string
+}
+
 function OrdersContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -57,14 +65,10 @@ function OrdersContent() {
     Record<string, { name?: string; image?: string }>
   >({})
   const [balance, setBalance] = useState<number>(0)
-  const [balanceSource, setBalanceSource] = useState<{
-    table: string
-    idColumn: string
-    idValue: string
-    colName: string
-  } | null>(null)
+  const [balanceSource, setBalanceSource] = useState<BalanceSource | null>(null)
   const [loading, setLoading] = useState(true)
   const [confirmingId, setConfirmingId] = useState<string | null>(null)
+  const [receivingId, setReceivingId] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(
     null
   )
@@ -110,11 +114,14 @@ function OrdersContent() {
     return deriveCostFromSellPrice(sellPrice)
   }
 
-  const loadBalance = async (uid: string) => {
+  const loadBalanceForOwner = async (
+    ownerId: string,
+    updateState = false
+  ): Promise<{ balNum: number; src: BalanceSource | null }> => {
     const sources = [
+      { table: 'wallets', idColumn: 'user_id', colName: 'balance' },
       { table: 'profiles', idColumn: 'id', colName: 'balance' },
       { table: 'profiles', idColumn: 'user_id', colName: 'balance' },
-      { table: 'wallets', idColumn: 'user_id', colName: 'balance' },
       { table: 'merchant_applications', idColumn: 'user_id', colName: 'balance' },
     ]
 
@@ -122,7 +129,7 @@ function OrdersContent() {
       const { data, error } = await supabase
         .from(s.table)
         .select('*')
-        .eq(s.idColumn, uid)
+        .eq(s.idColumn, ownerId)
         .limit(1)
         .maybeSingle()
 
@@ -133,14 +140,16 @@ function OrdersContent() {
         data[s.colName] !== null
       ) {
         const balNum = Number(data[s.colName] || 0)
-        const src = {
+        const src: BalanceSource = {
           table: s.table,
           idColumn: s.idColumn,
           idValue: String(data[s.idColumn]),
           colName: s.colName,
         }
-        setBalance(balNum)
-        setBalanceSource(src)
+        if (updateState) {
+          setBalance(balNum)
+          setBalanceSource(src)
+        }
         return { balNum, src }
       }
     }
@@ -181,6 +190,102 @@ function OrdersContent() {
     return deriveCostFromSellPrice(unitSell)
   }
 
+  // Cost + Profit ပမာဏကို တွက်ချက်ပေးခြင်း
+  const calculateCostPlusProfit = (
+    order: OrderRow,
+    idMap: Record<string, number>,
+    nameMap: Record<string, number>,
+    prodMap: Record<string, { name?: string; image?: string }>
+  ): { costTotal: number; profitTotal: number; costPlusProfit: number } => {
+    const qty = Math.max(1, Number(order.quantity || 1))
+    const unitCost = getMerchantUnitCostWithMaps(order, idMap, nameMap, prodMap)
+    const costTotal = Number((unitCost * qty).toFixed(2))
+    const buyerPaid = getBuyerPaidTotal(order)
+
+    let profitTotal = Number((buyerPaid - costTotal).toFixed(2))
+    if (profitTotal <= 0) {
+      profitTotal = Number((costTotal * 0.25).toFixed(2))
+    }
+
+    const costPlusProfit = Number((costTotal + profitTotal).toFixed(2))
+    return { costTotal, profitTotal, costPlusProfit }
+  }
+
+  // Received ဖြစ်သွားသော order အတွက် Cost + Profit ကို သက်ဆိုင်ရာ wallet balance ထဲ တစ်ကြိမ်တည်း ပေါင်းထည့်ခြင်း
+  const creditReceivedCostPlusProfit = async (
+    order: OrderRow,
+    idMap: Record<string, number>,
+    nameMap: Record<string, number>,
+    prodMap: Record<string, { name?: string; image?: string }>,
+    currentUid: string,
+    currentUserBal: number,
+    currentUserBalSrc: BalanceSource | null
+  ): Promise<{ addedAmount: number; updatedCurrentBal: number }> => {
+    const targetOwnerId = String(order.merchant_id || currentUid).trim()
+    if (!targetOwnerId) {
+      return { addedAmount: 0, updatedCurrentBal: currentUserBal }
+    }
+
+    const creditStorageKey = `received_cost_profit_credited_${targetOwnerId}`
+    let creditedIds: string[] = []
+    try {
+      creditedIds = JSON.parse(localStorage.getItem(creditStorageKey) || '[]')
+    } catch {
+      creditedIds = []
+    }
+
+    if (creditedIds.includes(String(order.id))) {
+      return { addedAmount: 0, updatedCurrentBal: currentUserBal }
+    }
+
+    const { costPlusProfit } = calculateCostPlusProfit(
+      order,
+      idMap,
+      nameMap,
+      prodMap
+    )
+    if (costPlusProfit <= 0) {
+      return { addedAmount: 0, updatedCurrentBal: currentUserBal }
+    }
+
+    const isTargetCurrentUser = targetOwnerId === currentUid
+    let targetBal = currentUserBal
+    let targetSrc = currentUserBalSrc
+
+    if (!isTargetCurrentUser || !targetSrc) {
+      const loaded = await loadBalanceForOwner(targetOwnerId, false)
+      targetBal = loaded.balNum
+      targetSrc = loaded.src
+    }
+
+    const nextTargetBal = Number((targetBal + costPlusProfit).toFixed(2))
+
+    if (targetSrc) {
+      const { error } = await supabase
+        .from(targetSrc.table)
+        .update({ [targetSrc.colName]: nextTargetBal })
+        .eq(targetSrc.idColumn, targetSrc.idValue)
+
+      if (error) {
+        return { addedAmount: 0, updatedCurrentBal: currentUserBal }
+      }
+    }
+
+    const nextCredited = Array.from(new Set([...creditedIds, String(order.id)]))
+    try {
+      localStorage.setItem(creditStorageKey, JSON.stringify(nextCredited))
+    } catch {
+      // ignore storage error
+    }
+
+    if (isTargetCurrentUser) {
+      setBalance(nextTargetBal)
+      return { addedAmount: costPlusProfit, updatedCurrentBal: nextTargetBal }
+    }
+
+    return { addedAmount: costPlusProfit, updatedCurrentBal: currentUserBal }
+  }
+
   const fetchOrdersData = useCallback(async () => {
     setLoading(true)
     try {
@@ -195,7 +300,10 @@ function OrdersContent() {
       }
 
       setCurrentUserId(uid)
-      let { balNum: currentBal, src: balSrc } = await loadBalance(uid)
+      let { balNum: currentBal, src: balSrc } = await loadBalanceForOwner(
+        uid,
+        true
+      )
 
       const merchantIds = new Set<string>([uid])
       const { data: appRows } = await supabase
@@ -293,12 +401,12 @@ function OrdersContent() {
         const finalOrders =
           relevantOrders.length > 0 ? relevantOrders : allOrders
 
-        // Buyer ဘက်က မှာထားသော order များအတွက် Buyer Paid cost ကို buyer balance မှ တစ်ကြိမ်တည်း အတိအကျ လျှော့ချခြင်း
-        const storageKey = `deducted_buyer_paid_orders_${uid}`
+        // Buyer ဘက်က မှာထားသော order များအတွက် Buyer Paid cost ကို buyer balance မှ တစ်ကြိမ်တည်း လျှော့ချခြင်း
+        const deductStorageKey = `deducted_buyer_paid_orders_${uid}`
         let alreadyDeducted: string[] = []
         try {
           alreadyDeducted = JSON.parse(
-            localStorage.getItem(storageKey) || '[]'
+            localStorage.getItem(deductStorageKey) || '[]'
           )
         } catch {
           alreadyDeducted = []
@@ -341,15 +449,46 @@ function OrdersContent() {
               new Set([...alreadyDeducted, ...newlyDeductedIds])
             )
             try {
-              localStorage.setItem(storageKey, JSON.stringify(updatedList))
+              localStorage.setItem(deductStorageKey, JSON.stringify(updatedList))
             } catch {
               // ignore storage error
             }
-            setNotice({
-              text: `$${totalBuyerCostToDeduct.toFixed(2)} deducted from your balance based on Buyer Paid amount.`,
-              error: false,
-            })
           }
+        }
+
+        // Received ဖြစ်နေသော merchant order များအတွက် Cost + Profit ကို wallet balance ထဲ ပေါင်းထည့်ခြင်း
+        let totalCreditedNow = 0
+        for (const ord of finalOrders) {
+          const st = String(ord.status || '').toLowerCase()
+          const isMerchantOwned =
+            String(ord.merchant_id ?? '').trim() === uid ||
+            (!String(ord.merchant_id ?? '').trim() &&
+              String(ord.user_id ?? '').trim() !== uid)
+          if (
+            isMerchantOwned &&
+            (st === 'received' || st === 'delivered' || st === 'completed')
+          ) {
+            const res = await creditReceivedCostPlusProfit(
+              ord,
+              newCostById,
+              newCostByName,
+              newProductMap,
+              uid,
+              currentBal,
+              balSrc
+            )
+            currentBal = res.updatedCurrentBal
+            totalCreditedNow = Number(
+              (totalCreditedNow + res.addedAmount).toFixed(2)
+            )
+          }
+        }
+
+        if (totalCreditedNow > 0) {
+          setNotice({
+            text: `+$${totalCreditedNow.toFixed(2)} (Cost + Profit) added to wallet balance for received order(s).`,
+            error: false,
+          })
         }
 
         setOrders(finalOrders)
@@ -388,7 +527,6 @@ function OrdersContent() {
     return Boolean(pid && costByIdMap[pid] !== undefined)
   }
 
-  // ကုန်သည်နဲ့ Buyer အချင်းချင်း တိုက်ရိုက်စကားပြောရန် (role နှင့် သက်ဆိုင်ရာ id များ ထည့်ပေးခြင်း)
   const handleDirectChat = (
     order: OrderRow,
     title: string,
@@ -411,7 +549,9 @@ function OrdersContent() {
     if (
       statusLower === 'confirmed' ||
       statusLower === 'approved' ||
-      statusLower === 'completed'
+      statusLower === 'completed' ||
+      statusLower === 'received' ||
+      statusLower === 'delivered'
     ) {
       return
     }
@@ -469,13 +609,74 @@ function OrdersContent() {
     }
   }
 
+  // Buyer က Received နှိပ်လိုက်တာနဲ့ status ကို 'received' ပြောင်းပြီး Shipment နိုတီ ပျောက်စေခြင်း + Cost + Profit ကို Wallet Balance ထဲ တစ်ခါတည်း ပေါင်းထည့်ခြင်း
+  const handleMarkReceived = async (order: OrderRow) => {
+    const statusLower = String(order.status || '').toLowerCase()
+    if (
+      statusLower === 'received' ||
+      statusLower === 'delivered' ||
+      statusLower === 'completed'
+    ) {
+      return
+    }
+
+    setReceivingId(order.id)
+    setNotice(null)
+
+    try {
+      const { error: ordErr } = await supabase
+        .from('orders')
+        .update({ status: 'received' })
+        .eq('id', order.id)
+
+      if (ordErr) throw ordErr
+
+      const receivedOrder: OrderRow = { ...order, status: 'received' }
+      const { addedAmount } = await creditReceivedCostPlusProfit(
+        receivedOrder,
+        costByIdMap,
+        costByNameMap,
+        productMap,
+        currentUserId,
+        balance,
+        balanceSource
+      )
+
+      setOrders((prev) =>
+        prev.map((item) =>
+          item.id === order.id ? { ...item, status: 'received' } : item
+        )
+      )
+
+      setNotice({
+        text:
+          addedAmount > 0
+            ? `Order received! Shipment badge cleared and +$${addedAmount.toFixed(2)} (Cost + Profit) added to wallet balance.`
+            : 'Order received! Shipment badge cleared.',
+        error: false,
+      })
+    } catch (err: any) {
+      setNotice({
+        text: err?.message || 'Failed to mark order as received.',
+        error: true,
+      })
+    } finally {
+      setReceivingId(null)
+    }
+  }
+
   const filteredOrders = orders.filter((order) => {
     if (activeTab === 'All') return true
     const st = String(order.status || 'shipment').toLowerCase()
     if (activeTab === 'Payment') return st.includes('pay') || st.includes('pending')
     if (activeTab === 'Shipment')
       return st.includes('ship') || st.includes('confirm') || st.includes('process')
-    if (activeTab === 'Delivery') return st.includes('deliver') || st.includes('complete')
+    if (activeTab === 'Delivery')
+      return (
+        st.includes('deliver') ||
+        st.includes('complete') ||
+        st.includes('receiv')
+      )
     if (activeTab === 'Review') return st.includes('review')
     if (activeTab === 'Refund') return st.includes('refund') || st.includes('cancel')
     return true
@@ -582,15 +783,25 @@ function OrdersContent() {
                 : 'merchant'
               const contactButtonLabel =
                 contactRole === 'buyer' ? 'Contact Buyer' : 'Contact Merchant'
-              const costTotal = Number(
-                (getMerchantUnitCost(order) * qty).toFixed(2)
-              )
+              const { costTotal, profitTotal, costPlusProfit } =
+                calculateCostPlusProfit(
+                  order,
+                  costByIdMap,
+                  costByNameMap,
+                  productMap
+                )
               const statusLower = String(
                 order.status || 'shipment'
               ).toLowerCase()
               const isConfirmed =
                 statusLower === 'confirmed' ||
                 statusLower === 'approved' ||
+                statusLower === 'completed' ||
+                statusLower === 'received' ||
+                statusLower === 'delivered'
+              const isReceived =
+                statusLower === 'received' ||
+                statusLower === 'delivered' ||
                 statusLower === 'completed'
 
               return (
@@ -611,7 +822,9 @@ function OrdersContent() {
                         </h3>
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
-                            isConfirmed
+                            isReceived
+                              ? 'bg-blue-100 text-blue-700'
+                              : isConfirmed
                               ? 'bg-emerald-100 text-emerald-700'
                               : 'bg-amber-100 text-amber-700'
                           }`}
@@ -626,7 +839,7 @@ function OrdersContent() {
                         <span>Qty: {qty}</span>
                       </div>
 
-                      <div className="text-xs mt-1.5 flex items-center justify-between">
+                      <div className="text-xs mt-1.5 flex items-center justify-between flex-wrap gap-1">
                         <span className="text-gray-600">
                           Buyer Paid:{' '}
                           <strong className="text-gray-900">
@@ -635,7 +848,8 @@ function OrdersContent() {
                         </span>
                         {showMerchantFields && (
                           <span className="text-[#4ca600] font-bold">
-                            Cost: ${costTotal.toFixed(2)}
+                            Cost+Profit: ${costPlusProfit.toFixed(2)} (Profit: +$
+                            {profitTotal.toFixed(2)})
                           </span>
                         )}
                       </div>
@@ -657,6 +871,26 @@ function OrdersContent() {
                       <MessageSquare size={14} />
                       <span>{contactButtonLabel}</span>
                     </button>
+
+                    {!showMerchantFields && (
+                      <button
+                        type="button"
+                        disabled={isReceived || receivingId === order.id}
+                        onClick={() => handleMarkReceived(order)}
+                        className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
+                          isReceived
+                            ? 'bg-gray-100 text-gray-400 cursor-default'
+                            : 'bg-[#4ca600] hover:bg-[#3f8a00] text-white cursor-pointer'
+                        }`}
+                      >
+                        {receivingId === order.id ? (
+                          <Loader2 size={14} className="animate-spin" />
+                        ) : (
+                          <Check size={14} />
+                        )}
+                        <span>{isReceived ? 'Received' : 'Received'}</span>
+                      </button>
+                    )}
 
                     {showMerchantFields && (
                       <button
