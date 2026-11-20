@@ -16,6 +16,7 @@ import {
 import PromoBannerSlider from '@/components/PromoBannerSlider'
 import HomeSearchBar from '@/components/HomeSearchBar'
 import { LANGUAGE_OPTIONS, useLanguage } from '@/lib/i18n'
+import { supabase } from '@/lib/supabase'
 
 interface ProductItem {
   id: string | number
@@ -32,6 +33,7 @@ export default function HomePageClient({
 }) {
   const { langCode, currentLang, setLangCode, t } = useLanguage()
   const [langOpen, setLangOpen] = useState(false)
+  const [shopHref, setShopHref] = useState<string>('/shop/default')
   const langRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -42,6 +44,59 @@ export default function HomePageClient({
     }
     document.addEventListener('mousedown', handleOutsideClick)
     return () => document.removeEventListener('mousedown', handleOutsideClick)
+  }, [])
+
+  useEffect(() => {
+    let isMounted = true
+
+    async function resolveShopRoute() {
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession()
+        const uid = session?.user?.id
+
+        if (uid) {
+          const { data: userApp } = await supabase
+            .from('merchant_applications')
+            .select('user_id, id')
+            .eq('status', 'approved')
+            .eq('user_id', uid)
+            .limit(1)
+            .maybeSingle()
+
+          if (isMounted && userApp) {
+            setShopHref(`/shop/${userApp.user_id || userApp.id}`)
+            return
+          }
+        }
+
+        const { data: anyApproved } = await supabase
+          .from('merchant_applications')
+          .select('user_id, id')
+          .eq('status', 'approved')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+
+        if (isMounted && anyApproved) {
+          setShopHref(`/shop/${anyApproved.user_id || anyApproved.id}`)
+          return
+        }
+
+        if (isMounted && uid) {
+          setShopHref(`/shop/${uid}`)
+        }
+      } catch {
+        // keep default fallback
+      }
+    }
+
+    resolveShopRoute()
+
+    return () => {
+      isMounted = false
+    }
   }, [])
 
   return (
@@ -121,7 +176,7 @@ export default function HomePageClient({
           </Link>
 
           <Link
-            href="/store-details"
+            href={shopHref}
             prefetch={true}
             className="flex flex-col items-center cursor-pointer"
           >
