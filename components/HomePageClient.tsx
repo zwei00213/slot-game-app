@@ -78,13 +78,18 @@ export default function HomePageClient({
   const langRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
-    const handleOutsideClick = (e: MouseEvent) => {
-      if (langRef.current && !langRef.current.contains(e.target as Node)) {
+    const handleOutsideClick = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node | null
+      if (langRef.current && target && !langRef.current.contains(target)) {
         setLangOpen(false)
       }
     }
     document.addEventListener('mousedown', handleOutsideClick)
-    return () => document.removeEventListener('mousedown', handleOutsideClick)
+    document.addEventListener('touchstart', handleOutsideClick)
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick)
+      document.removeEventListener('touchstart', handleOutsideClick)
+    }
   }, [])
 
   useEffect(() => {
@@ -143,12 +148,12 @@ export default function HomePageClient({
   return (
     <div className="min-h-screen bg-gray-100 pb-20 max-w-md mx-auto relative shadow-xl font-sans">
       {/* ၁။ အပေါ်ဆုံး Header ပိုင်း (Amazon Orange + 3D Logo Background) */}
-      <header className="relative overflow-hidden bg-gradient-to-r from-[#ff6600] via-[#ff7700] to-[#ff9900] px-4 py-3 flex items-center justify-between sticky top-0 z-50 shadow-md">
+      <header className="relative bg-gradient-to-r from-[#ff6600] via-[#ff7700] to-[#ff9900] px-4 py-3 flex items-center justify-between sticky top-0 z-50 shadow-md">
         <Amazon3DWatermark />
         <div className="relative z-10 flex-1 pr-2">
           <HomeSearchBar />
         </div>
-        <div className="relative z-10 flex items-center space-x-3 text-white shrink-0">
+        <div className="relative z-20 flex items-center space-x-3 text-white shrink-0">
           <Link
             href="/messages"
             prefetch={true}
@@ -159,10 +164,14 @@ export default function HomePageClient({
           </Link>
 
           {/* အလံပုံနှင့် ဘာသာစကား Dropdown */}
-          <div ref={langRef} className="relative">
+          <div ref={langRef} className="relative z-50">
             <button
               type="button"
-              onClick={() => setLangOpen((prev) => !prev)}
+              onClick={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                setLangOpen((prev) => !prev)
+              }}
               className="flex items-center space-x-1.5 cursor-pointer bg-black/20 hover:bg-black/30 px-2 py-1 rounded transition border border-white/25"
             >
               {currentLang.flag}
@@ -172,7 +181,10 @@ export default function HomePageClient({
             </button>
 
             {langOpen && (
-              <div className="absolute right-0 mt-1.5 w-44 max-h-80 overflow-y-auto bg-white text-gray-800 rounded-md shadow-2xl border border-gray-200 z-50 py-1">
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="fixed sm:absolute right-3 sm:right-0 top-14 sm:top-full mt-1.5 w-44 max-h-80 overflow-y-auto bg-white text-gray-800 rounded-md shadow-2xl border border-gray-200 z-[9999] py-1"
+              >
                 {LANGUAGE_OPTIONS.map((item) => {
                   const isSelected = item.code === langCode
                   return (
