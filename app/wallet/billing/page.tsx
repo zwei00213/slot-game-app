@@ -15,6 +15,47 @@ interface Transaction {
   created_at: string
 }
 
+function Amazon3DBillingWatermark() {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none select-none absolute inset-0 overflow-hidden flex items-center justify-end pr-4 opacity-20"
+    >
+      <div
+        className="flex flex-col items-center justify-center"
+        style={{
+          transform: 'perspective(500px) rotateX(12deg) rotateY(-14deg) scale(1.05)',
+          filter: 'drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35))',
+        }}
+      >
+        <span className="text-white font-black tracking-tight text-lg leading-none">
+          amazon
+        </span>
+        <svg
+          viewBox="0 0 120 34"
+          className="w-16 h-5 -mt-0.5"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M12 12C34 27 72 28 99 14"
+            stroke="#ffffff"
+            strokeWidth="4.5"
+            strokeLinecap="round"
+          />
+          <path
+            d="M91 10L102 13L98 23"
+            stroke="#ffffff"
+            strokeWidth="4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+    </div>
+  )
+}
+
 export default function BillingDetailsPage() {
   const [activeTab, setActiveTab] = useState<'all' | 'deposit' | 'withdrawal'>('all')
   const [records, setRecords] = useState<Transaction[]>([])
@@ -46,13 +87,13 @@ export default function BillingDetailsPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 max-w-md mx-auto relative font-sans pb-10 shadow-xl">
-      
-      {/* Top Green Header */}
-      <div className="bg-[#3ba000] text-white px-4 py-3.5 flex items-center justify-between sticky top-0 z-10">
-        <Link href="/wallet" className="text-white hover:opacity-80 shrink-0">
+      {/* Top Amazon Orange Header with 3D Logo Watermark */}
+      <div className="relative overflow-hidden bg-gradient-to-r from-[#ff6600] via-[#ff7700] to-[#ff9900] text-white px-4 py-3.5 flex items-center justify-between sticky top-0 z-10 shadow-sm">
+        <Amazon3DBillingWatermark />
+        <Link href="/wallet" className="relative z-10 text-white hover:opacity-80 shrink-0">
           <ChevronLeft size={24} />
         </Link>
-        <h1 className="text-base font-medium tracking-wide">Billing Details</h1>
+        <h1 className="relative z-10 text-base font-semibold tracking-wide">Billing Details</h1>
         <div className="w-6"></div>
       </div>
 
@@ -60,9 +101,9 @@ export default function BillingDetailsPage() {
       <div className="bg-white grid grid-cols-3 border-b border-gray-200 text-center text-xs font-medium">
         <button
           onClick={() => setActiveTab('all')}
-          className={`py-3 border-b-2 transition-colors ${
+          className={`py-3 border-b-2 transition-colors cursor-pointer ${
             activeTab === 'all'
-              ? 'border-[#3ba000] text-[#3ba000] font-semibold'
+              ? 'border-[#ff6600] text-[#ff6600] font-semibold'
               : 'border-transparent text-gray-500 hover:text-gray-700'
           }`}
         >
@@ -70,9 +111,9 @@ export default function BillingDetailsPage() {
         </button>
         <button
           onClick={() => setActiveTab('deposit')}
-          className={`py-3 border-b-2 transition-colors ${
+          className={`py-3 border-b-2 transition-colors cursor-pointer ${
             activeTab === 'deposit'
-              ? 'border-[#3ba000] text-[#3ba000] font-semibold'
+              ? 'border-[#ff6600] text-[#ff6600] font-semibold'
               : 'border-transparent text-gray-500 hover:text-gray-700'
           }`}
         >
@@ -80,9 +121,9 @@ export default function BillingDetailsPage() {
         </button>
         <button
           onClick={() => setActiveTab('withdrawal')}
-          className={`py-3 border-b-2 transition-colors ${
+          className={`py-3 border-b-2 transition-colors cursor-pointer ${
             activeTab === 'withdrawal'
-              ? 'border-[#3ba000] text-[#3ba000] font-semibold'
+              ? 'border-[#ff6600] text-[#ff6600] font-semibold'
               : 'border-transparent text-gray-500 hover:text-gray-700'
           }`}
         >
@@ -118,7 +159,7 @@ export default function BillingDetailsPage() {
                   <div
                     className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
                       isPositive
-                        ? 'bg-emerald-50 text-[#3ba000]'
+                        ? 'bg-orange-50 text-[#ff6600]'
                         : 'bg-red-50 text-red-500'
                     }`}
                   >
@@ -137,7 +178,7 @@ export default function BillingDetailsPage() {
                 <div className="text-right">
                   <div
                     className={`text-sm font-bold ${
-                      isPositive ? 'text-[#3ba000]' : 'text-red-500'
+                      isPositive ? 'text-[#e65c00]' : 'text-red-500'
                     }`}
                   >
                     {isPositive ? '+' : '-'}${Number(item.amount).toFixed(2)}
@@ -145,7 +186,7 @@ export default function BillingDetailsPage() {
                   <div
                     className={`text-[10px] mt-0.5 capitalize font-medium ${
                       item.status === 'completed' || item.status === 'approved'
-                        ? 'text-emerald-600'
+                        ? 'text-[#ff6600]'
                         : item.status === 'rejected'
                         ? 'text-red-500'
                         : 'text-amber-500'

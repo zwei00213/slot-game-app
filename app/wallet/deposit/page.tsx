@@ -13,6 +13,47 @@ import {
 import { supabase } from '@/lib/supabase'
 import { useLanguage } from '@/lib/i18n'
 
+function Amazon3DDepositWatermark() {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none select-none absolute inset-0 overflow-hidden flex items-center justify-end pr-4 opacity-20"
+    >
+      <div
+        className="flex flex-col items-center justify-center"
+        style={{
+          transform: 'perspective(500px) rotateX(12deg) rotateY(-14deg) scale(1.05)',
+          filter: 'drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35))',
+        }}
+      >
+        <span className="text-white font-black tracking-tight text-lg leading-none">
+          amazon
+        </span>
+        <svg
+          viewBox="0 0 120 34"
+          className="w-16 h-5 -mt-0.5"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M12 12C34 27 72 28 99 14"
+            stroke="#ffffff"
+            strokeWidth="4.5"
+            strokeLinecap="round"
+          />
+          <path
+            d="M91 10L102 13L98 23"
+            stroke="#ffffff"
+            strokeWidth="4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+    </div>
+  )
+}
+
 export default function DepositPage() {
   const router = useRouter()
   const { t } = useLanguage()
@@ -149,14 +190,17 @@ export default function DepositPage() {
 
   return (
     <div className="min-h-screen bg-white max-w-md mx-auto relative font-sans pb-10 shadow-xl">
-      <div className="bg-[#3ba000] text-white px-4 py-3.5 flex items-center justify-between">
-        <Link href="/wallet" className="text-white hover:opacity-80 shrink-0">
+      <div className="relative overflow-hidden bg-gradient-to-r from-[#ff6600] via-[#ff7700] to-[#ff9900] text-white px-4 py-3.5 flex items-center justify-between shadow-sm">
+        <Amazon3DDepositWatermark />
+        <Link href="/wallet" className="relative z-10 text-white hover:opacity-80 shrink-0">
           <ChevronLeft size={24} />
         </Link>
-        <h1 className="text-base font-medium tracking-wide">{t('deposit')}</h1>
+        <h1 className="relative z-10 text-base font-semibold tracking-wide">
+          {t('deposit')}
+        </h1>
         <Link
           href="/wallet/deposit-history"
-          className="text-xs text-white hover:underline shrink-0"
+          className="relative z-10 text-xs text-white hover:underline shrink-0 font-medium"
         >
           {t('depositHistory')}
         </Link>
@@ -185,7 +229,7 @@ export default function DepositPage() {
               </div>
               <div>
                 {isSelected ? (
-                  <div className="w-6 h-6 rounded-full bg-[#3ba000] flex items-center justify-center">
+                  <div className="w-6 h-6 rounded-full bg-[#ff6600] flex items-center justify-center shadow-xs">
                     <Check size={15} className="text-white stroke-[3]" />
                   </div>
                 ) : (
@@ -205,7 +249,7 @@ export default function DepositPage() {
               setShowAddressModal(true)
               setCopied(false)
             }}
-            className="w-full bg-[#3ba000] hover:bg-[#328800] text-white font-normal py-3 rounded-full text-sm transition-colors cursor-pointer"
+            className="w-full bg-gradient-to-r from-[#ff6600] to-[#ff9900] hover:from-[#e65c00] hover:to-[#e68a00] text-white font-medium py-3 rounded-full text-sm transition-all cursor-pointer shadow-sm"
           >
             {t('confirmOrder')}
           </button>
@@ -213,12 +257,12 @@ export default function DepositPage() {
       )}
 
       {showAddressModal && (
-        <div className="mx-4 mt-6 p-4 border border-gray-200 rounded-2xl bg-gray-50 space-y-4">
+        <div className="mx-4 mt-6 p-4 border border-orange-100 rounded-2xl bg-gray-50 space-y-4">
           <div className="flex items-center justify-between">
             <span className="text-sm font-semibold text-gray-800">
               {currentCoin.symbol} {t('deposit')}
             </span>
-            <span className="text-xs bg-green-100 text-[#3ba000] px-2.5 py-1 rounded-full font-medium">
+            <span className="text-xs bg-orange-100 text-[#e65c00] px-2.5 py-1 rounded-full font-semibold">
               {currentCoin.network}
             </span>
           </div>
@@ -245,7 +289,7 @@ export default function DepositPage() {
               <button
                 type="button"
                 onClick={handleCopy}
-                className="shrink-0 flex items-center space-x-1 bg-[#3ba000] text-white text-xs px-3 py-1.5 rounded-md hover:bg-[#328800] cursor-pointer"
+                className="shrink-0 flex items-center space-x-1 bg-[#ff6600] text-white text-xs px-3 py-1.5 rounded-md hover:bg-[#e65c00] cursor-pointer"
               >
                 {copied ? <CheckCircle2 size={14} /> : <Copy size={14} />}
                 <span>{copied ? t('copied') : t('copyAddress')}</span>
@@ -270,7 +314,7 @@ export default function DepositPage() {
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder={`${t('enterAmount')} (${currentCoin.symbol})`}
-              className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-800 focus:outline-none focus:border-[#3ba000]"
+              className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-800 focus:outline-none focus:border-[#ff6600]"
             />
           </div>
 
@@ -278,7 +322,7 @@ export default function DepositPage() {
             type="button"
             onClick={handleSubmitDeposit}
             disabled={loading}
-            className="w-full bg-[#3ba000] hover:bg-[#328800] disabled:opacity-50 text-white font-normal py-2.5 rounded-full text-sm transition-colors cursor-pointer"
+            className="w-full bg-gradient-to-r from-[#ff6600] to-[#ff9900] hover:from-[#e65c00] hover:to-[#e68a00] disabled:opacity-50 text-white font-medium py-2.5 rounded-full text-sm transition-all cursor-pointer shadow-sm"
           >
             {loading ? '...' : t('submitDeposit')}
           </button>

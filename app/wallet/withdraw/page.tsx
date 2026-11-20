@@ -6,6 +6,47 @@ import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { ChevronLeft } from 'lucide-react'
 
+function Amazon3DWithdrawWatermark() {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none select-none absolute inset-0 overflow-hidden flex items-center justify-end pr-4 opacity-20"
+    >
+      <div
+        className="flex flex-col items-center justify-center"
+        style={{
+          transform: 'perspective(500px) rotateX(12deg) rotateY(-14deg) scale(1.05)',
+          filter: 'drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35))',
+        }}
+      >
+        <span className="text-white font-black tracking-tight text-lg leading-none">
+          amazon
+        </span>
+        <svg
+          viewBox="0 0 120 34"
+          className="w-16 h-5 -mt-0.5"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M12 12C34 27 72 28 99 14"
+            stroke="#ffffff"
+            strokeWidth="4.5"
+            strokeLinecap="round"
+          />
+          <path
+            d="M91 10L102 13L98 23"
+            stroke="#ffffff"
+            strokeWidth="4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+    </div>
+  )
+}
+
 export default function WithdrawPage() {
   const router = useRouter()
   const [availableBalance, setAvailableBalance] = useState(0)
@@ -83,22 +124,23 @@ export default function WithdrawPage() {
 
   return (
     <div className="min-h-screen bg-gray-100 max-w-md mx-auto relative font-sans pb-10 shadow-xl">
-      {/* Header */}
-      <div className="bg-[#3ba000] text-white px-4 py-4 flex items-center justify-between shadow-md">
-        <Link href="/wallet" className="text-white hover:text-gray-100">
+      {/* Header (Amazon Orange + 3D Logo Watermark) */}
+      <div className="relative overflow-hidden bg-gradient-to-r from-[#ff6600] via-[#ff7700] to-[#ff9900] text-white px-4 py-4 flex items-center justify-between shadow-md">
+        <Amazon3DWithdrawWatermark />
+        <Link href="/wallet" className="relative z-10 text-white hover:text-orange-100">
           <ChevronLeft size={24} />
         </Link>
-        <h1 className="text-base font-semibold tracking-wide">Withdraw</h1>
-        <Link href="/wallet/withdrawals-record" className="text-xs font-medium text-white hover:underline">
+        <h1 className="relative z-10 text-base font-semibold tracking-wide">Withdraw</h1>
+        <Link href="/wallet/withdrawals-record" className="relative z-10 text-xs font-medium text-white hover:underline">
           Record
         </Link>
       </div>
 
       <div className="p-4 space-y-4">
         {/* Available Balance Box */}
-        <div className="bg-white p-4 rounded-xl border border-emerald-100 shadow-sm flex justify-between items-center">
+        <div className="bg-white p-4 rounded-xl border border-orange-100 shadow-sm flex justify-between items-center">
           <span className="text-sm text-gray-600 font-medium">Available Balance</span>
-          <span className="text-xl font-bold text-emerald-600">${availableBalance.toFixed(2)}</span>
+          <span className="text-xl font-bold text-[#ff6600]">${availableBalance.toFixed(2)}</span>
         </div>
 
         <form onSubmit={handleWithdraw} className="space-y-4">
@@ -111,9 +153,9 @@ export default function WithdrawPage() {
                   type="button"
                   key={curr}
                   onClick={() => setSelectedCurrency(curr)}
-                  className={`py-2 rounded-xl text-xs font-bold border transition ${
+                  className={`py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
                     selectedCurrency === curr
-                      ? 'bg-[#3ba000] text-white border-[#3ba000] shadow'
+                      ? 'bg-[#ff6600] text-white border-[#ff6600] shadow'
                       : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
                   }`}
                 >
@@ -129,7 +171,7 @@ export default function WithdrawPage() {
             <select
               value={network}
               onChange={(e) => setNetwork(e.target.value)}
-              className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#3ba000]"
+              className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#ff6600]"
             >
               <option value="Ethereum (ERC20)">Ethereum (ERC20)</option>
               <option value="Tron (TRC20)">Tron (TRC20)</option>
@@ -146,7 +188,7 @@ export default function WithdrawPage() {
               placeholder={`Enter your ${selectedCurrency} wallet address`}
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#3ba000]"
+              className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#ff6600]"
             />
           </div>
 
@@ -157,7 +199,7 @@ export default function WithdrawPage() {
               <button
                 type="button"
                 onClick={() => setAmount(availableBalance.toString())}
-                className="text-xs text-[#3ba000] font-bold hover:underline"
+                className="text-xs text-[#ff6600] font-bold hover:underline cursor-pointer"
               >
                 All
               </button>
@@ -169,7 +211,7 @@ export default function WithdrawPage() {
               placeholder="0.00"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#3ba000]"
+              className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#ff6600]"
             />
           </div>
 
@@ -177,7 +219,7 @@ export default function WithdrawPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-[#3ba000] hover:bg-[#348c00] text-white font-bold py-3 rounded-xl text-sm transition shadow-lg shadow-[#3ba000]/20 mt-4 disabled:opacity-50"
+            className="w-full bg-gradient-to-r from-[#ff6600] to-[#ff9900] hover:from-[#e65c00] hover:to-[#e68a00] text-white font-bold py-3 rounded-xl text-sm transition shadow-lg shadow-[#ff6600]/20 mt-4 disabled:opacity-50 cursor-pointer"
           >
             {loading ? 'Processing...' : 'Confirm Withdraw'}
           </button>
