@@ -20,6 +20,47 @@ interface StoreStatsSummary {
   salesProfit: string
 }
 
+function Amazon3DHeaderWatermark() {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none select-none absolute inset-0 overflow-hidden flex items-center justify-end pr-4 opacity-20"
+    >
+      <div
+        className="flex flex-col items-center justify-center"
+        style={{
+          transform: 'perspective(500px) rotateX(12deg) rotateY(-14deg) scale(1.05)',
+          filter: 'drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35))',
+        }}
+      >
+        <span className="text-white font-black tracking-tight text-lg leading-none">
+          amazon
+        </span>
+        <svg
+          viewBox="0 0 120 34"
+          className="w-16 h-5 -mt-0.5"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M12 12C34 27 72 28 99 14"
+            stroke="#ffffff"
+            strokeWidth="4.5"
+            strokeLinecap="round"
+          />
+          <path
+            d="M91 10L102 13L98 23"
+            stroke="#ffffff"
+            strokeWidth="4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+    </div>
+  )
+}
+
 function StoreContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -212,7 +253,7 @@ function StoreContent() {
   if (loading) {
     return (
       <div className="min-h-screen bg-[#f4f5f7] max-w-md mx-auto font-sans shadow-xl p-4 space-y-4">
-        <div className="h-12 bg-[#3ba000] rounded-lg animate-pulse" />
+        <div className="h-12 bg-gradient-to-r from-[#ff6600] via-[#ff7700] to-[#ff9900] rounded-lg animate-pulse" />
         <div className="h-28 bg-white rounded-xl animate-pulse" />
         <div className="h-24 bg-white rounded-xl animate-pulse" />
         <div className="h-24 bg-white rounded-xl animate-pulse" />
@@ -223,15 +264,16 @@ function StoreContent() {
   if (isRemovedStore) {
     return (
       <div className="min-h-screen bg-[#f4f5f7] max-w-md mx-auto font-sans shadow-xl flex flex-col">
-        <header className="bg-[#3ba000] text-white px-4 py-3.5 flex items-center justify-between shadow-sm">
+        <header className="relative overflow-hidden bg-gradient-to-r from-[#ff6600] via-[#ff7700] to-[#ff9900] text-white px-4 py-3.5 flex items-center justify-between shadow-sm">
+          <Amazon3DHeaderWatermark />
           <button
             type="button"
             onClick={() => router.back()}
-            className="p-1 hover:bg-white/10 rounded-full transition cursor-pointer"
+            className="relative z-10 p-1 hover:bg-white/15 rounded-full transition cursor-pointer"
           >
             <ChevronLeft size={22} />
           </button>
-          <h1 className="text-sm font-bold tracking-wide">
+          <h1 className="relative z-10 text-sm font-bold tracking-wide">
             {t('merchantSalesCenter')}
           </h1>
           <div className="w-7" />
@@ -254,16 +296,17 @@ function StoreContent() {
 
   return (
     <div className="min-h-screen bg-[#f4f5f7] max-w-md mx-auto font-sans shadow-xl pb-10">
-      {/* Top Header */}
-      <header className="bg-[#3ba000] text-white px-4 py-3.5 flex items-center justify-between sticky top-0 z-20 shadow-sm">
+      {/* Top Header (Amazon Orange + 3D Logo Watermark) */}
+      <header className="relative overflow-hidden bg-gradient-to-r from-[#ff6600] via-[#ff7700] to-[#ff9900] text-white px-4 py-3.5 flex items-center justify-between sticky top-0 z-20 shadow-sm">
+        <Amazon3DHeaderWatermark />
         <button
           type="button"
           onClick={() => router.back()}
-          className="p-1 hover:bg-white/10 rounded-full transition cursor-pointer"
+          className="relative z-10 p-1 hover:bg-white/15 rounded-full transition cursor-pointer"
         >
           <ChevronLeft size={22} />
         </button>
-        <h1 className="text-sm font-bold tracking-wide">
+        <h1 className="relative z-10 text-sm font-bold tracking-wide">
           {t('merchantSalesCenter')}
         </h1>
         <div className="w-7" />
@@ -272,7 +315,7 @@ function StoreContent() {
       <div className="p-3.5 space-y-3.5">
         {/* Shop Profile & Account Balance Card */}
         <div className="bg-white rounded-xl p-4 shadow-xs border border-gray-100 flex items-center gap-4">
-          <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center overflow-hidden shrink-0">
+          <div className="w-16 h-16 rounded-full bg-orange-50 border border-orange-200 flex items-center justify-center overflow-hidden shrink-0">
             {summary.shopLogoUrl ? (
               <img
                 src={summary.shopLogoUrl}
@@ -280,7 +323,7 @@ function StoreContent() {
                 className="w-full h-full object-cover"
               />
             ) : (
-              <Store size={30} className="text-[#3ba000]" />
+              <Store size={30} className="text-[#ff6600]" />
             )}
           </div>
 

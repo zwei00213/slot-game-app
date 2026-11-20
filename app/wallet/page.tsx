@@ -14,6 +14,47 @@ import {
   CreditCard,
 } from 'lucide-react'
 
+function Amazon3DWalletWatermark() {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none select-none absolute inset-0 overflow-hidden flex items-center justify-end pr-4 opacity-20"
+    >
+      <div
+        className="flex flex-col items-center justify-center"
+        style={{
+          transform: 'perspective(550px) rotateX(14deg) rotateY(-16deg) scale(1.12)',
+          filter: 'drop-shadow(0 8px 14px rgba(0, 0, 0, 0.35))',
+        }}
+      >
+        <span className="text-white font-black tracking-tight text-2xl leading-none">
+          amazon
+        </span>
+        <svg
+          viewBox="0 0 120 34"
+          className="w-24 h-7 -mt-0.5"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M12 12C34 27 72 28 99 14"
+            stroke="#ffffff"
+            strokeWidth="4.5"
+            strokeLinecap="round"
+          />
+          <path
+            d="M91 10L102 13L98 23"
+            stroke="#ffffff"
+            strokeWidth="4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+    </div>
+  )
+}
+
 export default function WalletPage() {
   const { t } = useLanguage()
   const [totalBalance, setTotalBalance] = useState('0.00')
@@ -49,10 +90,12 @@ export default function WalletPage() {
 
   return (
     <div className="min-h-screen bg-gray-100 max-w-md mx-auto relative font-sans pb-10 shadow-xl">
-      {/* Top Vibrant Green Header */}
-      <div className="bg-[#3ba000] text-white px-4 pt-4 pb-6 shadow-md">
-        <div className="flex items-center justify-between mb-6">
-          <Link href="/mine" className="text-white hover:text-gray-100">
+      {/* Top Amazon Orange Header with 3D Logo Watermark */}
+      <div className="relative overflow-hidden bg-gradient-to-r from-[#ff6600] via-[#ff7700] to-[#ff9900] text-white px-4 pt-4 pb-6 shadow-md">
+        <Amazon3DWalletWatermark />
+
+        <div className="relative z-10 flex items-center justify-between mb-6">
+          <Link href="/mine" className="text-white hover:text-orange-100">
             <ChevronLeft size={24} />
           </Link>
           <h1 className="text-base font-semibold tracking-wide">
@@ -61,9 +104,9 @@ export default function WalletPage() {
           <div className="w-6"></div>
         </div>
 
-        <div className="grid grid-cols-3 gap-1 text-center pt-2">
+        <div className="relative z-10 grid grid-cols-3 gap-1 text-center pt-2">
           <div>
-            <div className="text-[10px] text-emerald-100 mb-1">
+            <div className="text-[10px] text-orange-100 mb-1">
               Total {t('balance')} ($)
             </div>
             <div className="text-sm font-bold truncate">
@@ -71,13 +114,13 @@ export default function WalletPage() {
             </div>
           </div>
           <div>
-            <div className="text-[10px] text-emerald-100 mb-1">Margin ($)</div>
+            <div className="text-[10px] text-orange-100 mb-1">Margin ($)</div>
             <div className="text-sm font-bold truncate">
               {loading ? '...' : margin}
             </div>
           </div>
           <div>
-            <div className="text-[10px] text-emerald-100 mb-1">
+            <div className="text-[10px] text-orange-100 mb-1">
               Available {t('balance')} ($)
             </div>
             <div className="text-sm font-bold truncate">
@@ -111,7 +154,7 @@ export default function WalletPage() {
           className="w-full flex items-center justify-between px-5 py-4 hover:bg-gray-50 text-left"
         >
           <div className="flex items-center space-x-3">
-            <span className="text-emerald-600 bg-emerald-50 p-2 rounded-lg">
+            <span className="text-[#ff6600] bg-orange-50 p-2 rounded-lg">
               <ArrowUpRight size={18} />
             </span>
             <span className="text-sm font-medium text-gray-800">
@@ -143,7 +186,7 @@ export default function WalletPage() {
           className="flex items-center justify-between px-5 py-4 hover:bg-gray-50"
         >
           <div className="flex items-center space-x-3">
-            <span className="text-emerald-500 bg-emerald-50 p-2 rounded-lg">
+            <span className="text-[#ff6600] bg-orange-50 p-2 rounded-lg">
               <History size={18} />
             </span>
             <span className="text-sm font-medium text-gray-800">
@@ -175,7 +218,7 @@ export default function WalletPage() {
           className="flex items-center justify-between px-5 py-4 hover:bg-gray-50"
         >
           <div className="flex items-center space-x-3">
-            <span className="text-emerald-600 bg-emerald-50 p-2 rounded-lg">
+            <span className="text-[#ff6600] bg-orange-50 p-2 rounded-lg">
               <CreditCard size={18} />
             </span>
             <span className="text-sm font-medium text-gray-800">
