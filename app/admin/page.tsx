@@ -338,12 +338,26 @@ export default function MasterAdminControlPage() {
         console.error('Error syncing removed shops storage:', e)
       }
 
-      if (!selectedUserId && safeMsgs.length > 0) {
-        const userMsgs = safeMsgs.filter((m: any) => m.sender === 'user')
-        if (userMsgs.length > 0) {
-          setSelectedUserId(userMsgs[userMsgs.length - 1].user_id)
+      const candidateChatIds = Array.from(
+        new Set([
+          ...safeMsgs
+            .map((m: any) => m.user_id || m.sender_id || m.merchant_id)
+            .filter(Boolean)
+            .map((id: any) => String(id)),
+          ...safeMerchantApps
+            .map((a: any) => a.user_id)
+            .filter(Boolean)
+            .map((id: any) => String(id)),
+        ])
+      )
+
+      if (!selectedUserId && candidateChatIds.length > 0) {
+        const incomingMsgs = safeMsgs.filter((m: any) => m.sender !== 'admin')
+        if (incomingMsgs.length > 0) {
+          const lastIncoming = incomingMsgs[incomingMsgs.length - 1]
+          setSelectedUserId(String(lastIncoming.user_id || lastIncoming.sender_id || lastIncoming.merchant_id))
         } else {
-          setSelectedUserId(safeMsgs[0].user_id)
+          setSelectedUserId(candidateChatIds[0])
         }
       }
 
@@ -370,12 +384,58 @@ export default function MasterAdminControlPage() {
 
   const getMerchantPhotos = (appRow: any): { label: string; url: string }[] => {
     const candidates = [
-      { label: 'ID Front', url: appRow?.id_front_url || appRow?.id_card_front || appRow?.front_image || appRow?.id_photo },
-      { label: 'ID Back', url: appRow?.id_back_url || appRow?.id_card_back || appRow?.back_image },
-      { label: 'Selfie / Holder', url: appRow?.selfie_url || appRow?.face_photo || appRow?.avatar_url },
-      { label: 'Shop / License', url: appRow?.shop_photo || appRow?.business_photo || appRow?.license_url || appRow?.image_url },
+      {
+        label: 'NRC Front (ရှေ့)',
+        url:
+          appRow?.nrc_front ||
+          appRow?.nrc_front_url ||
+          appRow?.front_nrc ||
+          appRow?.front_nrc_url ||
+          appRow?.id_front_url ||
+          appRow?.id_card_front ||
+          appRow?.front_image ||
+          appRow?.id_photo,
+      },
+      {
+        label: 'NRC Back (နောက်)',
+        url:
+          appRow?.nrc_back ||
+          appRow?.nrc_back_url ||
+          appRow?.back_nrc ||
+          appRow?.back_nrc_url ||
+          appRow?.id_back_url ||
+          appRow?.id_card_back ||
+          appRow?.back_image,
+      },
+      {
+        label: 'Selfie / Holder',
+        url: appRow?.selfie_url || appRow?.face_photo || appRow?.avatar_url,
+      },
+      {
+        label: 'Shop / License',
+        url: appRow?.shop_photo || appRow?.business_photo || appRow?.license_url || appRow?.image_url,
+      },
     ]
-    return candidates.filter((item) => typeof item.url === 'string' && item.url.trim().length > 0)
+
+    const found = candidates.filter((item) => typeof item.url === 'string' && item.url.trim().length > 0)
+
+    if (found.length === 0 && appRow && typeof appRow === 'object') {
+      Object.entries(appRow).forEach(([key, val]) => {
+        if (
+          typeof val === 'string' &&
+          val.trim().length > 0 &&
+          (key.toLowerCase().includes('nrc') ||
+            key.toLowerCase().includes('image') ||
+            key.toLowerCase().includes('photo') ||
+            key.toLowerCase().includes('url')) &&
+          (val.startsWith('http') || val.startsWith('data:image') || val.startsWith('/'))
+        ) {
+          found.push({ label: key, url: val })
+        }
+      })
+    }
+
+    return found
   }
 
   const handleMerchantAction = async (appRow: any, status: 'approved' | 'rejected') => {
@@ -501,31 +561,37 @@ export default function MasterAdminControlPage() {
     }
   }
 
+  const getMessagePartnerId = (m: any): string => {
+    return String(m?.user_id || m?.sender_id || m?.merchant_id || '').trim()
+  }
+
   const handleSelectChatUser = async (uid: string) => {
     setSelectedUserId(uid)
     await supabase
       .from('support_messages')
       .update({ is_read: true })
       .eq('user_id', uid)
-      .eq('sender', 'user')
+      .neq('sender', 'admin')
       .eq('is_read', false)
 
     setMessages((prev: any[]) =>
-      prev.map((m: any) => (m.user_id === uid && m.sender === 'user' ? { ...m, is_read: true } : m))
+      prev.map((m: any) =>
+        getMessagePartnerId(m) === uid && m.sender !== 'admin' ? { ...m, is_read: true } : m
+      )
     )
   }
 
   const handleDeleteChatListUser = async (uid: string) => {
     if (!uid || clearingUserChat) return
     const confirmed = window.confirm(
-      `Chat list ထဲမှ User (${uid.slice(0, 8)}) နှင့် မက်ဆေ့ချ်မှတ်တမ်းများကို ဖျက်မှာ သေချာပါသလား?`
+      `Chat list ထဲမှ (${uid.slice(0, 8)}) နှင့် မက်ဆေ့ချ်မှတ်တမ်းများကို ဖျက်မှာ သေချာပါသလား?`
     )
     if (!confirmed) return
 
     setClearingUserChat(true)
     try {
       await supabase.from('support_messages').delete().eq('user_id', uid)
-      setMessages((prev: any[]) => prev.filter((m: any) => m.user_id !== uid))
+      setMessages((prev: any[]) => prev.filter((m: any) => getMessagePartnerId(m) !== uid))
       setHiddenChatUserIds((prev) => (prev.includes(uid) ? prev : [...prev, uid]))
       if (selectedUserId === uid) {
         setSelectedUserId(null)
@@ -554,7 +620,7 @@ export default function MasterAdminControlPage() {
   const handleClearUserSupportChat = async (uid: string) => {
     if (!uid || clearingUserChat) return
     const confirmed = window.confirm(
-      `User (${uid.slice(0, 8)}) နဲ့ Chat မှတ်တမ်းတစ်ခုလုံးကို ဖျက်မှာ သေချာပါသလား?`
+      `(${uid.slice(0, 8)}) နဲ့ Chat မှတ်တမ်းတစ်ခုလုံးကို ဖျက်မှာ သေချာပါသလား?`
     )
     if (!confirmed) return
 
@@ -565,7 +631,7 @@ export default function MasterAdminControlPage() {
         .delete()
         .eq('user_id', uid)
       if (!error) {
-        setMessages((prev: any[]) => prev.filter((m: any) => m.user_id !== uid))
+        setMessages((prev: any[]) => prev.filter((m: any) => getMessagePartnerId(m) !== uid))
         if (selectedUserId === uid) setSelectedUserId(null)
       }
     } finally {
@@ -730,14 +796,15 @@ export default function MasterAdminControlPage() {
     const text = replyText.trim()
     setReplyText('')
 
-    const targetMsg = messages.find((m: any) => m.user_id === selectedUserId)
+    const targetMsg = messages.find((m: any) => getMessagePartnerId(m) === selectedUserId)
+    const targetApp = merchantApps.find((a: any) => String(a.user_id) === selectedUserId)
 
     const { data, error }: any = await supabase
       .from('support_messages')
       .insert([
         {
           user_id: selectedUserId,
-          user_email: targetMsg?.user_email || 'customer@wholesale.com',
+          user_email: targetMsg?.user_email || targetApp?.email || targetApp?.business_name || 'customer@wholesale.com',
           sender: 'admin',
           message: text,
           is_read: false,
@@ -782,14 +849,15 @@ export default function MasterAdminControlPage() {
         .getPublicUrl(filePath)
 
       const imageUrl = publicUrlData.publicUrl
-      const targetMsg = messages.find((m: any) => m.user_id === selectedUserId)
+      const targetMsg = messages.find((m: any) => getMessagePartnerId(m) === selectedUserId)
+      const targetApp = merchantApps.find((a: any) => String(a.user_id) === selectedUserId)
 
       const { data, error }: any = await supabase
         .from('support_messages')
         .insert([
           {
             user_id: selectedUserId,
-            user_email: targetMsg?.user_email || 'customer@wholesale.com',
+            user_email: targetMsg?.user_email || targetApp?.email || targetApp?.business_name || 'customer@wholesale.com',
             sender: 'admin',
             message: '[Image]',
             image_url: imageUrl,
@@ -907,7 +975,7 @@ export default function MasterAdminControlPage() {
   deposits.forEach((d: any) => registerUser(d.user_id, 0))
   withdrawals.forEach((wd: any) => registerUser(wd.user_id, 0))
   orders.forEach((o: any) => registerUser(o.user_id, 0))
-  messages.forEach((m: any) => registerUser(m.user_id, 0))
+  messages.forEach((m: any) => registerUser(getMessagePartnerId(m), 0))
 
   const userBalancesList = Array.from(userMap.values())
   const totalUsersCount = userBalancesList.length
@@ -916,15 +984,18 @@ export default function MasterAdminControlPage() {
   const pendingDeposits = deposits.filter((d: any) => (d.status || 'pending') === 'pending')
   const pendingWithdrawals = withdrawals.filter((w: any) => (w.status || 'pending') === 'pending')
   const pendingMerchants = merchantApps.filter((m: any) => (m.status || 'pending') === 'pending')
-  const unreadMessagesCount = messages.filter((m: any) => m.sender === 'user' && !m.is_read).length
+  const unreadMessagesCount = messages.filter((m: any) => m.sender !== 'admin' && !m.is_read).length
+
+  const merchantUserIdSet = new Set(
+    merchantApps.map((a: any) => String(a.user_id || '').trim()).filter(Boolean)
+  )
 
   const chatUserIds = Array.from(
-    new Set(
-      messages
-        .map((m: any) => m.user_id)
-        .filter((uid: any) => uid && !hiddenChatUserIds.includes(String(uid)))
-    )
-  )
+    new Set([
+      ...messages.map((m: any) => getMessagePartnerId(m)).filter(Boolean),
+      ...merchantApps.map((a: any) => String(a.user_id || '').trim()).filter(Boolean),
+    ])
+  ).filter((uid: string) => !hiddenChatUserIds.includes(uid))
 
   const filteredUserBalances = userBalancesList.filter((item) =>
     String(item.user_id || '').toLowerCase().includes(searchQuery.trim().toLowerCase())
@@ -939,7 +1010,19 @@ export default function MasterAdminControlPage() {
     return nameMatch || userMatch
   })
 
-  const selectedUserMessages = messages.filter((m: any) => m.user_id === selectedUserId)
+  const selectedUserMessages = messages.filter((m: any) => getMessagePartnerId(m) === selectedUserId)
+
+  const getChatDisplayName = (uid: string) => {
+    const appMatch = merchantApps.find((a: any) => String(a.user_id || '').trim() === uid)
+    const msgMatch = messages.find((m: any) => getMessagePartnerId(m) === uid)
+    if (appMatch?.business_name || appMatch?.shop_name) {
+      return appMatch.business_name || appMatch.shop_name
+    }
+    if (msgMatch?.user_email) {
+      return msgMatch.user_email
+    }
+    return `User #${uid.slice(0, 8)}`
+  }
 
   return (
     <div className="min-h-screen bg-gray-100 font-sans pb-12">
@@ -1070,7 +1153,7 @@ export default function MasterAdminControlPage() {
           </div>
         )}
 
-        {/* Merchant Applications with ID, Info & Photos */}
+        {/* Merchant Applications with ID, Info & NRC Front/Back Photos */}
         {activeTab === 'merchants' && (
           <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100 space-y-4">
             <h2 className="text-sm font-bold text-gray-800">ကုန်သည်အတည်ပြုရန် ({merchantApps.length})</h2>
@@ -1080,6 +1163,7 @@ export default function MasterAdminControlPage() {
               <div className="space-y-3">
                 {merchantApps.map((appRow: any) => {
                   const photos = getMerchantPhotos(appRow)
+                  const nrcNo = appRow?.nrc_number || appRow?.nrc || appRow?.id_number
                   return (
                     <div
                       key={appRow.id}
@@ -1097,6 +1181,7 @@ export default function MasterAdminControlPage() {
                         </div>
                         <div className="flex flex-wrap gap-3 text-[11px] text-gray-600">
                           <span>Status: <strong>{appRow.status || 'pending'}</strong></span>
+                          {nrcNo && <span>NRC: <strong>{nrcNo}</strong></span>}
                           {appRow.contact_name && <span>Contact: {appRow.contact_name}</span>}
                           {appRow.phone && <span>Phone: {appRow.phone}</span>}
                           {appRow.email && <span>Email: {appRow.email}</span>}
@@ -1108,7 +1193,7 @@ export default function MasterAdminControlPage() {
                           </div>
                         )}
 
-                        {photos.length > 0 && (
+                        {photos.length > 0 ? (
                           <div className="pt-2 flex flex-wrap gap-2.5">
                             {photos.map((p, idx) => (
                               <button
@@ -1125,14 +1210,18 @@ export default function MasterAdminControlPage() {
                                 <img
                                   src={p.url}
                                   alt={p.label}
-                                  className="w-24 h-24 object-cover rounded-md group-hover:opacity-95"
+                                  className="w-28 h-24 object-cover rounded-md group-hover:opacity-95"
                                 />
-                                <span className="text-[10px] font-semibold text-gray-600 px-0.5">
+                                <span className="text-[10px] font-semibold text-gray-700 px-0.5">
                                   {p.label}
                                 </span>
                               </button>
                             ))}
                           </div>
+                        ) : (
+                          <p className="text-[11px] text-amber-600 pt-1">
+                            NRC / ဓာတ်ပုံ link မတွေ့ရှိသေးပါ။
+                          </p>
                         )}
                       </div>
 
@@ -1238,13 +1327,13 @@ export default function MasterAdminControlPage() {
           </div>
         )}
 
-        {/* Customer Service Chat Section (Delete Chat List, Delete Message, Photo Lightbox with Back) */}
+        {/* Customer Service Chat Section (Merchant & User Threads, Delete List, Delete Message, Photo Lightbox with Back) */}
         {activeTab === 'chat' && (
           <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
             <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-bold text-gray-800">
                 <MessageSquare size={17} className="text-emerald-600" />
-                <span>ဖောက်သည်ဝန်ဆောင်မှု Chat ({chatUserIds.length} Users)</span>
+                <span>ဖောက်သည်ဝန်ဆောင်မှု Chat ({chatUserIds.length})</span>
               </div>
               {selectedUserId && (
                 <button
@@ -1262,12 +1351,13 @@ export default function MasterAdminControlPage() {
             <div className="grid grid-cols-1 md:grid-cols-3 min-h-[380px]">
               <div className="border-r border-gray-100 p-2.5 space-y-1.5 overflow-y-auto max-h-[450px]">
                 {chatUserIds.length === 0 ? (
-                  <div className="text-xs text-gray-400 text-center py-10">မက်ဆေ့ချ် မရှိသေးပါ။</div>
+                  <div className="text-xs text-gray-400 text-center py-10">စကားဝိုင်း မရှိသေးပါ။</div>
                 ) : (
                   chatUserIds.map((uid: string) => {
-                    const userMsgs = messages.filter((m: any) => m.user_id === uid)
+                    const userMsgs = messages.filter((m: any) => getMessagePartnerId(m) === uid)
                     const lastMsg = userMsgs[userMsgs.length - 1]
                     const isSelected = selectedUserId === uid
+                    const isMerchant = merchantUserIdSet.has(uid)
                     return (
                       <div
                         key={uid}
@@ -1280,11 +1370,24 @@ export default function MasterAdminControlPage() {
                           onClick={() => handleSelectChatUser(uid)}
                           className="flex-1 text-left cursor-pointer min-w-0"
                         >
-                          <div className="text-xs font-bold text-gray-900 truncate">
-                            {lastMsg?.user_email || `User #${String(uid).slice(0, 8)}`}
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-bold text-gray-900 truncate">
+                              {getChatDisplayName(uid)}
+                            </span>
+                            <span
+                              className={`text-[9px] px-1.5 py-0.5 rounded font-semibold ${
+                                isMerchant
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-gray-100 text-gray-600'
+                              }`}
+                            >
+                              {isMerchant ? 'Merchant' : 'User'}
+                            </span>
                           </div>
                           <div className="text-[11px] text-gray-500 truncate mt-0.5">
-                            {lastMsg?.image_url ? '[Image]' : lastMsg?.message || ''}
+                            {lastMsg?.image_url
+                              ? '[Image]'
+                              : lastMsg?.message || `ID: ${uid.slice(0, 8)}`}
                           </div>
                         </button>
                         <button
@@ -1306,59 +1409,65 @@ export default function MasterAdminControlPage() {
               <div className="md:col-span-2 flex flex-col justify-between max-h-[450px]">
                 {!selectedUserId ? (
                   <div className="flex-1 flex items-center justify-center text-xs text-gray-400 p-6">
-                    User တစ်ဦးကို ရွေးချယ်ပါ။
+                    ကုန်သည် သို့မဟုတ် User တစ်ဦးကို ရွေးချယ်ပါ။
                   </div>
                 ) : (
                   <>
                     <div className="flex-1 p-4 space-y-3 overflow-y-auto bg-gray-50/50">
-                      {selectedUserMessages.map((m: any) => {
-                        const isAdminMsg = m.sender === 'admin'
-                        return (
-                          <div key={m.id} className={`flex flex-col ${isAdminMsg ? 'items-end' : 'items-start'}`}>
-                            <div
-                              className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 text-xs shadow-sm space-y-1.5 ${
-                                isAdminMsg
-                                  ? 'bg-emerald-600 text-white rounded-br-none'
-                                  : 'bg-white text-gray-800 border border-gray-200 rounded-bl-none'
-                              }`}
-                            >
-                              {m.image_url && (
+                      {selectedUserMessages.length === 0 ? (
+                        <div className="text-xs text-gray-400 text-center py-8">
+                          မက်ဆေ့ချ် မရှိသေးပါ။ အောက်မှ စာပို့နိုင်ပါသည်။
+                        </div>
+                      ) : (
+                        selectedUserMessages.map((m: any) => {
+                          const isAdminMsg = m.sender === 'admin'
+                          return (
+                            <div key={m.id} className={`flex flex-col ${isAdminMsg ? 'items-end' : 'items-start'}`}>
+                              <div
+                                className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 text-xs shadow-sm space-y-1.5 ${
+                                  isAdminMsg
+                                    ? 'bg-emerald-600 text-white rounded-br-none'
+                                    : 'bg-white text-gray-800 border border-gray-200 rounded-bl-none'
+                                }`}
+                              >
+                                {m.image_url && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setViewerImage({ url: m.image_url, caption: m.message })}
+                                    className="block text-left cursor-pointer group focus:outline-none"
+                                    aria-label="View photo"
+                                  >
+                                    <img
+                                      src={m.image_url}
+                                      alt="Chat attachment"
+                                      className="max-h-48 w-auto rounded-lg object-contain group-hover:opacity-95 transition"
+                                    />
+                                  </button>
+                                )}
+                                {m.message && <p>{m.message}</p>}
+                              </div>
+
+                              <div className="flex items-center gap-2 mt-1 px-1 text-[10px] text-gray-400">
+                                <span>
+                                  {new Date(m.created_at).toLocaleTimeString([], {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })}
+                                </span>
                                 <button
                                   type="button"
-                                  onClick={() => setViewerImage({ url: m.image_url, caption: m.message })}
-                                  className="block text-left cursor-pointer group focus:outline-none"
-                                  aria-label="View photo"
+                                  disabled={deletingMsgId === m.id}
+                                  onClick={() => handleDeleteSupportMessage(m.id)}
+                                  className="inline-flex items-center gap-0.5 text-red-500 hover:text-red-700 cursor-pointer"
                                 >
-                                  <img
-                                    src={m.image_url}
-                                    alt="Chat attachment"
-                                    className="max-h-48 w-auto rounded-lg object-contain group-hover:opacity-95 transition"
-                                  />
+                                  <Trash2 size={11} />
+                                  <span>{deletingMsgId === m.id ? '...' : 'Delete'}</span>
                                 </button>
-                              )}
-                              {m.message && <p>{m.message}</p>}
+                              </div>
                             </div>
-
-                            <div className="flex items-center gap-2 mt-1 px-1 text-[10px] text-gray-400">
-                              <span>
-                                {new Date(m.created_at).toLocaleTimeString([], {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
-                              </span>
-                              <button
-                                type="button"
-                                disabled={deletingMsgId === m.id}
-                                onClick={() => handleDeleteSupportMessage(m.id)}
-                                className="inline-flex items-center gap-0.5 text-red-500 hover:text-red-700 cursor-pointer"
-                              >
-                                <Trash2 size={11} />
-                                <span>{deletingMsgId === m.id ? '...' : 'Delete'}</span>
-                              </button>
-                            </div>
-                          </div>
-                        )
-                      })}
+                          )
+                        })
+                      )}
                       <div ref={chatBottomRef} />
                     </div>
 
@@ -1384,7 +1493,7 @@ export default function MasterAdminControlPage() {
                         type="text"
                         value={replyText}
                         onChange={(e) => setReplyText(e.target.value)}
-                        placeholder="Reply to user..."
+                        placeholder="Reply..."
                         className="flex-1 bg-gray-100 rounded-full px-3.5 py-2 text-xs text-gray-800 outline-none focus:ring-1 focus:ring-emerald-500"
                       />
 
