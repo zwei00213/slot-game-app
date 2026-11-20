@@ -77,6 +77,20 @@ function OrdersContent() {
     setActiveTab(resolveInitialTab(initialTabParam))
   }, [initialTabParam])
 
+  const markOrderHandled = (uid: string, orderId: string | number) => {
+    if (!uid || !orderId) return
+    const handledKey = `handled_orders_${uid}`
+    try {
+      const existing: string[] = JSON.parse(
+        localStorage.getItem(handledKey) || '[]'
+      )
+      const next = Array.from(new Set([...existing, String(orderId)]))
+      localStorage.setItem(handledKey, JSON.stringify(next))
+    } catch {
+      // ignore storage error
+    }
+  }
+
   const normalizeName = (name?: string | null): string =>
     String(name || '')
       .trim()
@@ -190,7 +204,6 @@ function OrdersContent() {
     return deriveCostFromSellPrice(unitSell)
   }
 
-  // Cost + Profit ပမာဏကို တွက်ချက်ပေးခြင်း
   const calculateCostPlusProfit = (
     order: OrderRow,
     idMap: Record<string, number>,
@@ -211,7 +224,6 @@ function OrdersContent() {
     return { costTotal, profitTotal, costPlusProfit }
   }
 
-  // Received ဖြစ်သွားသော order အတွက် Cost + Profit ကို သက်ဆိုင်ရာ wallet balance ထဲ တစ်ကြိမ်တည်း ပေါင်းထည့်ခြင်း
   const creditReceivedCostPlusProfit = async (
     order: OrderRow,
     idMap: Record<string, number>,
@@ -401,7 +413,6 @@ function OrdersContent() {
         const finalOrders =
           relevantOrders.length > 0 ? relevantOrders : allOrders
 
-        // Buyer ဘက်က မှာထားသော order များအတွက် Buyer Paid cost ကို buyer balance မှ တစ်ကြိမ်တည်း လျှော့ချခြင်း
         const deductStorageKey = `deducted_buyer_paid_orders_${uid}`
         let alreadyDeducted: string[] = []
         try {
@@ -456,7 +467,6 @@ function OrdersContent() {
           }
         }
 
-        // Received ဖြစ်နေသော merchant order များအတွက် Cost + Profit ကို wallet balance ထဲ ပေါင်းထည့်ခြင်း
         let totalCreditedNow = 0
         for (const ord of finalOrders) {
           const st = String(ord.status || '').toLowerCase()
@@ -553,6 +563,7 @@ function OrdersContent() {
       statusLower === 'received' ||
       statusLower === 'delivered'
     ) {
+      markOrderHandled(currentUserId, order.id)
       return
     }
 
@@ -589,6 +600,7 @@ function OrdersContent() {
 
       if (ordErr) throw ordErr
 
+      markOrderHandled(currentUserId, order.id)
       setBalance(nextBalance)
       setOrders((prev) =>
         prev.map((item) =>
@@ -609,7 +621,6 @@ function OrdersContent() {
     }
   }
 
-  // Buyer က Received နှိပ်လိုက်တာနဲ့ status ကို 'received' ပြောင်းပြီး Shipment နိုတီ ပျောက်စေခြင်း + Cost + Profit ကို Wallet Balance ထဲ တစ်ခါတည်း ပေါင်းထည့်ခြင်း
   const handleMarkReceived = async (order: OrderRow) => {
     const statusLower = String(order.status || '').toLowerCase()
     if (
@@ -617,6 +628,7 @@ function OrdersContent() {
       statusLower === 'delivered' ||
       statusLower === 'completed'
     ) {
+      markOrderHandled(currentUserId, order.id)
       return
     }
 
@@ -630,6 +642,8 @@ function OrdersContent() {
         .eq('id', order.id)
 
       if (ordErr) throw ordErr
+
+      markOrderHandled(currentUserId, order.id)
 
       const receivedOrder: OrderRow = { ...order, status: 'received' }
       const { addedAmount } = await creditReceivedCostPlusProfit(

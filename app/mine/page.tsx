@@ -16,6 +16,7 @@ const CHAT_TABLES = ['chat_messages', 'messages'] as const
 export default function MinePage() {
   const router = useRouter()
   const [userId, setUserId] = useState('')
+  const [fullUserId, setFullUserId] = useState('')
   const [balance, setBalance] = useState('0.00')
   const [loading, setLoading] = useState(true)
   const [isMerchantVerified, setIsMerchantVerified] = useState(false)
@@ -28,6 +29,7 @@ export default function MinePage() {
   })
 
   const refreshChatUnreadCount = useCallback(async (uid: string) => {
+    if (!uid) return
     let lastSeen = ''
     try {
       lastSeen = localStorage.getItem(`chat_last_seen_${uid}`) || ''
@@ -37,7 +39,6 @@ export default function MinePage() {
 
     const incomingIds = new Set<string>()
 
-    // 1. Supabase chat_messages / messages ထဲက incoming messages များကို ရေတွက်ခြင်း
     for (const tbl of CHAT_TABLES) {
       const { data, error } = await supabase
         .from(tbl)
@@ -69,7 +70,6 @@ export default function MinePage() {
       }
     }
 
-    // 2. Local storage peer_chat thread များထဲက incoming messages များကိုလည်း ပေါင်းရေတွက်ခြင်း
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i)
@@ -98,14 +98,39 @@ export default function MinePage() {
     setChatUnreadCount(incomingIds.size)
   }, [])
 
+  const loadWalletBalance = useCallback(async (uid: string) => {
+    const sources = [
+      { table: 'wallets', idColumn: 'user_id', colName: 'balance' },
+      { table: 'profiles', idColumn: 'id', colName: 'balance' },
+      { table: 'profiles', idColumn: 'user_id', colName: 'balance' },
+      { table: 'merchant_applications', idColumn: 'user_id', colName: 'balance' },
+    ]
+
+    for (const s of sources) {
+      const { data, error } = await supabase
+        .from(s.table)
+        .select('*')
+        .eq(s.idColumn, uid)
+        .limit(1)
+        .maybeSingle()
+
+      if (
+        !error &&
+        data &&
+        data[s.colName] !== undefined &&
+        data[s.colName] !== null
+      ) {
+        const num = Number(data[s.colName])
+        setBalance(Number.isNaN(num) ? String(data[s.colName]) : num.toFixed(2))
+        return
+      }
+    }
+  }, [])
+
   const refreshOrdersAndWallet = useCallback(
     async (uid: string) => {
-      const [walletRes, appRes, userProdsRes, allOrdersRes] = await Promise.all([
-        supabase
-          .from('wallets')
-          .select('balance')
-          .eq('user_id', uid)
-          .maybeSingle(),
+      const [, appRes, userProdsRes, allOrdersRes] = await Promise.all([
+        loadWalletBalance(uid),
         supabase
           .from('merchant_applications')
           .select('id, user_id')
@@ -119,10 +144,6 @@ export default function MinePage() {
           .select('id, user_id, merchant_id, product_id, status'),
       ])
 
-      if (walletRes.data && !walletRes.error && walletRes.data.balance !== undefined) {
-        setBalance(String(walletRes.data.balance))
-      }
-
       const merchantIds = new Set<string>([uid])
       ;(appRes.data || []).forEach((row: any) => {
         if (row?.id) merchantIds.add(String(row.id).trim())
@@ -134,6 +155,18 @@ export default function MinePage() {
         const pid = String(up?.product_id ?? '').trim()
         if (pid) ownedProductIds.add(pid)
       })
+
+      let handledOrderIds = new Set<string>()
+      try {
+        const rawHandled = JSON.parse(
+          localStorage.getItem(`handled_orders_${uid}`) || '[]'
+        )
+        if (Array.isArray(rawHandled)) {
+          handledOrderIds = new Set(rawHandled.map((x) => String(x)))
+        }
+      } catch {
+        handledOrderIds = new Set()
+      }
 
       if (allOrdersRes.data && !allOrdersRes.error) {
         const relevantOrders = allOrdersRes.data.filter((o: any) => {
@@ -150,33 +183,52 @@ export default function MinePage() {
         const activeList =
           relevantOrders.length > 0 ? relevantOrders : allOrdersRes.data
 
-        const unconfirmedCount = activeList.filter((o: any) => {
+        // အော်ဒါကို ကိုင်တွယ်ပြီးသွားပါက (confirmed / received / completed / handled) Order နိုတီထဲမှ ချက်ချင်းလျှော့ချပေးခြင်း
+        const unhandledOrderCount = activeList.filter((o: any) => {
+          const orderIdStr = String(o.id ?? '').trim()
+          if (orderIdStr && handledOrderIds.has(orderIdStr)) {
+            return false
+          }
+
           const st = String(o.status || 'shipment').toLowerCase()
           return (
             st !== 'confirmed' &&
             st !== 'approved' &&
             st !== 'completed' &&
+            st !== 'received' &&
+            st !== 'delivered' &&
             st !== 'cancelled' &&
             st !== 'refund'
           )
         }).length
 
+        const shipmentCount = activeList.filter((o: any) => {
+          const st = String(o.status || '').toLowerCase()
+          if (
+            st === 'received' ||
+            st === 'delivered' ||
+            st === 'completed' ||
+            st === 'refund' ||
+            st === 'cancelled'
+          ) {
+            return false
+          }
+          return st === 'shipment' || st === 'confirmed'
+        }).length
+
         setOrderCounts({
-          shipment: activeList.filter((o: any) => {
-            const st = String(o.status || '').toLowerCase()
-            return st === 'shipment' || st === 'confirmed'
-          }).length,
+          shipment: shipmentCount,
           refund: activeList.filter(
             (o: any) => String(o.status || '').toLowerCase() === 'refund'
           ).length,
           total: activeList.length,
-          unreadNoti: unconfirmedCount,
+          unreadNoti: unhandledOrderCount,
         })
       }
 
       await refreshChatUnreadCount(uid)
     },
-    [refreshChatUnreadCount]
+    [loadWalletBalance, refreshChatUnreadCount]
   )
 
   useEffect(() => {
@@ -184,6 +236,7 @@ export default function MinePage() {
     let statsChannel: ReturnType<typeof supabase.channel> | null = null
     let merchantChannel: ReturnType<typeof supabase.channel> | null = null
     let ordersChannel: ReturnType<typeof supabase.channel> | null = null
+    let walletChannel: ReturnType<typeof supabase.channel> | null = null
     const chatChannels: ReturnType<typeof supabase.channel>[] = []
     let pollTimer: ReturnType<typeof setInterval> | null = null
     let currentUid: string | null = null
@@ -228,7 +281,8 @@ export default function MinePage() {
       currentUid = session.user.id
       if (!isMounted) return
 
-      setUserId(session.user.id.slice(0, 8).toUpperCase())
+      setFullUserId(currentUid)
+      setUserId(currentUid.slice(0, 8).toUpperCase())
 
       const [statsRes, merchantRes] = await Promise.all([
         supabase
@@ -311,6 +365,23 @@ export default function MinePage() {
         )
         .subscribe()
 
+      walletChannel = supabase
+        .channel(`mine-wallet-watch-${currentUid}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'wallets',
+          },
+          async () => {
+            if (currentUid && isMounted) {
+              await loadWalletBalance(currentUid)
+            }
+          }
+        )
+        .subscribe()
+
       for (const tbl of CHAT_TABLES) {
         const ch = supabase
           .channel(`mine-chat-watch-${tbl}-${currentUid}`)
@@ -334,6 +405,8 @@ export default function MinePage() {
       pollTimer = setInterval(() => {
         if (currentUid && isMounted) {
           refreshChatUnreadCount(currentUid)
+          loadWalletBalance(currentUid)
+          refreshOrdersAndWallet(currentUid)
         }
       }, 3000)
     }
@@ -360,15 +433,17 @@ export default function MinePage() {
       if (statsChannel) supabase.removeChannel(statsChannel)
       if (merchantChannel) supabase.removeChannel(merchantChannel)
       if (ordersChannel) supabase.removeChannel(ordersChannel)
+      if (walletChannel) supabase.removeChannel(walletChannel)
       chatChannels.forEach((ch) => supabase.removeChannel(ch))
     }
-  }, [router, refreshOrdersAndWallet, refreshChatUnreadCount])
+  }, [router, refreshOrdersAndWallet, refreshChatUnreadCount, loadWalletBalance])
 
   const handleOpenMessageBox = () => {
-    if (userId) {
+    const uidKey = fullUserId || userId
+    if (uidKey) {
       try {
         localStorage.setItem(
-          `chat_last_seen_${userId}`,
+          `chat_last_seen_${uidKey}`,
           new Date().toISOString()
         )
       } catch {
