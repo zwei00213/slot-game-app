@@ -518,7 +518,7 @@ function OrdersContent() {
             (mid && merchantIds.has(mid)) ||
             (!mid &&
               String(ord.user_id ?? ord.buyer_id ?? '').trim() !== uid &&
-              ownedProductIdSet.has(String(ord.product_id ?? '').trim()))
+              ownedProductIds.has(String(ord.product_id ?? '').trim()))
           if (
             isMerchantOwned &&
             (st === 'received' || st === 'delivered' || st === 'completed')
@@ -577,6 +577,17 @@ function OrdersContent() {
     return false
   }
 
+  const isOrderConfirmedByMerchant = (order: OrderRow): boolean => {
+    const statusLower = String(order.status || '').toLowerCase()
+    return (
+      statusLower === 'confirmed' ||
+      statusLower === 'approved' ||
+      statusLower === 'completed' ||
+      statusLower === 'received' ||
+      statusLower === 'delivered'
+    )
+  }
+
   const handleDirectChat = (
     order: OrderRow,
     title: string,
@@ -595,14 +606,7 @@ function OrdersContent() {
   }
 
   const handleConfirmOrder = async (order: OrderRow) => {
-    const statusLower = String(order.status || '').toLowerCase()
-    if (
-      statusLower === 'confirmed' ||
-      statusLower === 'approved' ||
-      statusLower === 'completed' ||
-      statusLower === 'received' ||
-      statusLower === 'delivered'
-    ) {
+    if (isOrderConfirmedByMerchant(order)) {
       markOrderHandled(currentUserId, order.id)
       return
     }
@@ -662,6 +666,15 @@ function OrdersContent() {
   }
 
   const handleMarkReceived = async (order: OrderRow) => {
+    // Merchant must confirm order before Buyer can mark it as Received
+    if (!isOrderConfirmedByMerchant(order)) {
+      setNotice({
+        text: 'Merchant must confirm this order before you can click Received.',
+        error: true,
+      })
+      return
+    }
+
     const statusLower = String(order.status || '').toLowerCase()
     if (
       statusLower === 'received' ||
@@ -848,16 +861,12 @@ function OrdersContent() {
               const statusLower = String(
                 order.status || 'shipment'
               ).toLowerCase()
-              const isConfirmed =
-                statusLower === 'confirmed' ||
-                statusLower === 'approved' ||
-                statusLower === 'completed' ||
-                statusLower === 'received' ||
-                statusLower === 'delivered'
+              const isConfirmed = isOrderConfirmedByMerchant(order)
               const isReceived =
                 statusLower === 'received' ||
                 statusLower === 'delivered' ||
                 statusLower === 'completed'
+              const canBuyerReceive = isConfirmed && !isReceived
 
               return (
                 <div
@@ -930,12 +939,14 @@ function OrdersContent() {
                     {!showMerchantFields && (
                       <button
                         type="button"
-                        disabled={isReceived || receivingId === order.id}
+                        disabled={!canBuyerReceive || receivingId === order.id}
                         onClick={() => handleMarkReceived(order)}
                         className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
                           isReceived
                             ? 'bg-gray-100 text-gray-400 cursor-default'
-                            : 'bg-gradient-to-r from-[#ff6600] to-[#ff9900] hover:from-[#e65c00] hover:to-[#e68a00] text-white cursor-pointer'
+                            : !isConfirmed
+                            ? 'bg-orange-100 text-[#ff6600] opacity-40 cursor-not-allowed'
+                            : 'bg-gradient-to-r from-[#ff6600] to-[#ff9900] hover:from-[#e65c00] hover:to-[#e68a00] text-white cursor-pointer shadow-sm'
                         }`}
                       >
                         {receivingId === order.id ? (
@@ -943,7 +954,7 @@ function OrdersContent() {
                         ) : (
                           <Check size={14} />
                         )}
-                        <span>{isReceived ? 'Received' : 'Received'}</span>
+                        <span>Received</span>
                       </button>
                     )}
 
@@ -955,7 +966,7 @@ function OrdersContent() {
                         className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
                           isConfirmed
                             ? 'bg-gray-100 text-gray-400 cursor-default'
-                            : 'bg-gradient-to-r from-[#ff6600] to-[#ff9900] hover:from-[#e65c00] hover:to-[#e68a00] text-white cursor-pointer'
+                            : 'bg-gradient-to-r from-[#ff6600] to-[#ff9900] hover:from-[#e65c00] hover:to-[#e68a00] text-white cursor-pointer shadow-sm'
                         }`}
                       >
                         {confirmingId === order.id && (
