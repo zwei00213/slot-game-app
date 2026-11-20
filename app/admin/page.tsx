@@ -1,12 +1,32 @@
 'use client'
+
 import { useState, useEffect, useRef } from 'react'
 import { createClient } from '@supabase/supabase-js'
 import {
-  Users, Wallet, ShoppingBag, ArrowDownCircle, ArrowUpCircle,
-  MessageSquare, CheckCircle, XCircle, Search, RefreshCw,
-  ShieldCheck, DollarSign, LogOut, Edit3, Lock, UserCheck, Send,
-  Settings, Image as ImageIcon, Loader2, Store, Trash2, BadgeCheck,
-  ChevronLeft
+  Users,
+  Wallet,
+  ShoppingBag,
+  ArrowDownCircle,
+  ArrowUpCircle,
+  MessageSquare,
+  CheckCircle,
+  XCircle,
+  Search,
+  RefreshCw,
+  ShieldCheck,
+  DollarSign,
+  LogOut,
+  Edit3,
+  Lock,
+  UserCheck,
+  Send,
+  Settings,
+  Image as ImageIcon,
+  Loader2,
+  Store,
+  Trash2,
+  BadgeCheck,
+  ChevronLeft,
 } from 'lucide-react'
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
@@ -42,6 +62,7 @@ export default function MasterAdminControlPage() {
   const [merchantApps, setMerchantApps] = useState<any[]>([])
   const [processingMerchantId, setProcessingMerchantId] = useState<string | null>(null)
   const [removedUserIds, setRemovedUserIds] = useState<string[]>([])
+  const [hiddenChatUserIds, setHiddenChatUserIds] = useState<string[]>([])
 
   const [shopSearch, setShopSearch] = useState('')
   const [removingShopKey, setRemovingShopKey] = useState<string | null>(null)
@@ -347,6 +368,16 @@ export default function MasterAdminControlPage() {
     }
   }
 
+  const getMerchantPhotos = (appRow: any): { label: string; url: string }[] => {
+    const candidates = [
+      { label: 'ID Front', url: appRow?.id_front_url || appRow?.id_card_front || appRow?.front_image || appRow?.id_photo },
+      { label: 'ID Back', url: appRow?.id_back_url || appRow?.id_card_back || appRow?.back_image },
+      { label: 'Selfie / Holder', url: appRow?.selfie_url || appRow?.face_photo || appRow?.avatar_url },
+      { label: 'Shop / License', url: appRow?.shop_photo || appRow?.business_photo || appRow?.license_url || appRow?.image_url },
+    ]
+    return candidates.filter((item) => typeof item.url === 'string' && item.url.trim().length > 0)
+  }
+
   const handleMerchantAction = async (appRow: any, status: 'approved' | 'rejected') => {
     if (!appRow?.id) return
     setProcessingMerchantId(String(appRow.id))
@@ -409,9 +440,10 @@ export default function MasterAdminControlPage() {
       }
 
       const cleanUid = String(uid || '').trim().toLowerCase()
-      const updatedRemoved = cleanUid && !removedUserIds.includes(cleanUid)
-        ? [...removedUserIds, cleanUid]
-        : removedUserIds
+      const updatedRemoved =
+        cleanUid && !removedUserIds.includes(cleanUid)
+          ? [...removedUserIds, cleanUid]
+          : removedUserIds
 
       setRemovedUserIds(updatedRemoved)
       try {
@@ -481,6 +513,26 @@ export default function MasterAdminControlPage() {
     setMessages((prev: any[]) =>
       prev.map((m: any) => (m.user_id === uid && m.sender === 'user' ? { ...m, is_read: true } : m))
     )
+  }
+
+  const handleDeleteChatListUser = async (uid: string) => {
+    if (!uid || clearingUserChat) return
+    const confirmed = window.confirm(
+      `Chat list ထဲမှ User (${uid.slice(0, 8)}) နှင့် မက်ဆေ့ချ်မှတ်တမ်းများကို ဖျက်မှာ သေချာပါသလား?`
+    )
+    if (!confirmed) return
+
+    setClearingUserChat(true)
+    try {
+      await supabase.from('support_messages').delete().eq('user_id', uid)
+      setMessages((prev: any[]) => prev.filter((m: any) => m.user_id !== uid))
+      setHiddenChatUserIds((prev) => (prev.includes(uid) ? prev : [...prev, uid]))
+      if (selectedUserId === uid) {
+        setSelectedUserId(null)
+      }
+    } finally {
+      setClearingUserChat(false)
+    }
   }
 
   const handleDeleteSupportMessage = async (msgId: string) => {
@@ -653,11 +705,12 @@ export default function MasterAdminControlPage() {
       const currentBal = Number(latestWalletRows[0].balance || 0)
       const wdAmount = Number(wd.amount || 0)
 
-      const nextBal = status === 'approved'
-        ? Math.max(0, currentBal - wdAmount)
-        : status === 'rejected'
-        ? currentBal + wdAmount
-        : currentBal
+      const nextBal =
+        status === 'approved'
+          ? Math.max(0, currentBal - wdAmount)
+          : status === 'rejected'
+          ? currentBal + wdAmount
+          : currentBal
 
       const updateQuery = latestWalletRows[0].id
         ? supabase.from('wallets').update({ balance: nextBal }).eq('id', latestWalletRows[0].id)
@@ -864,7 +917,14 @@ export default function MasterAdminControlPage() {
   const pendingWithdrawals = withdrawals.filter((w: any) => (w.status || 'pending') === 'pending')
   const pendingMerchants = merchantApps.filter((m: any) => (m.status || 'pending') === 'pending')
   const unreadMessagesCount = messages.filter((m: any) => m.sender === 'user' && !m.is_read).length
-  const chatUserIds = Array.from(new Set(messages.map((m: any) => m.user_id).filter(Boolean)))
+
+  const chatUserIds = Array.from(
+    new Set(
+      messages
+        .map((m: any) => m.user_id)
+        .filter((uid: any) => uid && !hiddenChatUserIds.includes(String(uid)))
+    )
+  )
 
   const filteredUserBalances = userBalancesList.filter((item) =>
     String(item.user_id || '').toLowerCase().includes(searchQuery.trim().toLowerCase())
@@ -889,11 +949,19 @@ export default function MasterAdminControlPage() {
           <h1 className="font-bold text-sm md:text-base">Global Product Wholesale</h1>
         </div>
         <div className="flex items-center space-x-2">
-          <button onClick={() => fetchAllData()} className="bg-gray-800 hover:bg-gray-700 p-2 rounded-lg text-gray-300 flex items-center space-x-1 text-xs">
+          <button
+            type="button"
+            onClick={() => fetchAllData()}
+            className="bg-gray-800 hover:bg-gray-700 p-2 rounded-lg text-gray-300 flex items-center space-x-1 text-xs cursor-pointer"
+          >
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
             <span className="hidden sm:inline">Refresh</span>
           </button>
-          <button onClick={handleAdminLogout} className="bg-red-600 hover:bg-red-700 px-3 py-2 rounded-lg text-xs font-semibold flex items-center space-x-1">
+          <button
+            type="button"
+            onClick={handleAdminLogout}
+            className="bg-red-600 hover:bg-red-700 px-3 py-2 rounded-lg text-xs font-semibold flex items-center space-x-1 cursor-pointer"
+          >
             <LogOut size={14} />
             <span>Logout</span>
           </button>
@@ -902,20 +970,37 @@ export default function MasterAdminControlPage() {
 
       <div className="max-w-6xl mx-auto p-4 space-y-5">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div onClick={() => setActiveTab('users')} className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-emerald-500 cursor-pointer hover:bg-emerald-50/40 transition">
-            <div className="text-xs text-gray-500 flex justify-between"><span>စုစုပေါင်း User များ</span><Users size={16} className="text-emerald-600" /></div>
+          <div
+            onClick={() => setActiveTab('users')}
+            className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-emerald-500 cursor-pointer hover:bg-emerald-50/40 transition"
+          >
+            <div className="text-xs text-gray-500 flex justify-between">
+              <span>စုစုပေါင်း User များ</span>
+              <Users size={16} className="text-emerald-600" />
+            </div>
             <div className="text-2xl font-bold text-gray-900 mt-1">{totalUsersCount}</div>
           </div>
+
           <div
             onClick={() => setActiveTab('users')}
             title="နှိပ်၍ User အိုင်ဒီများနှင့် လက်ကျန်ငွေများကို ကြည့်ရန်"
             className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-blue-500 cursor-pointer hover:bg-blue-50/60 transition"
           >
-            <div className="text-xs text-gray-500 flex justify-between"><span>User ငွေလက်ကျန်စုစုပေါင်း</span><DollarSign size={16} className="text-blue-600" /></div>
+            <div className="text-xs text-gray-500 flex justify-between">
+              <span>User ငွေလက်ကျန်စုစုပေါင်း</span>
+              <DollarSign size={16} className="text-blue-600" />
+            </div>
             <div className="text-2xl font-bold text-blue-700 mt-1">${totalBalance.toFixed(2)}</div>
           </div>
-          <div onClick={() => setActiveTab('deposits')} className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-amber-500 cursor-pointer hover:bg-amber-50 transition">
-            <div className="text-xs text-gray-500 flex justify-between"><span>ငွေသွင်း စောင့်ဆိုင်းဆဲ</span><ArrowDownCircle size={16} className="text-amber-600" /></div>
+
+          <div
+            onClick={() => setActiveTab('deposits')}
+            className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-amber-500 cursor-pointer hover:bg-amber-50 transition"
+          >
+            <div className="text-xs text-gray-500 flex justify-between">
+              <span>ငွေသွင်း စောင့်ဆိုင်းဆဲ</span>
+              <ArrowDownCircle size={16} className="text-amber-600" />
+            </div>
             <div className="flex items-center justify-between mt-1">
               <div className="text-2xl font-bold text-amber-600">{pendingDeposits.length}</div>
               {pendingDeposits.length > 0 && (
@@ -923,12 +1008,21 @@ export default function MasterAdminControlPage() {
               )}
             </div>
           </div>
-          <div onClick={() => setActiveTab('chat')} className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-purple-500 cursor-pointer hover:bg-purple-50 transition">
-            <div className="text-xs text-gray-500 flex justify-between"><span>ဖောက်သည်ဝန်ဆောင်မှု Chat</span><MessageSquare size={16} className="text-purple-600" /></div>
+
+          <div
+            onClick={() => setActiveTab('chat')}
+            className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-purple-500 cursor-pointer hover:bg-purple-50 transition"
+          >
+            <div className="text-xs text-gray-500 flex justify-between">
+              <span>ဖောက်သည်ဝန်ဆောင်မှု Chat</span>
+              <MessageSquare size={16} className="text-purple-600" />
+            </div>
             <div className="flex items-center justify-between mt-1">
               <div className="text-2xl font-bold text-purple-600">{chatUserIds.length}</div>
               {unreadMessagesCount > 0 && (
-                <span className="bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">{unreadMessagesCount} unread</span>
+                <span className="bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+                  {unreadMessagesCount} unread
+                </span>
               )}
             </div>
           </div>
@@ -976,39 +1070,93 @@ export default function MasterAdminControlPage() {
           </div>
         )}
 
+        {/* Merchant Applications with ID, Info & Photos */}
         {activeTab === 'merchants' && (
-          <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100 space-y-3">
-            <h2 className="text-sm font-bold text-gray-800">Merchant Applications ({merchantApps.length})</h2>
+          <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100 space-y-4">
+            <h2 className="text-sm font-bold text-gray-800">ကုန်သည်အတည်ပြုရန် ({merchantApps.length})</h2>
             {merchantApps.length === 0 ? (
               <p className="text-xs text-gray-400">Merchant application မရှိသေးပါ။</p>
             ) : (
-              <div className="space-y-2">
-                {merchantApps.map((appRow: any) => (
-                  <div key={appRow.id} className="p-3 rounded-xl border border-gray-100 flex items-center justify-between text-xs">
-                    <div>
-                      <div className="font-bold text-gray-900">{appRow.business_name}</div>
-                      <div className="text-[11px] text-gray-500">User: {appRow.user_id} • Status: {appRow.status || 'pending'}</div>
+              <div className="space-y-3">
+                {merchantApps.map((appRow: any) => {
+                  const photos = getMerchantPhotos(appRow)
+                  return (
+                    <div
+                      key={appRow.id}
+                      className="p-4 rounded-xl border border-gray-200 bg-gray-50/40 flex flex-col md:flex-row md:items-start md:justify-between gap-4 text-xs"
+                    >
+                      <div className="space-y-1.5 flex-1">
+                        <div className="font-bold text-sm text-gray-900">
+                          {appRow.business_name || appRow.shop_name || 'Unnamed Merchant'}
+                        </div>
+                        <div className="text-[11px] text-gray-600 font-mono">
+                          User ID: {appRow.user_id || '-'}
+                        </div>
+                        <div className="text-[11px] text-gray-500 font-mono">
+                          Application ID: {appRow.id}
+                        </div>
+                        <div className="flex flex-wrap gap-3 text-[11px] text-gray-600">
+                          <span>Status: <strong>{appRow.status || 'pending'}</strong></span>
+                          {appRow.contact_name && <span>Contact: {appRow.contact_name}</span>}
+                          {appRow.phone && <span>Phone: {appRow.phone}</span>}
+                          {appRow.email && <span>Email: {appRow.email}</span>}
+                          {appRow.address && <span>Address: {appRow.address}</span>}
+                        </div>
+                        {appRow.created_at && (
+                          <div className="text-[10px] text-gray-400">
+                            Submitted: {new Date(appRow.created_at).toLocaleString()}
+                          </div>
+                        )}
+
+                        {photos.length > 0 && (
+                          <div className="pt-2 flex flex-wrap gap-2.5">
+                            {photos.map((p, idx) => (
+                              <button
+                                key={`${appRow.id}_photo_${idx}`}
+                                type="button"
+                                onClick={() =>
+                                  setViewerImage({
+                                    url: p.url,
+                                    caption: `${appRow.business_name || 'Merchant'} (${appRow.user_id || appRow.id}) - ${p.label}`,
+                                  })
+                                }
+                                className="group flex flex-col items-start gap-1 bg-white p-1.5 rounded-lg border border-gray-200 hover:border-emerald-500 transition cursor-pointer"
+                              >
+                                <img
+                                  src={p.url}
+                                  alt={p.label}
+                                  className="w-24 h-24 object-cover rounded-md group-hover:opacity-95"
+                                />
+                                <span className="text-[10px] font-semibold text-gray-600 px-0.5">
+                                  {p.label}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={processingMerchantId === String(appRow.id)}
+                          onClick={() => handleMerchantAction(appRow, 'approved')}
+                          className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          disabled={processingMerchantId === String(appRow.id)}
+                          onClick={() => handleMerchantAction(appRow, 'rejected')}
+                          className="px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Reject
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={processingMerchantId === String(appRow.id)}
-                        onClick={() => handleMerchantAction(appRow, 'approved')}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
-                      >
-                        Approve
-                      </button>
-                      <button
-                        type="button"
-                        disabled={processingMerchantId === String(appRow.id)}
-                        onClick={() => handleMerchantAction(appRow, 'rejected')}
-                        className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
-                      >
-                        Reject
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             )}
           </div>
@@ -1024,7 +1172,9 @@ export default function MasterAdminControlPage() {
                 {deposits.map((dep: any) => (
                   <div key={dep.id} className="p-3 rounded-xl border border-gray-100 flex items-center justify-between text-xs">
                     <div>
-                      <div className="font-bold text-gray-900">User: {dep.user_id} • Amount: ${Number(dep.amount || dep.total_amount || 0).toFixed(2)}</div>
+                      <div className="font-bold text-gray-900">
+                        User: {dep.user_id} • Amount: ${Number(dep.amount || dep.total_amount || 0).toFixed(2)}
+                      </div>
                       <div className="text-[11px] text-gray-500">Status: {dep.status || 'pending'}</div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -1060,7 +1210,9 @@ export default function MasterAdminControlPage() {
                 {withdrawals.map((wd: any) => (
                   <div key={wd.id} className="p-3 rounded-xl border border-gray-100 flex items-center justify-between text-xs">
                     <div>
-                      <div className="font-bold text-gray-900">User: {wd.user_id} • Amount: ${Number(wd.amount || 0).toFixed(2)}</div>
+                      <div className="font-bold text-gray-900">
+                        User: {wd.user_id} • Amount: ${Number(wd.amount || 0).toFixed(2)}
+                      </div>
                       <div className="text-[11px] text-gray-500">Status: {wd.status || 'pending'}</div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -1086,7 +1238,7 @@ export default function MasterAdminControlPage() {
           </div>
         )}
 
-        {/* Customer Service Chat Section (Admin Delete + Photo Viewer with Back Button) */}
+        {/* Customer Service Chat Section (Delete Chat List, Delete Message, Photo Lightbox with Back) */}
         {activeTab === 'chat' && (
           <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
             <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
@@ -1117,21 +1269,35 @@ export default function MasterAdminControlPage() {
                     const lastMsg = userMsgs[userMsgs.length - 1]
                     const isSelected = selectedUserId === uid
                     return (
-                      <button
+                      <div
                         key={uid}
-                        type="button"
-                        onClick={() => handleSelectChatUser(uid)}
-                        className={`w-full text-left p-2.5 rounded-xl transition cursor-pointer ${
+                        className={`p-2.5 rounded-xl flex items-center justify-between gap-2 transition ${
                           isSelected ? 'bg-emerald-50 border border-emerald-200' : 'hover:bg-gray-50'
                         }`}
                       >
-                        <div className="text-xs font-bold text-gray-900 truncate">
-                          {lastMsg?.user_email || `User #${String(uid).slice(0, 8)}`}
-                        </div>
-                        <div className="text-[11px] text-gray-500 truncate mt-0.5">
-                          {lastMsg?.image_url ? '[Image]' : lastMsg?.message || ''}
-                        </div>
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectChatUser(uid)}
+                          className="flex-1 text-left cursor-pointer min-w-0"
+                        >
+                          <div className="text-xs font-bold text-gray-900 truncate">
+                            {lastMsg?.user_email || `User #${String(uid).slice(0, 8)}`}
+                          </div>
+                          <div className="text-[11px] text-gray-500 truncate mt-0.5">
+                            {lastMsg?.image_url ? '[Image]' : lastMsg?.message || ''}
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={clearingUserChat}
+                          onClick={() => handleDeleteChatListUser(uid)}
+                          className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 hover:text-red-700 shrink-0 cursor-pointer"
+                          title="Delete this chat list"
+                          aria-label="Delete chat list"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
                     )
                   })
                 )}
@@ -1287,7 +1453,9 @@ export default function MasterAdminControlPage() {
                 {orders.map((ord: any) => (
                   <div key={ord.id} className="p-3 rounded-xl border border-gray-100 flex items-center justify-between text-xs">
                     <div>
-                      <div className="font-bold text-gray-800">{ord.product_name || `Order #${String(ord.id).slice(0, 8)}`}</div>
+                      <div className="font-bold text-gray-800">
+                        {ord.product_name || `Order #${String(ord.id).slice(0, 8)}`}
+                      </div>
                       <div className="text-[11px] text-gray-500">Status: {ord.status || 'pending'}</div>
                     </div>
                     <select
