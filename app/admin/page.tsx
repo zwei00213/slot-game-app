@@ -1096,17 +1096,22 @@ export default function MasterAdminControlPage() {
     (m: any) => activeSelectedId && getMessagePartnerId(m) === activeSelectedId
   )
 
+  // Chat list ထဲတွင် စကားပြောနေသူတိုင်းကို ID ဖြင့်သာ ပြသည့်နေရာ
   const getChatDisplayName = (uid: string) => {
     const normUid = normalizeId(uid)
     const appMatch = merchantApps.find((a: any) => normalizeId(a.user_id) === normUid)
     const msgMatch = messages.find((m: any) => getMessagePartnerId(m) === normUid)
-    if (appMatch?.business_name || appMatch?.shop_name) {
-      return appMatch.business_name || appMatch.shop_name
-    }
-    if (msgMatch?.user_email) {
-      return msgMatch.user_email
-    }
-    return `User #${normUid.slice(0, 8)}`
+    return (
+      String(
+        appMatch?.user_id ||
+          msgMatch?.user_id ||
+          msgMatch?.sender_id ||
+          msgMatch?.merchant_id ||
+          msgMatch?.customer_id ||
+          uid ||
+          ''
+      ).trim() || normUid
+    )
   }
 
   return (
@@ -1471,7 +1476,7 @@ export default function MasterAdminControlPage() {
                           className="flex-1 text-left cursor-pointer min-w-0"
                         >
                           <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-bold text-gray-900 truncate">
+                            <span className="text-xs font-bold font-mono text-gray-900 truncate">
                               {getChatDisplayName(uid)}
                             </span>
                             <span
