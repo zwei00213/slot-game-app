@@ -196,8 +196,8 @@ function MerchantBuyerChatContent() {
       buyer_id: bId,
       sender_id: sId,
       sender_role: roleVal,
-      order_id: row.order_id ? String(row.order_id) : undefined,
-      product_name: row.product_name ? String(row.product_name) : undefined,
+      order_id: row.order_id ? String(row.order_id).trim() : undefined,
+      product_name: row.product_name ? String(row.product_name).trim() : undefined,
       message: messageText || (imageUrl ? 'Sent a photo' : ''),
       image_url: imageUrl || undefined,
       created_at: String(row.created_at || new Date().toISOString()),
@@ -381,12 +381,47 @@ function MerchantBuyerChatContent() {
     loadReadIds,
   ])
 
+  const doesMessageBelongToActiveThread = useCallback(
+    (m: ChatMessage): boolean => {
+      const msgMerchant = String(m.merchant_id || '').trim()
+      const msgBuyer = String(m.buyer_id || '').trim()
+      const msgSender = String(m.sender_id || '').trim()
+      const msgOrder = String(m.order_id || '').trim()
+
+      const targetMerchant = String(resolvedMerchantId || '').trim()
+      const targetBuyer = String(resolvedBuyerId || '').trim()
+      const targetOrder = String(selectedOrderId || '').trim()
+
+      if (targetMerchant && msgMerchant && msgMerchant !== targetMerchant) {
+        return false
+      }
+
+      if (targetBuyer && targetBuyer !== targetMerchant) {
+        const sameBuyer =
+          (msgBuyer && msgBuyer === targetBuyer) ||
+          (!msgBuyer && msgSender === targetBuyer)
+        if (!sameBuyer) {
+          return false
+        }
+      }
+
+      if (targetOrder) {
+        if (msgOrder && msgOrder !== targetOrder) {
+          return false
+        }
+      }
+
+      return true
+    },
+    [resolvedMerchantId, resolvedBuyerId, selectedOrderId]
+  )
+
   const threadSummaries: ThreadSummary[] = (() => {
     const map = new Map<string, ThreadSummary>()
     for (const m of allMessages) {
-      const mId = m.merchant_id || ''
-      const bId = m.buyer_id || ''
-      const peerIsMerchant = mId && mId !== currentUserId
+      const mId = String(m.merchant_id || '').trim()
+      const bId = String(m.buyer_id || '').trim()
+      const peerIsMerchant = Boolean(mId && mId !== currentUserId)
       const peerId = peerIsMerchant
         ? mId
         : bId && bId !== currentUserId
@@ -395,7 +430,7 @@ function MerchantBuyerChatContent() {
       const peerRole: 'merchant' | 'buyer' = peerIsMerchant
         ? 'merchant'
         : 'buyer'
-      const threadKey = `${peerRole}_${peerId}_${m.order_id || 'all'}`
+      const threadKey = `${mId || 'm'}_${bId || 'b'}_${m.order_id || 'all'}`
 
       const isIncoming =
         Boolean(m.sender_id) &&
@@ -434,28 +469,11 @@ function MerchantBuyerChatContent() {
     )
   })()
 
-  // လက်ရှိ ရွေးထားသော Conversation ထဲ ဝင်ကြည့်လိုက်တာနဲ့ incoming message များကို read အဖြစ် ချက်ချင်းမှတ်သားခြင်း
   useEffect(() => {
     if (!currentUserId || showThreadList || allMessages.length === 0) return
 
     const matchingIds = allMessages
-      .filter((m) => {
-        const matchMerchant =
-          !resolvedMerchantId ||
-          !m.merchant_id ||
-          m.merchant_id === resolvedMerchantId
-        const matchBuyer =
-          !resolvedBuyerId ||
-          resolvedBuyerId === resolvedMerchantId ||
-          !m.buyer_id ||
-          m.buyer_id === resolvedBuyerId ||
-          m.sender_id === resolvedBuyerId
-        const matchOrder =
-          !selectedOrderId ||
-          !m.order_id ||
-          String(m.order_id) === String(selectedOrderId)
-        return matchMerchant && matchBuyer && matchOrder
-      })
+      .filter((m) => doesMessageBelongToActiveThread(m))
       .map((m) => String(m.id))
       .filter((id) => Boolean(id) && !readMsgIds.has(id))
 
@@ -466,28 +484,14 @@ function MerchantBuyerChatContent() {
     currentUserId,
     showThreadList,
     allMessages,
-    resolvedMerchantId,
-    resolvedBuyerId,
-    selectedOrderId,
+    doesMessageBelongToActiveThread,
     readMsgIds,
     markMessageIdsAsRead,
   ])
 
-  const activeThreadMessages = allMessages.filter((m) => {
-    const matchMerchant =
-      !resolvedMerchantId ||
-      !m.merchant_id ||
-      m.merchant_id === resolvedMerchantId
-    const matchBuyer =
-      !resolvedBuyerId ||
-      resolvedBuyerId === resolvedMerchantId ||
-      !m.buyer_id ||
-      m.buyer_id === resolvedBuyerId ||
-      m.sender_id === resolvedBuyerId
-    const matchOrder =
-      !selectedOrderId || !m.order_id || String(m.order_id) === String(selectedOrderId)
-    return matchMerchant && matchBuyer && matchOrder
-  })
+  const activeThreadMessages = allMessages.filter((m) =>
+    doesMessageBelongToActiveThread(m)
+  )
 
   const isCurrentUserMerchant =
     Boolean(currentUserId) &&
