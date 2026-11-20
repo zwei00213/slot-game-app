@@ -89,9 +89,8 @@ export default function ApprovedShopPage() {
       const baseViews = Number(appByUser.pageviews ?? 0)
       setPageviews(baseViews)
 
-      const visitSessionKey = `${appByUser.id}:${merchantId}:${Date.now()}`
-      if (viewedKeyRef.current !== appByUser.id) {
-        viewedKeyRef.current = appByUser.id
+      if (viewedKeyRef.current !== `${merchantId}:${appByUser.id}`) {
+        viewedKeyRef.current = `${merchantId}:${appByUser.id}`
 
         const { data: rpcViews, error: rpcError } = await supabase.rpc(
           'increment_shop_pageviews',
@@ -108,7 +107,6 @@ export default function ApprovedShopPage() {
             .update({ pageviews: nextViews })
             .eq('id', appByUser.id)
         }
-        void visitSessionKey
       }
 
       const { data: userProds } = await supabase
@@ -148,7 +146,9 @@ export default function ApprovedShopPage() {
                 image_url: p.image_url || p.image || '',
                 category: p.category || '',
                 product_no: p.product_no ? String(p.product_no) : '',
-                buyersCount: Number(p.buyers_count ?? p.sales_count ?? computeBuyersCount(pid)),
+                buyersCount: Number(
+                  p.buyers_count ?? p.sales_count ?? computeBuyersCount(pid)
+                ),
               }
             })
         }
@@ -166,7 +166,9 @@ export default function ApprovedShopPage() {
               image_url: r.image_url || r.image || '',
               category: r.category || '',
               product_no: r.product_no ? String(r.product_no) : '',
-              buyersCount: Number(r.buyers_count ?? r.sales_count ?? computeBuyersCount(pid)),
+              buyersCount: Number(
+                r.buyers_count ?? r.sales_count ?? computeBuyersCount(pid)
+              ),
             }
           })
       }
