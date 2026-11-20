@@ -95,7 +95,9 @@ function StoreContent() {
             .maybeSingle(),
           supabase
             .from('orders')
-            .select('id, merchant_id, product_id, total_price, price, amount, cost, status, created_at'),
+            .select(
+              'id, merchant_id, product_id, total_price, price, amount, cost, status, created_at'
+            ),
         ])
 
       if (!isMounted) return
@@ -116,7 +118,7 @@ function StoreContent() {
       }
 
       const prodIds = userProds.map((up: any) => up.product_id).filter(Boolean)
-      let productCostMap = new Map<string, number>()
+      const productCostMap = new Map<string, number>()
 
       if (prodIds.length > 0) {
         const { data: prodsData } = await supabase
@@ -143,8 +145,7 @@ function StoreContent() {
         return mid === targetUid || (pid && prodIds.includes(pid))
       })
 
-      const now = new Date()
-      const todayKey = now.toISOString().slice(0, 10)
+      const todayKey = new Date().toISOString().slice(0, 10)
 
       let orderTodayCount = 0
       let totalSalesSum = 0
@@ -231,7 +232,7 @@ function StoreContent() {
             <ChevronLeft size={22} />
           </button>
           <h1 className="text-sm font-bold tracking-wide">
-            {t('storeDetails')}
+            {t('merchantSalesCenter')}
           </h1>
           <div className="w-7" />
         </header>
@@ -263,7 +264,7 @@ function StoreContent() {
           <ChevronLeft size={22} />
         </button>
         <h1 className="text-sm font-bold tracking-wide">
-          {t('storeDetails')}
+          {t('merchantSalesCenter')}
         </h1>
         <div className="w-7" />
       </header>
@@ -285,15 +286,15 @@ function StoreContent() {
 
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="text-xs text-gray-400 flex items-baseline gap-1.5">
-              <span className="shrink-0">{t('shop')}:</span>
+              <span className="shrink-0">{t('shopNameLabel')}</span>
               <span className="text-sm font-bold text-gray-900 truncate">
                 {summary.shopName}
               </span>
             </div>
             <div className="text-xs text-gray-400 flex items-baseline gap-1.5">
-              <span className="shrink-0">{t('myWallet')}:</span>
+              <span className="shrink-0">{t('accountBalanceLabel')}</span>
               <span className="text-sm font-bold text-gray-900">
-                ${summary.accountBalance}
+                {summary.accountBalance}
               </span>
             </div>
           </div>
@@ -306,7 +307,7 @@ function StoreContent() {
               {summary.followQuantity}
             </div>
             <div className="text-[11px] text-gray-400 mt-1">
-              {t('shopCollection')}
+              {t('followQuantity')}
             </div>
           </div>
           <div className="px-2">
@@ -314,7 +315,7 @@ function StoreContent() {
               {summary.orderToday}
             </div>
             <div className="text-[11px] text-gray-400 mt-1">
-              {t('order')}
+              {t('orderToday')}
             </div>
           </div>
           <div className="px-2">
@@ -322,7 +323,7 @@ function StoreContent() {
               {summary.cumulativeOrderVolume}
             </div>
             <div className="text-[11px] text-gray-400 mt-1">
-              {t('allOrders')}
+              {t('cumulativeOrderVolume')}
             </div>
           </div>
         </div>
@@ -334,7 +335,7 @@ function StoreContent() {
               {summary.productsCount}
             </div>
             <div className="text-[11px] text-gray-400 mt-1">
-              {t('goods')}
+              {t('productsLabel')}
             </div>
           </div>
           <div className="px-2">
@@ -342,7 +343,7 @@ function StoreContent() {
               {summary.totalSalesToday}
             </div>
             <div className="text-[11px] text-gray-400 mt-1">
-              {t('retailPrice')}
+              {t('totalSalesToday')}
             </div>
           </div>
           <div className="px-2">
@@ -350,7 +351,7 @@ function StoreContent() {
               {summary.totalSales}
             </div>
             <div className="text-[11px] text-gray-400 mt-1">
-              {t('totalAmount')}
+              {t('totalSales')}
             </div>
           </div>
         </div>
@@ -363,7 +364,7 @@ function StoreContent() {
               {summary.todayProfit}
             </div>
             <div className="text-[11px] text-gray-400 mt-1">
-              {t('profitMargin')}
+              {t('todaysProfit')}
             </div>
           </div>
           <div className="px-2">
@@ -371,7 +372,7 @@ function StoreContent() {
               {summary.salesProfit}
             </div>
             <div className="text-[11px] text-gray-400 mt-1">
-              {t('profitMargin')}
+              {t('salesProfit')}
             </div>
           </div>
         </div>
