@@ -2,8 +2,20 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { Search, Check, Plus, Home, Grid, ShoppingBag, User, Lock, FileCheck2, Clock } from 'lucide-react'
+import {
+  Search,
+  Check,
+  Plus,
+  Home,
+  Grid,
+  ShoppingBag,
+  User,
+  Lock,
+  FileCheck2,
+  Clock,
+} from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { useLanguage } from '@/lib/i18n'
 import Link from 'next/link'
 
 interface Product {
@@ -16,12 +28,22 @@ interface Product {
   product_no?: string
 }
 
-const CATEGORIES = ['All', 'digital', 'accessories', "Women's", 'shoes', 'Baby & Kids']
+const CATEGORIES = [
+  'All',
+  'digital',
+  'accessories',
+  "Women's",
+  'shoes',
+  'Baby & Kids',
+]
 
 export default function WholesalePage() {
   const router = useRouter()
+  const { t } = useLanguage()
   const [products, setProducts] = useState<Product[]>([])
-  const [listedProductIds, setListedProductIds] = useState<Set<string>>(new Set())
+  const [listedProductIds, setListedProductIds] = useState<Set<string>>(
+    new Set()
+  )
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('All')
   const [userId, setUserId] = useState<string | null>(null)
@@ -34,7 +56,9 @@ export default function WholesalePage() {
     let channel: ReturnType<typeof supabase.channel> | null = null
 
     async function initData() {
-      const { data: { session } } = await supabase.auth.getSession()
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
       if (!session?.user) {
         if (isMounted) router.replace('/login')
         return
@@ -51,9 +75,7 @@ export default function WholesalePage() {
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle(),
-        supabase
-          .from('products')
-          .select('*'),
+        supabase.from('products').select('*'),
         supabase
           .from('user_products')
           .select('product_id')
@@ -68,7 +90,9 @@ export default function WholesalePage() {
 
       if (prodRes.data) setProducts(prodRes.data)
       if (listedRes.data) {
-        setListedProductIds(new Set(listedRes.data.map((item) => item.product_id)))
+        setListedProductIds(
+          new Set(listedRes.data.map((item) => item.product_id))
+        )
       }
 
       setCheckingAccess(false)
@@ -104,27 +128,31 @@ export default function WholesalePage() {
     }
   }, [router])
 
-  const handleListToStore = useCallback(async (productId: string) => {
-    if (!userId || !isApprovedMerchant || listedProductIds.has(productId)) return
+  const handleListToStore = useCallback(
+    async (productId: string) => {
+      if (!userId || !isApprovedMerchant || listedProductIds.has(productId))
+        return
 
-    setListedProductIds((prev) => {
-      const next = new Set(prev)
-      next.add(productId)
-      return next
-    })
-
-    const { error } = await supabase
-      .from('user_products')
-      .insert({ user_id: userId, product_id: productId })
-
-    if (error) {
       setListedProductIds((prev) => {
-        const rollback = new Set(prev)
-        rollback.delete(productId)
-        return rollback
+        const next = new Set(prev)
+        next.add(productId)
+        return next
       })
-    }
-  }, [userId, isApprovedMerchant, listedProductIds])
+
+      const { error } = await supabase
+        .from('user_products')
+        .insert({ user_id: userId, product_id: productId })
+
+      if (error) {
+        setListedProductIds((prev) => {
+          const rollback = new Set(prev)
+          rollback.delete(productId)
+          return rollback
+        })
+      }
+    },
+    [userId, isApprovedMerchant, listedProductIds]
+  )
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -145,7 +173,7 @@ export default function WholesalePage() {
           </span>
           <input
             type="text"
-            placeholder="Search wholesale products..."
+            placeholder={t('searchWholesale')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             disabled={!isApprovedMerchant}
@@ -166,7 +194,7 @@ export default function WholesalePage() {
                   : 'bg-gray-100 text-gray-600 active:bg-gray-200'
               } disabled:opacity-60`}
             >
-              {cat}
+              {cat === 'All' ? t('allCategories') : cat}
             </button>
           ))}
         </div>
@@ -175,7 +203,10 @@ export default function WholesalePage() {
       {checkingAccess ? (
         <div className="p-3 space-y-3 flex-1">
           {[1, 2, 3, 4, 5].map((n) => (
-            <div key={n} className="bg-white rounded-2xl p-3 flex gap-3 items-center animate-pulse">
+            <div
+              key={n}
+              className="bg-white rounded-2xl p-3 flex gap-3 items-center animate-pulse"
+            >
               <div className="w-24 h-24 bg-gray-200 rounded-xl shrink-0" />
               <div className="flex-1 space-y-2">
                 <div className="h-3.5 bg-gray-200 rounded w-3/4" />
@@ -189,14 +220,18 @@ export default function WholesalePage() {
         <div className="p-5 flex-1 flex items-center justify-center">
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-200 text-center space-y-4 w-full">
             <div className="w-14 h-14 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
-              {merchantStatus === 'pending' ? <Clock size={26} /> : <Lock size={26} />}
+              {merchantStatus === 'pending' ? (
+                <Clock size={26} />
+              ) : (
+                <Lock size={26} />
+              )}
             </div>
 
             <div className="space-y-1.5">
               <h2 className="text-base font-bold text-gray-900">
                 {merchantStatus === 'pending'
-                  ? 'Pending Admin Approval'
-                  : 'Wholesale Access Restricted'}
+                  ? t('pending')
+                  : t('wholesaleCenter')}
               </h2>
               <p className="text-xs text-gray-600 leading-relaxed">
                 {merchantStatus === 'pending'
@@ -211,13 +246,13 @@ export default function WholesalePage() {
                 className="w-full bg-[#389e0d] hover:bg-emerald-700 text-white text-xs font-bold py-3 rounded-xl flex items-center justify-center gap-2 transition"
               >
                 <FileCheck2 size={16} />
-                <span>{merchantStatus === 'pending' ? 'View / Update Application' : 'Apply for Merchant'}</span>
+                <span>{t('apply')}</span>
               </Link>
               <Link
                 href="/mine"
                 className="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-semibold py-2.5 rounded-xl transition"
               >
-                Back to Mine
+                {t('mine')}
               </Link>
             </div>
           </div>
@@ -226,22 +261,31 @@ export default function WholesalePage() {
         <div className="p-3 space-y-3 flex-1">
           {filteredProducts.length === 0 ? (
             <div className="text-center py-12 text-xs text-gray-400">
-              No wholesale products found.
+              {t('noOrdersYet')}
             </div>
           ) : (
             filteredProducts.map((item) => {
               const isListed = listedProductIds.has(item.id)
-              const cost = item.cost || (item.price ? Number((item.price * 0.75).toFixed(2)) : 20)
+              const cost =
+                item.cost ||
+                (item.price ? Number((item.price * 0.75).toFixed(2)) : 20)
               const sell = item.price || 35
               const profit = Number((sell - cost).toFixed(2))
 
               return (
                 <div
                   key={item.id}
-                  style={{ contentVisibility: 'auto', containIntrinsicSize: '120px' }}
+                  style={{
+                    contentVisibility: 'auto',
+                    containIntrinsicSize: '120px',
+                  }}
                   className="bg-white rounded-2xl p-3 border border-gray-100 flex gap-3 items-center"
                 >
-                  <Link href={`/products/${item.id}`} prefetch={true} className="w-24 h-24 bg-gray-100 rounded-xl overflow-hidden shrink-0 block">
+                  <Link
+                    href={`/products/${item.id}`}
+                    prefetch={true}
+                    className="w-24 h-24 bg-gray-100 rounded-xl overflow-hidden shrink-0 block"
+                  >
                     <img
                       src={
                         item.image_url ||
@@ -266,17 +310,19 @@ export default function WholesalePage() {
                       </span>
                       <div className="text-[11px] text-gray-600 mt-1 flex gap-3">
                         <span>
-                          Cost: <strong className="text-gray-900">${cost}</strong>
+                          {t('wholesalePrice')}:{' '}
+                          <strong className="text-gray-900">${cost}</strong>
                         </span>
                         <span>
-                          Sell: <strong className="text-emerald-700">${sell}</strong>
+                          {t('retailPrice')}:{' '}
+                          <strong className="text-emerald-700">${sell}</strong>
                         </span>
                       </div>
                     </div>
 
                     <div className="flex items-center justify-between mt-2">
                       <span className="text-[10px] bg-amber-50 text-amber-700 px-2 py-0.5 rounded-md font-medium border border-amber-100">
-                        Est. Profit: +${profit}
+                        {t('profitMargin')}: +${profit}
                       </span>
 
                       <button
@@ -291,11 +337,11 @@ export default function WholesalePage() {
                       >
                         {isListed ? (
                           <>
-                            <Check size={13} /> Listed
+                            <Check size={13} /> {t('addedToShop')}
                           </>
                         ) : (
                           <>
-                            <Plus size={13} /> List to Store
+                            <Plus size={13} /> {t('addToShop')}
                           </>
                         )}
                       </button>
@@ -311,19 +357,31 @@ export default function WholesalePage() {
       <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t border-gray-200 flex justify-around py-2.5 z-50 text-[10px] text-gray-500">
         <Link href="/" prefetch={true} className="flex flex-col items-center">
           <Home size={20} />
-          <span className="mt-0.5">Home</span>
+          <span className="mt-0.5">{t('home')}</span>
         </Link>
-        <Link href="/wholesale" prefetch={true} className="flex flex-col items-center text-[#389e0d]">
+        <Link
+          href="/wholesale"
+          prefetch={true}
+          className="flex flex-col items-center text-[#389e0d]"
+        >
           <Grid size={20} />
-          <span className="mt-0.5">Classification</span>
+          <span className="mt-0.5">{t('classification')}</span>
         </Link>
-        <Link href="/cart" prefetch={true} className="flex flex-col items-center">
+        <Link
+          href="/cart"
+          prefetch={true}
+          className="flex flex-col items-center"
+        >
           <ShoppingBag size={20} />
-          <span className="mt-0.5">Cart</span>
+          <span className="mt-0.5">{t('cart')}</span>
         </Link>
-        <Link href="/mine" prefetch={true} className="flex flex-col items-center">
+        <Link
+          href="/mine"
+          prefetch={true}
+          className="flex flex-col items-center"
+        >
           <User size={20} />
-          <span className="mt-0.5">Mine</span>
+          <span className="mt-0.5">{t('mine')}</span>
         </Link>
       </nav>
     </div>
