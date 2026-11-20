@@ -85,6 +85,14 @@ export default function MasterAdminControlPage() {
   const [depositAddress, setDepositAddress] = useState('TRC20: Txxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
   const [minDeposit, setMinDeposit] = useState('10')
 
+  const normalizeId = (val: any): string => String(val || '').trim().toLowerCase()
+
+  const getMessagePartnerId = (m: any): string => {
+    return normalizeId(
+      m?.user_id || m?.sender_id || m?.merchant_id || m?.customer_id || ''
+    )
+  }
+
   useEffect(() => {
     if (!viewerImage) return
     const onKeyDown = (e: KeyboardEvent) => {
@@ -102,7 +110,7 @@ export default function MasterAdminControlPage() {
       if (savedRemoved) {
         const parsed = JSON.parse(savedRemoved)
         if (Array.isArray(parsed)) {
-          setRemovedUserIds(parsed.map((id) => String(id).trim().toLowerCase()))
+          setRemovedUserIds(parsed.map((id) => normalizeId(id)))
         }
       }
     } catch (e) {
@@ -157,7 +165,7 @@ export default function MasterAdminControlPage() {
 
   const isRemovedUser = (uid: any, excludedList: string[] = removedUserIds) => {
     if (!uid) return false
-    return excludedList.includes(String(uid).trim().toLowerCase())
+    return excludedList.includes(normalizeId(uid))
   }
 
   const handleAdminLogin = (e: React.FormEvent) => {
@@ -207,7 +215,7 @@ export default function MasterAdminControlPage() {
       if (!uid) return
       const cleanUid = String(uid).trim()
       if (!cleanUid) return
-      const key = cleanUid.toLowerCase()
+      const key = normalizeId(cleanUid)
       if (excludedIds.includes(key)) return
 
       const derivedName =
@@ -328,7 +336,7 @@ export default function MasterAdminControlPage() {
 
       const dbRemovedIds = safeStoreStats
         .filter((s: any) => s?.is_removed && s?.user_id)
-        .map((s: any) => String(s.user_id).trim().toLowerCase())
+        .map((s: any) => normalizeId(s.user_id))
 
       const mergedRemoved = Array.from(new Set([...activeRemoved, ...dbRemovedIds]))
       setRemovedUserIds(mergedRemoved)
@@ -340,22 +348,16 @@ export default function MasterAdminControlPage() {
 
       const candidateChatIds = Array.from(
         new Set([
-          ...safeMsgs
-            .map((m: any) => m.user_id || m.sender_id || m.merchant_id)
-            .filter(Boolean)
-            .map((id: any) => String(id)),
-          ...safeMerchantApps
-            .map((a: any) => a.user_id)
-            .filter(Boolean)
-            .map((id: any) => String(id)),
+          ...safeMsgs.map((m: any) => getMessagePartnerId(m)).filter(Boolean),
+          ...safeMerchantApps.map((a: any) => normalizeId(a.user_id)).filter(Boolean),
         ])
       )
 
       if (!selectedUserId && candidateChatIds.length > 0) {
-        const incomingMsgs = safeMsgs.filter((m: any) => m.sender !== 'admin')
+        const incomingMsgs = safeMsgs.filter((m: any) => normalizeId(m.sender) !== 'admin')
         if (incomingMsgs.length > 0) {
           const lastIncoming = incomingMsgs[incomingMsgs.length - 1]
-          setSelectedUserId(String(lastIncoming.user_id || lastIncoming.sender_id || lastIncoming.merchant_id))
+          setSelectedUserId(getMessagePartnerId(lastIncoming))
         } else {
           setSelectedUserId(candidateChatIds[0])
         }
@@ -499,7 +501,7 @@ export default function MasterAdminControlPage() {
           .eq('id', uid)
       }
 
-      const cleanUid = String(uid || '').trim().toLowerCase()
+      const cleanUid = normalizeId(uid)
       const updatedRemoved =
         cleanUid && !removedUserIds.includes(cleanUid)
           ? [...removedUserIds, cleanUid]
@@ -513,10 +515,7 @@ export default function MasterAdminControlPage() {
       }
 
       setShops((prev: any[]) =>
-        prev.filter((item: any) => {
-          const itemUid = String(item.user_id || '').trim().toLowerCase()
-          return !updatedRemoved.includes(itemUid)
-        })
+        prev.filter((item: any) => !updatedRemoved.includes(normalizeId(item.user_id)))
       )
 
       alert(`"${shopLabel}" ဆိုင်ကို ဖယ်ရှားပြီးပါပြီ။`)
@@ -529,7 +528,7 @@ export default function MasterAdminControlPage() {
   }
 
   const handleRestoreShop = async (uid: string) => {
-    const cleanUid = String(uid || '').trim().toLowerCase()
+    const cleanUid = normalizeId(uid)
     if (!cleanUid) return
 
     const confirmed = window.confirm(
@@ -561,12 +560,9 @@ export default function MasterAdminControlPage() {
     }
   }
 
-  const getMessagePartnerId = (m: any): string => {
-    return String(m?.user_id || m?.sender_id || m?.merchant_id || '').trim()
-  }
-
   const handleSelectChatUser = async (uid: string) => {
-    setSelectedUserId(uid)
+    const normUid = normalizeId(uid)
+    setSelectedUserId(normUid)
     await supabase
       .from('support_messages')
       .update({ is_read: true })
@@ -576,24 +572,27 @@ export default function MasterAdminControlPage() {
 
     setMessages((prev: any[]) =>
       prev.map((m: any) =>
-        getMessagePartnerId(m) === uid && m.sender !== 'admin' ? { ...m, is_read: true } : m
+        getMessagePartnerId(m) === normUid && normalizeId(m.sender) !== 'admin'
+          ? { ...m, is_read: true }
+          : m
       )
     )
   }
 
   const handleDeleteChatListUser = async (uid: string) => {
-    if (!uid || clearingUserChat) return
+    const normUid = normalizeId(uid)
+    if (!normUid || clearingUserChat) return
     const confirmed = window.confirm(
-      `Chat list ထဲမှ (${uid.slice(0, 8)}) နှင့် မက်ဆေ့ချ်မှတ်တမ်းများကို ဖျက်မှာ သေချာပါသလား?`
+      `Chat list ထဲမှ (${normUid.slice(0, 8)}) နှင့် မက်ဆေ့ချ်မှတ်တမ်းများကို ဖျက်မှာ သေချာပါသလား?`
     )
     if (!confirmed) return
 
     setClearingUserChat(true)
     try {
       await supabase.from('support_messages').delete().eq('user_id', uid)
-      setMessages((prev: any[]) => prev.filter((m: any) => getMessagePartnerId(m) !== uid))
-      setHiddenChatUserIds((prev) => (prev.includes(uid) ? prev : [...prev, uid]))
-      if (selectedUserId === uid) {
+      setMessages((prev: any[]) => prev.filter((m: any) => getMessagePartnerId(m) !== normUid))
+      setHiddenChatUserIds((prev) => (prev.includes(normUid) ? prev : [...prev, normUid]))
+      if (selectedUserId === normUid) {
         setSelectedUserId(null)
       }
     } finally {
@@ -618,9 +617,10 @@ export default function MasterAdminControlPage() {
   }
 
   const handleClearUserSupportChat = async (uid: string) => {
-    if (!uid || clearingUserChat) return
+    const normUid = normalizeId(uid)
+    if (!normUid || clearingUserChat) return
     const confirmed = window.confirm(
-      `(${uid.slice(0, 8)}) နဲ့ Chat မှတ်တမ်းတစ်ခုလုံးကို ဖျက်မှာ သေချာပါသလား?`
+      `(${normUid.slice(0, 8)}) နဲ့ Chat မှတ်တမ်းတစ်ခုလုံးကို ဖျက်မှာ သေချာပါသလား?`
     )
     if (!confirmed) return
 
@@ -631,8 +631,8 @@ export default function MasterAdminControlPage() {
         .delete()
         .eq('user_id', uid)
       if (!error) {
-        setMessages((prev: any[]) => prev.filter((m: any) => getMessagePartnerId(m) !== uid))
-        if (selectedUserId === uid) setSelectedUserId(null)
+        setMessages((prev: any[]) => prev.filter((m: any) => getMessagePartnerId(m) !== normUid))
+        if (selectedUserId === normUid) setSelectedUserId(null)
       }
     } finally {
       setClearingUserChat(false)
@@ -640,8 +640,8 @@ export default function MasterAdminControlPage() {
   }
 
   const findExistingWallet = (uid: string) => {
-    const cleanUid = String(uid || '').trim().toLowerCase()
-    return wallets.find((w: any) => String(w.user_id || '').trim().toLowerCase() === cleanUid)
+    const cleanUid = normalizeId(uid)
+    return wallets.find((w: any) => normalizeId(w.user_id) === cleanUid)
   }
 
   const handleSaveBalance = async () => {
@@ -789,6 +789,14 @@ export default function MasterAdminControlPage() {
     await fetchAllData()
   }
 
+  const resolveOriginalUserIdForInsert = (normUid: string): string => {
+    const appMatch = merchantApps.find((a: any) => normalizeId(a.user_id) === normUid)
+    if (appMatch?.user_id) return String(appMatch.user_id).trim()
+    const msgMatch = messages.find((m: any) => getMessagePartnerId(m) === normUid)
+    if (msgMatch?.user_id) return String(msgMatch.user_id).trim()
+    return normUid
+  }
+
   const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!replyText.trim() || !selectedUserId) return
@@ -796,14 +804,15 @@ export default function MasterAdminControlPage() {
     const text = replyText.trim()
     setReplyText('')
 
+    const rawUserId = resolveOriginalUserIdForInsert(selectedUserId)
     const targetMsg = messages.find((m: any) => getMessagePartnerId(m) === selectedUserId)
-    const targetApp = merchantApps.find((a: any) => String(a.user_id) === selectedUserId)
+    const targetApp = merchantApps.find((a: any) => normalizeId(a.user_id) === selectedUserId)
 
     const { data, error }: any = await supabase
       .from('support_messages')
       .insert([
         {
-          user_id: selectedUserId,
+          user_id: rawUserId,
           user_email: targetMsg?.user_email || targetApp?.email || targetApp?.business_name || 'customer@wholesale.com',
           sender: 'admin',
           message: text,
@@ -813,7 +822,12 @@ export default function MasterAdminControlPage() {
       .select()
       .single()
 
-    if (!error && data) {
+    if (error) {
+      alert('မက်ဆေ့ချ် ပို့ရာတွင် အမှားရှိနေပါသည်: ' + error.message)
+      return
+    }
+
+    if (data) {
       setMessages((prev: any[]) => {
         if (prev.some((m: any) => m.id === data.id)) return prev
         return [...prev, data]
@@ -849,14 +863,15 @@ export default function MasterAdminControlPage() {
         .getPublicUrl(filePath)
 
       const imageUrl = publicUrlData.publicUrl
+      const rawUserId = resolveOriginalUserIdForInsert(selectedUserId)
       const targetMsg = messages.find((m: any) => getMessagePartnerId(m) === selectedUserId)
-      const targetApp = merchantApps.find((a: any) => String(a.user_id) === selectedUserId)
+      const targetApp = merchantApps.find((a: any) => normalizeId(a.user_id) === selectedUserId)
 
       const { data, error }: any = await supabase
         .from('support_messages')
         .insert([
           {
-            user_id: selectedUserId,
+            user_id: rawUserId,
             user_email: targetMsg?.user_email || targetApp?.email || targetApp?.business_name || 'customer@wholesale.com',
             sender: 'admin',
             message: '[Image]',
@@ -954,7 +969,7 @@ export default function MasterAdminControlPage() {
   const registerUser = (uid: any, bal: number) => {
     if (!uid) return
     const rawId = String(uid).trim()
-    const key = rawId.toLowerCase()
+    const key = normalizeId(rawId)
     if (isRemovedUser(key)) return
 
     const numBal = Number(bal ?? 0)
@@ -984,44 +999,50 @@ export default function MasterAdminControlPage() {
   const pendingDeposits = deposits.filter((d: any) => (d.status || 'pending') === 'pending')
   const pendingWithdrawals = withdrawals.filter((w: any) => (w.status || 'pending') === 'pending')
   const pendingMerchants = merchantApps.filter((m: any) => (m.status || 'pending') === 'pending')
-  const unreadMessagesCount = messages.filter((m: any) => m.sender !== 'admin' && !m.is_read).length
+  const unreadMessagesCount = messages.filter(
+    (m: any) => normalizeId(m.sender) !== 'admin' && !m.is_read
+  ).length
 
   const merchantUserIdSet = new Set(
-    merchantApps.map((a: any) => String(a.user_id || '').trim()).filter(Boolean)
+    merchantApps.map((a: any) => normalizeId(a.user_id)).filter(Boolean)
   )
 
   const chatUserIds = Array.from(
     new Set([
       ...messages.map((m: any) => getMessagePartnerId(m)).filter(Boolean),
-      ...merchantApps.map((a: any) => String(a.user_id || '').trim()).filter(Boolean),
+      ...merchantApps.map((a: any) => normalizeId(a.user_id)).filter(Boolean),
     ])
   ).filter((uid: string) => !hiddenChatUserIds.includes(uid))
 
   const filteredUserBalances = userBalancesList.filter((item) =>
-    String(item.user_id || '').toLowerCase().includes(searchQuery.trim().toLowerCase())
+    normalizeId(item.user_id).includes(normalizeId(searchQuery))
   )
 
   const activeShopsList = shops.filter((s: any) => !isRemovedUser(s.user_id))
   const filteredShops = activeShopsList.filter((s: any) => {
-    const q = shopSearch.trim().toLowerCase()
+    const q = normalizeId(shopSearch)
     if (!q) return true
-    const nameMatch = String(s.shop_name || '').toLowerCase().includes(q)
-    const userMatch = String(s.user_id || '').toLowerCase().includes(q)
+    const nameMatch = normalizeId(s.shop_name).includes(q)
+    const userMatch = normalizeId(s.user_id).includes(q)
     return nameMatch || userMatch
   })
 
-  const selectedUserMessages = messages.filter((m: any) => getMessagePartnerId(m) === selectedUserId)
+  const activeSelectedId = normalizeId(selectedUserId)
+  const selectedUserMessages = messages.filter(
+    (m: any) => activeSelectedId && getMessagePartnerId(m) === activeSelectedId
+  )
 
   const getChatDisplayName = (uid: string) => {
-    const appMatch = merchantApps.find((a: any) => String(a.user_id || '').trim() === uid)
-    const msgMatch = messages.find((m: any) => getMessagePartnerId(m) === uid)
+    const normUid = normalizeId(uid)
+    const appMatch = merchantApps.find((a: any) => normalizeId(a.user_id) === normUid)
+    const msgMatch = messages.find((m: any) => getMessagePartnerId(m) === normUid)
     if (appMatch?.business_name || appMatch?.shop_name) {
       return appMatch.business_name || appMatch.shop_name
     }
     if (msgMatch?.user_email) {
       return msgMatch.user_email
     }
-    return `User #${uid.slice(0, 8)}`
+    return `User #${normUid.slice(0, 8)}`
   }
 
   return (
@@ -1327,7 +1348,7 @@ export default function MasterAdminControlPage() {
           </div>
         )}
 
-        {/* Customer Service Chat Section (Merchant & User Threads, Delete List, Delete Message, Photo Lightbox with Back) */}
+        {/* Customer Service Chat Section */}
         {activeTab === 'chat' && (
           <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
             <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
@@ -1335,11 +1356,11 @@ export default function MasterAdminControlPage() {
                 <MessageSquare size={17} className="text-emerald-600" />
                 <span>ဖောက်သည်ဝန်ဆောင်မှု Chat ({chatUserIds.length})</span>
               </div>
-              {selectedUserId && (
+              {activeSelectedId && (
                 <button
                   type="button"
                   disabled={clearingUserChat}
-                  onClick={() => handleClearUserSupportChat(selectedUserId)}
+                  onClick={() => handleClearUserSupportChat(activeSelectedId)}
                   className="px-3 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Trash2 size={13} />
@@ -1356,7 +1377,7 @@ export default function MasterAdminControlPage() {
                   chatUserIds.map((uid: string) => {
                     const userMsgs = messages.filter((m: any) => getMessagePartnerId(m) === uid)
                     const lastMsg = userMsgs[userMsgs.length - 1]
-                    const isSelected = selectedUserId === uid
+                    const isSelected = activeSelectedId === uid
                     const isMerchant = merchantUserIdSet.has(uid)
                     return (
                       <div
@@ -1407,7 +1428,7 @@ export default function MasterAdminControlPage() {
               </div>
 
               <div className="md:col-span-2 flex flex-col justify-between max-h-[450px]">
-                {!selectedUserId ? (
+                {!activeSelectedId ? (
                   <div className="flex-1 flex items-center justify-center text-xs text-gray-400 p-6">
                     ကုန်သည် သို့မဟုတ် User တစ်ဦးကို ရွေးချယ်ပါ။
                   </div>
@@ -1420,7 +1441,7 @@ export default function MasterAdminControlPage() {
                         </div>
                       ) : (
                         selectedUserMessages.map((m: any) => {
-                          const isAdminMsg = m.sender === 'admin'
+                          const isAdminMsg = normalizeId(m.sender) === 'admin'
                           return (
                             <div key={m.id} className={`flex flex-col ${isAdminMsg ? 'items-end' : 'items-start'}`}>
                               <div
@@ -1494,7 +1515,7 @@ export default function MasterAdminControlPage() {
                         value={replyText}
                         onChange={(e) => setReplyText(e.target.value)}
                         placeholder="Reply..."
-                        className="flex-1 bg-gray-100 rounded-full px-3.5 py-2 text-xs text-gray-800 outline-none focus:ring-1 focus:ring-emerald-500"
+                        className="flex-1 bg-white border border-gray-300 rounded-full px-3.5 py-2 text-xs text-gray-900 outline-none focus:ring-2 focus:ring-emerald-500"
                       />
 
                       <button
