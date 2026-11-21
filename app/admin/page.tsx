@@ -1618,6 +1618,16 @@ export default function MasterAdminControlPage() {
                                   })}
                                 </span>
 
+                                {isAdminMsg && (
+                                  <span
+                                    className={`font-medium ${
+                                      m.is_read ? 'text-emerald-600' : 'text-gray-400'
+                                    }`}
+                                  >
+                                    {m.is_read ? 'Seen ✓✓' : 'Delivered ✓'}
+                                  </span>
+                                )}
+
                                 <button
                                   type="button"
                                   disabled={deletingMsgId === m.id}
