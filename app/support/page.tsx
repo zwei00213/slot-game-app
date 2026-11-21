@@ -179,7 +179,7 @@ function CustomerServiceContent() {
             user_id: uid,
             sender: 'admin',
             message:
-              'Hello! Welcome to Online Customer Support. How can we help you today? You can send text messages, upload photos, or paste screenshots directly (Ctrl+V).',
+              'Hello! Welcome to Online Customer Support. How can I help you today?',
             is_read: true,
             created_at: new Date().toISOString(),
           },
