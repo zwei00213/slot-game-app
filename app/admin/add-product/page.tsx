@@ -2,7 +2,14 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Image as ImageIcon, CheckCircle2, Trash2, RefreshCw } from 'lucide-react'
+import {
+  Plus,
+  Image as ImageIcon,
+  CheckCircle2,
+  Trash2,
+  RefreshCw,
+  Upload,
+} from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 
 interface ExistingProduct {
@@ -13,6 +20,16 @@ interface ExistingProduct {
   category?: string | null
   image_url?: string | null
   created_at?: string
+}
+
+interface BulkProductInput {
+  name: string
+  price: number | string
+  brand?: string
+  category?: string
+  description?: string
+  image_url?: string
+  images?: string[]
 }
 
 const BASE_CATEGORIES = [
@@ -27,6 +44,32 @@ const BASE_CATEGORIES = [
   'medical',
   'Cleaning',
 ]
+
+const SAMPLE_BULK_JSON = `[
+  {
+    "name": "Wireless Sport Earbuds Pro",
+    "price": 29.99,
+    "brand": "Official Store",
+    "category": "digital",
+    "description": "High sound quality wireless earbuds.",
+    "images": [
+      "https://example.com/img1.jpg",
+      "https://example.com/img2.jpg",
+      "https://example.com/img3.jpg"
+    ]
+  },
+  {
+    "name": "Minimalist Leather Crossbody Bag",
+    "price": 45.00,
+    "brand": "Urban Style",
+    "category": "accessories",
+    "description": "Durable everyday bag.",
+    "images": [
+      "https://example.com/bag1.jpg",
+      "https://example.com/bag2.jpg"
+    ]
+  }
+]`
 
 function chunkArray<T>(arr: T[], size: number): T[][] {
   const chunks: T[][] = []
@@ -60,6 +103,10 @@ export default function AddProductPage() {
     '',
     '',
   ])
+
+  // Bulk Import State
+  const [bulkJsonText, setBulkJsonText] = useState('')
+  const [bulkLoading, setBulkLoading] = useState(false)
 
   // ထည့်ပြီးသား ထုတ်ကုန်များ စာရင်း၊ Multi-select နှင့် Delete State
   const [existingProducts, setExistingProducts] = useState<ExistingProduct[]>([])
@@ -168,6 +215,80 @@ export default function AddProductPage() {
       alert(`မှားယွင်းမှု ရှိပါသည်။ (${error.message})`)
       console.error(error)
     }
+  }
+
+  const handleBulkUpload = async () => {
+    if (!bulkJsonText.trim()) {
+      alert('ကျေးဇူးပြု၍ ထုတ်ကုန်စာရင်း (JSON Array) ကို ထည့်ပါ။')
+      return
+    }
+
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(bulkJsonText)
+    } catch {
+      alert('JSON format မှားယွင်းနေပါသည်။ Bracket [] နှင့် Comma , များကို စစ်ဆေးပါ။')
+      return
+    }
+
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      alert('JSON ထဲတွင် ထုတ်ကုန်အနည်းဆုံး ၁ ခု (Array) ပါဝင်ရပါမယ်။')
+      return
+    }
+
+    const normalizedRows = []
+    for (let i = 0; i < parsed.length; i++) {
+      const item = parsed[i] as BulkProductInput
+      const itemName = String(item?.name ?? '').trim()
+      const itemPrice = Number(item?.price)
+
+      if (!itemName || Number.isNaN(itemPrice)) {
+        alert(`Row #${i + 1} တွင် name သို့မဟုတ် price မှားယွင်းနေပါသည်။`)
+        return
+      }
+
+      const rawImages = Array.isArray(item?.images)
+        ? item.images.map((u) => String(u ?? '').trim()).filter(Boolean)
+        : []
+      const fallbackMain = String(item?.image_url ?? '').trim()
+      const finalImages =
+        rawImages.length > 0 ? rawImages : fallbackMain ? [fallbackMain] : []
+      const finalMainImage = fallbackMain || finalImages[0] || ''
+
+      normalizedRows.push({
+        name: itemName,
+        price: itemPrice,
+        brand: String(item?.brand ?? '').trim(),
+        category: String(item?.category ?? selectedCategory).trim() || 'digital',
+        description: String(item?.description ?? '').trim(),
+        image_url: finalMainImage,
+        images: finalImages,
+      })
+    }
+
+    setBulkLoading(true)
+
+    const batches = chunkArray(normalizedRows, 25)
+    let insertedCount = 0
+
+    for (const batch of batches) {
+      const { error } = await supabase.from('products').insert(batch)
+      if (error) {
+        setBulkLoading(false)
+        alert(
+          `Bulk upload တွင် မှားယွင်းမှု ရှိပါသည်။ (${insertedCount} ခု ထည့်ပြီးပါပြီ)\nReason: ${error.message}`
+        )
+        console.error('Bulk insert error:', error)
+        await loadProductsAndCategories()
+        return
+      }
+      insertedCount += batch.length
+    }
+
+    setBulkLoading(false)
+    setBulkJsonText('')
+    alert(`ထုတ်ကုန် (${insertedCount}) ခုကို အောင်မြင်စွာ ထည့်သွင်းပြီးပါပြီ!`)
+    await loadProductsAndCategories()
   }
 
   const toggleSelectProduct = (id: string | number) => {
@@ -283,7 +404,7 @@ export default function AddProductPage() {
   return (
     <div className="min-h-screen bg-gray-50 py-8 px-4 font-sans">
       <div className="max-w-xl mx-auto space-y-8">
-        {/* Add Product Card */}
+        {/* Single Add Product Card */}
         <div className="bg-white rounded-xl shadow-md overflow-hidden p-6">
           <h1 className="text-lg font-bold text-gray-800 mb-6 flex items-center gap-2">
             <Plus className="text-[#ff6600]" size={20} /> Add New Product (Amazon Style)
@@ -408,6 +529,44 @@ export default function AddProductPage() {
               {loading ? 'Submitting...' : 'Save & Publish Product'}
             </button>
           </form>
+        </div>
+
+        {/* Bulk Upload Card (ထုတ်ကုန်များစွာနှင့် ပုံ URL များစွာ တစ်ခါတည်းတင်ရန်) */}
+        <div className="bg-white rounded-xl shadow-md overflow-hidden p-6">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <h2 className="text-sm font-bold text-gray-800 flex items-center gap-2">
+              <Upload className="text-[#ff6600]" size={16} /> Bulk Upload Products (JSON)
+            </h2>
+            <button
+              type="button"
+              onClick={() => setBulkJsonText(SAMPLE_BULK_JSON)}
+              className="text-xs text-[#ff6600] hover:underline cursor-pointer"
+            >
+              Insert Sample
+            </button>
+          </div>
+
+          <p className="text-[11px] text-gray-500 mb-2">
+            ထုတ်ကုန်များစွာကို `images` array ထဲ ပုံ URL အများအပြား ထည့်ပြီး တစ်ပြိုင်နက် တင်နိုင်ပါသည်။
+          </p>
+
+          <textarea
+            rows={7}
+            value={bulkJsonText}
+            onChange={(e) => setBulkJsonText(e.target.value)}
+            placeholder={SAMPLE_BULK_JSON}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs font-mono focus:outline-none focus:border-[#ff6600]"
+          />
+
+          <button
+            type="button"
+            onClick={handleBulkUpload}
+            disabled={bulkLoading}
+            className="mt-3 w-full py-2.5 bg-[#ff6600] hover:bg-[#e65c00] text-white font-bold rounded-lg text-xs transition shadow flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+          >
+            <Upload size={15} />
+            {bulkLoading ? 'Uploading...' : 'Bulk Publish Products'}
+          </button>
         </div>
 
         {/* Existing Products Management (Checkbox ဖြင့် Select လုပ်ပြီး Delete လုပ်ရန်) */}
