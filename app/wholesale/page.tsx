@@ -28,8 +28,7 @@ interface Product {
   product_no?: string
 }
 
-const CATEGORIES = [
-  'All',
+const DEFAULT_CATEGORIES = [
   'digital',
   'accessories',
   "Women's",
@@ -128,6 +127,32 @@ export default function WholesalePage() {
     }
   }, [router])
 
+  // Default categories + Database ထဲမှာ ရှိသမျှ category အသစ်အားလုံးကို ပေါင်းစည်းပြသရန်
+  const dynamicCategories = useMemo(() => {
+    const seen = new Set<string>()
+    const list: string[] = ['All']
+
+    DEFAULT_CATEGORIES.forEach((cat) => {
+      const clean = cat.trim()
+      const key = clean.toLowerCase()
+      if (clean && !seen.has(key)) {
+        seen.add(key)
+        list.push(clean)
+      }
+    })
+
+    products.forEach((p) => {
+      const clean = String(p.category ?? '').trim()
+      const key = clean.toLowerCase()
+      if (clean && key !== 'all' && !seen.has(key)) {
+        seen.add(key)
+        list.push(clean)
+      }
+    })
+
+    return list
+  }, [products])
+
   const handleListToStore = useCallback(
     async (productId: string) => {
       if (!userId || !isApprovedMerchant || listedProductIds.has(productId))
@@ -156,10 +181,11 @@ export default function WholesalePage() {
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    const cat = selectedCategory.toLowerCase()
+    const cat = selectedCategory.trim().toLowerCase()
     return products.filter((p) => {
       const matchesSearch = !q || (p.name || '').toLowerCase().includes(q)
-      const matchesCategory = cat === 'all' || p.category?.toLowerCase() === cat
+      const itemCat = String(p.category ?? '').trim().toLowerCase()
+      const matchesCategory = cat === 'all' || itemCat === cat
       return matchesSearch && matchesCategory
     })
   }, [products, searchQuery, selectedCategory])
@@ -177,20 +203,20 @@ export default function WholesalePage() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             disabled={!isApprovedMerchant}
-            className="w-full pl-9 pr-4 py-2 bg-gray-100 rounded-full text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500 text-gray-800 disabled:opacity-60"
+            className="w-full pl-9 pr-4 py-2 bg-gray-100 rounded-full text-xs focus:outline-none focus:ring-1 focus:ring-[#ff6600] text-gray-800 disabled:opacity-60"
           />
         </div>
 
         <div className="flex gap-2 overflow-x-auto pt-3 pb-1 no-scrollbar">
-          {CATEGORIES.map((cat) => (
+          {dynamicCategories.map((cat) => (
             <button
               key={cat}
               type="button"
               disabled={!isApprovedMerchant}
               onClick={() => setSelectedCategory(cat)}
-              className={`text-xs px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors ${
+              className={`text-xs px-3.5 py-1.5 rounded-full whitespace-nowrap transition-colors cursor-pointer ${
                 selectedCategory === cat
-                  ? 'bg-[#389e0d] text-white font-medium'
+                  ? 'bg-[#ff6600] text-white font-medium'
                   : 'bg-gray-100 text-gray-600 active:bg-gray-200'
               } disabled:opacity-60`}
             >
@@ -243,7 +269,7 @@ export default function WholesalePage() {
             <div className="pt-1 flex flex-col gap-2">
               <Link
                 href="/apply-merchant"
-                className="w-full bg-[#389e0d] hover:bg-emerald-700 text-white text-xs font-bold py-3 rounded-xl flex items-center justify-center gap-2 transition"
+                className="w-full bg-[#ff6600] hover:bg-[#e65c00] text-white text-xs font-bold py-3 rounded-xl flex items-center justify-center gap-2 transition"
               >
                 <FileCheck2 size={16} />
                 <span>{t('apply')}</span>
@@ -315,7 +341,7 @@ export default function WholesalePage() {
                         </span>
                         <span>
                           {t('retailPrice')}:{' '}
-                          <strong className="text-emerald-700">${sell}</strong>
+                          <strong className="text-[#e65c00]">${sell}</strong>
                         </span>
                       </div>
                     </div>
@@ -332,7 +358,7 @@ export default function WholesalePage() {
                         className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 transition-transform active:scale-95 ${
                           isListed
                             ? 'bg-red-600 text-white cursor-not-allowed'
-                            : 'bg-[#389e0d] text-white'
+                            : 'bg-[#ff6600] text-white cursor-pointer'
                         }`}
                       >
                         {isListed ? (
@@ -362,7 +388,7 @@ export default function WholesalePage() {
         <Link
           href="/wholesale"
           prefetch={true}
-          className="flex flex-col items-center text-[#389e0d]"
+          className="flex flex-col items-center text-[#ff6600]"
         >
           <Grid size={20} />
           <span className="mt-0.5">{t('classification')}</span>
