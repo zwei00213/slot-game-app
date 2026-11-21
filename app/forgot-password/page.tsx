@@ -20,7 +20,15 @@ export default function ForgotPasswordPage() {
     setErrorMsg('')
 
     try {
-      const redirectTo = `${window.location.origin}/reset-password`
+      const isLocalhost =
+        typeof window !== 'undefined' &&
+        (window.location.hostname === 'localhost' ||
+          window.location.hostname === '127.0.0.1')
+
+      const redirectTo = isLocalhost
+        ? `${window.location.origin}/reset-password`
+        : 'https://globalproductwholesale.com/reset-password'
+
       const { error } = await supabase.auth.resetPasswordForEmail(
         email.trim(),
         { redirectTo }
