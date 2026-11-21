@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import { ChevronLeft, Eye, EyeOff, Globe } from 'lucide-react'
+import AgreementModal, { AgreementType } from '@/components/AgreementModal'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -14,6 +15,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [agreeTerms, setAgreeTerms] = useState(true)
+  const [activeAgreement, setActiveAgreement] = useState<AgreementType>(null)
 
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
@@ -217,9 +219,21 @@ export default function LoginPage() {
             className="accent-green-600 w-3.5 h-3.5 mr-2 rounded cursor-pointer" 
           />
           <span>By logging in you agree</span>
-          <Link href="/terms" className="text-blue-600 mx-1 hover:underline">《Registration Agreement》</Link>
+          <button
+            type="button"
+            onClick={() => setActiveAgreement('registration')}
+            className="text-blue-600 mx-1 hover:underline cursor-pointer"
+          >
+            《Registration Agreement》
+          </button>
           <span>and</span>
-          <Link href="/privacy" className="text-blue-600 ml-1 hover:underline">《Privacy Agreement》</Link>
+          <button
+            type="button"
+            onClick={() => setActiveAgreement('privacy')}
+            className="text-blue-600 ml-1 hover:underline cursor-pointer"
+          >
+            《Privacy Agreement》
+          </button>
         </div>
 
         {/* Login Button */}
@@ -239,6 +253,11 @@ export default function LoginPage() {
           New User Registration
         </Link>
       </div>
+
+      <AgreementModal
+        type={activeAgreement}
+        onClose={() => setActiveAgreement(null)}
+      />
 
     </div>
   )
