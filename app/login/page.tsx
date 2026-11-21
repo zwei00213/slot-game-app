@@ -61,8 +61,11 @@ export default function LoginPage() {
       ? identifier.trim().replace(/^0+/, '') 
       : identifier.trim()
 
+    const cleanCode = countryCode.replace(/\D/g, '')
+    const cleanPhoneNumber = formattedIdentifier.replace(/\D/g, '')
+
     const credentials = activeTab === 'cellphone' 
-      ? { phone: `${countryCode}${formattedIdentifier}`, password }
+      ? { email: `${cleanCode}${cleanPhoneNumber}@phone.local`, password }
       : { email: formattedIdentifier, password }
 
     const { data, error } = await supabase.auth.signInWithPassword(credentials)

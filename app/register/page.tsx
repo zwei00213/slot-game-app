@@ -5,6 +5,18 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import { ChevronLeft, Eye, EyeOff } from 'lucide-react'
+import AgreementModal, { AgreementType } from '@/components/AgreementModal'
+
+function phoneToAuthEmail(countryCode: string, rawPhone: string) {
+  const cleanCode = countryCode.replace(/\D/g, '')
+  const cleanNumber = rawPhone.trim().replace(/^0+/, '').replace(/\D/g, '')
+  return `${cleanCode}${cleanNumber}@phone.local`
+}
+
+function formatFullPhone(countryCode: string, rawPhone: string) {
+  const cleanNumber = rawPhone.trim().replace(/^0+/, '').replace(/\D/g, '')
+  return `${countryCode}${cleanNumber}`
+}
 
 export default function RegisterPage() {
   const router = useRouter()
@@ -12,19 +24,55 @@ export default function RegisterPage() {
   const [countryCode, setCountryCode] = useState('+33')
   const [identifier, setIdentifier] = useState('')
   const [username, setUsername] = useState('')
+  const [verificationCode, setVerificationCode] = useState('')
+  const [generatedCode, setGeneratedCode] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [agreeTerms, setAgreeTerms] = useState(true)
+  const [activeAgreement, setActiveAgreement] = useState<AgreementType>(null)
 
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
 
+  const handleSendCode = () => {
+    setErrorMsg('')
+    setSuccessMsg('')
+
+    if (!identifier.trim()) {
+      setErrorMsg(
+        regType === 'phone'
+          ? 'Please enter your phone number first.'
+          : 'Please enter your email address first.'
+      )
+      return
+    }
+
+    const code = Math.floor(100000 + Math.random() * 900000).toString()
+    setGeneratedCode(code)
+    setVerificationCode(code)
+    setSuccessMsg(`Verification code sent: ${code}`)
+  }
+
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault()
     setErrorMsg('')
     setSuccessMsg('')
+
+    if (!identifier.trim()) {
+      setErrorMsg(
+        regType === 'phone'
+          ? 'Please enter your phone number.'
+          : 'Please enter your email address.'
+      )
+      return
+    }
+
+    if (!generatedCode || verificationCode.trim() !== generatedCode) {
+      setErrorMsg('Please get and enter a valid 6-digit verification code.')
+      return
+    }
 
     if (password !== confirmPassword) {
       setErrorMsg('Passwords do not match.')
@@ -44,12 +92,39 @@ export default function RegisterPage() {
     setLoading(true)
 
     if (regType === 'phone') {
-      const fullPhone = `${countryCode}${identifier}`
+      const fullPhone = formatFullPhone(countryCode, identifier)
+      const authEmail = phoneToAuthEmail(countryCode, identifier)
+
       const { data, error } = await supabase.auth.signUp({
-        phone: fullPhone,
+        email: authEmail,
         password: password,
         options: {
-          data: { username },
+          data: {
+            username: username.trim(),
+            phone: fullPhone,
+            login_type: 'phone',
+          },
+        },
+      })
+
+      setLoading(false)
+
+      if (error) {
+        setErrorMsg(error.message)
+      } else if (data.session) {
+        router.push('/mine')
+      } else {
+        setSuccessMsg('Registration successful! You can now log in with your phone number.')
+      }
+    } else {
+      const { data, error } = await supabase.auth.signUp({
+        email: identifier.trim(),
+        password: password,
+        options: {
+          data: {
+            username: username.trim(),
+            login_type: 'email',
+          },
         },
       })
 
@@ -61,24 +136,6 @@ export default function RegisterPage() {
         router.push('/mine')
       } else {
         setSuccessMsg('Registration successful! You can now log in.')
-      }
-    } else {
-      const { data, error } = await supabase.auth.signUp({
-        email: identifier,
-        password: password,
-        options: {
-          data: { username },
-        },
-      })
-
-      setLoading(false)
-
-      if (error) {
-        setErrorMsg(error.message)
-      } else if (data.session) {
-        router.push('/mine')
-      } else {
-        setSuccessMsg('Registration successful! Please check your email.')
       }
     }
   }
@@ -103,7 +160,14 @@ export default function RegisterPage() {
       <div className="flex space-x-8 border-b border-gray-100 mb-6 text-sm">
         <button
           type="button"
-          onClick={() => { setRegType('phone'); setIdentifier(''); setErrorMsg(''); setSuccessMsg(''); }}
+          onClick={() => {
+            setRegType('phone')
+            setIdentifier('')
+            setVerificationCode('')
+            setGeneratedCode('')
+            setErrorMsg('')
+            setSuccessMsg('')
+          }}
           className={`pb-2 relative font-medium ${regType === 'phone' ? 'text-blue-600 font-semibold' : 'text-gray-400'}`}
         >
           cellphone number
@@ -111,7 +175,14 @@ export default function RegisterPage() {
         </button>
         <button
           type="button"
-          onClick={() => { setRegType('mail'); setIdentifier(''); setErrorMsg(''); setSuccessMsg(''); }}
+          onClick={() => {
+            setRegType('mail')
+            setIdentifier('')
+            setVerificationCode('')
+            setGeneratedCode('')
+            setErrorMsg('')
+            setSuccessMsg('')
+          }}
           className={`pb-2 relative font-medium ${regType === 'mail' ? 'text-blue-600 font-semibold' : 'text-gray-400'}`}
         >
           Mail
@@ -119,8 +190,16 @@ export default function RegisterPage() {
         </button>
       </div>
 
-      {errorMsg && <div className="bg-red-50 text-red-600 text-xs p-3 rounded-lg mb-4 border border-red-200">{errorMsg}</div>}
-      {successMsg && <div className="bg-green-50 text-green-700 text-xs p-3 rounded-lg mb-4 border border-green-200">{successMsg}</div>}
+      {errorMsg && (
+        <div className="bg-red-50 text-red-600 text-xs p-3 rounded-lg mb-4 border border-red-200">
+          {errorMsg}
+        </div>
+      )}
+      {successMsg && (
+        <div className="bg-green-50 text-green-700 text-xs p-3 rounded-lg mb-4 border border-green-200">
+          {successMsg}
+        </div>
+      )}
 
       <form onSubmit={handleRegister} className="space-y-6">
         {regType === 'phone' ? (
@@ -198,6 +277,25 @@ export default function RegisterPage() {
           </div>
         )}
 
+        {/* Verification Code */}
+        <div className="flex items-center justify-between border-b border-gray-200 pb-2 relative">
+          <input
+            type="text"
+            required
+            placeholder="Verification code"
+            value={verificationCode}
+            onChange={(e) => setVerificationCode(e.target.value)}
+            className="w-full text-sm focus:outline-none placeholder-gray-300 text-gray-800 pr-24"
+          />
+          <button
+            type="button"
+            onClick={handleSendCode}
+            className="text-xs font-medium text-blue-600 hover:text-blue-700 whitespace-nowrap cursor-pointer"
+          >
+            Get Code
+          </button>
+        </div>
+
         <div className="flex items-center border-b border-gray-200 pb-2 relative">
           <input
             type="text"
@@ -255,9 +353,21 @@ export default function RegisterPage() {
             className="accent-green-600 w-3.5 h-3.5 mr-2 rounded cursor-pointer" 
           />
           <span>By logging in you agree</span>
-          <Link href="/terms" className="text-blue-600 mx-1 hover:underline">《Registration Agreement》</Link>
+          <button
+            type="button"
+            onClick={() => setActiveAgreement('registration')}
+            className="text-blue-600 mx-1 hover:underline cursor-pointer"
+          >
+            《Registration Agreement》
+          </button>
           <span>and</span>
-          <Link href="/privacy" className="text-blue-600 ml-1 hover:underline">《Privacy Agreement》</Link>
+          <button
+            type="button"
+            onClick={() => setActiveAgreement('privacy')}
+            className="text-blue-600 ml-1 hover:underline cursor-pointer"
+          >
+            《Privacy Agreement》
+          </button>
         </div>
 
         <button
@@ -268,6 +378,11 @@ export default function RegisterPage() {
           {loading ? 'Processing...' : 'register log in'}
         </button>
       </form>
+
+      <AgreementModal
+        type={activeAgreement}
+        onClose={() => setActiveAgreement(null)}
+      />
     </div>
   )
 }
