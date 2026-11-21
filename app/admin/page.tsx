@@ -27,8 +27,6 @@ import {
   Trash2,
   BadgeCheck,
   ChevronLeft,
-  Check,
-  CheckCheck,
 } from 'lucide-react'
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
@@ -95,13 +93,6 @@ export default function MasterAdminControlPage() {
     )
   }
 
-  const isMessageSeenByMerchant = (m: any): boolean => {
-    if (!m) return false
-    if (m.is_read === true || m.seen === true || m.read === true) return true
-    const st = normalizeId(m.status)
-    return st === 'seen' || st === 'read'
-  }
-
   useEffect(() => {
     if (!viewerImage) return
     const onKeyDown = (e: KeyboardEvent) => {
@@ -133,7 +124,7 @@ export default function MasterAdminControlPage() {
     }
   }, [])
 
-  // Realtime INSERT, UPDATE & table changes subscription (including Seen status updates)
+  // Realtime INSERT & table changes subscription
   useEffect(() => {
     if (!isAuthenticated) return
 
@@ -158,19 +149,6 @@ export default function MasterAdminControlPage() {
             setHiddenChatUserIds((prev) => prev.filter((id) => id !== partnerId))
             setSelectedUserId((prevSelected) => prevSelected || partnerId)
           }
-        }
-      )
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'support_messages' },
-        (payload: any) => {
-          const updatedRow = payload?.new
-          if (!updatedRow?.id) return
-          setMessages((prev: any[]) =>
-            prev.map((m: any) =>
-              String(m.id) === String(updatedRow.id) ? { ...m, ...updatedRow } : m
-            )
-          )
         }
       )
       .on(
@@ -649,20 +627,6 @@ export default function MasterAdminControlPage() {
   const handleSelectChatUser = async (uid: string) => {
     const normUid = normalizeId(uid)
     setSelectedUserId(normUid)
-    await supabase
-      .from('support_messages')
-      .update({ is_read: true })
-      .eq('user_id', uid)
-      .neq('sender', 'admin')
-      .eq('is_read', false)
-
-    setMessages((prev: any[]) =>
-      prev.map((m: any) =>
-        getMessagePartnerId(m) === normUid && normalizeId(m.sender) !== 'admin'
-          ? { ...m, is_read: true }
-          : m
-      )
-    )
   }
 
   const handleDeleteChatListUser = async (uid: string) => {
@@ -902,7 +866,6 @@ export default function MasterAdminControlPage() {
           user_email: targetMsg?.user_email || targetApp?.email || targetApp?.business_name || 'customer@wholesale.com',
           sender: 'admin',
           message: text,
-          is_read: false,
         },
       ])
       .select()
@@ -962,7 +925,6 @@ export default function MasterAdminControlPage() {
             sender: 'admin',
             message: '[Image]',
             image_url: imageUrl,
-            is_read: false,
           },
         ])
         .select()
@@ -1085,9 +1047,6 @@ export default function MasterAdminControlPage() {
   const pendingDeposits = deposits.filter((d: any) => (d.status || 'pending') === 'pending')
   const pendingWithdrawals = withdrawals.filter((w: any) => (w.status || 'pending') === 'pending')
   const pendingMerchants = merchantApps.filter((m: any) => (m.status || 'pending') === 'pending')
-  const unreadMessagesCount = messages.filter(
-    (m: any) => normalizeId(m.sender) !== 'admin' && !m.is_read
-  ).length
 
   const merchantUserIdSet = new Set(
     merchantApps.map((a: any) => normalizeId(a.user_id)).filter(Boolean)
@@ -1213,11 +1172,6 @@ export default function MasterAdminControlPage() {
             </div>
             <div className="flex items-center justify-between mt-1">
               <div className="text-2xl font-bold text-purple-600">{chatUserIds.length}</div>
-              {unreadMessagesCount > 0 && (
-                <span className="bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
-                  {unreadMessagesCount} unread
-                </span>
-              )}
             </div>
           </div>
         </div>
@@ -1453,7 +1407,7 @@ export default function MasterAdminControlPage() {
           </div>
         )}
 
-        {/* Customer Service Chat Section with Seen Status */}
+        {/* Customer Service Chat Section (No Delivered / Seen indicators) */}
         {activeTab === 'chat' && (
           <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
             <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
@@ -1547,7 +1501,6 @@ export default function MasterAdminControlPage() {
                       ) : (
                         selectedUserMessages.map((m: any) => {
                           const isAdminMsg = normalizeId(m.sender) === 'admin'
-                          const seenByMerchant = isAdminMsg && isMessageSeenByMerchant(m)
                           return (
                             <div key={m.id} className={`flex flex-col ${isAdminMsg ? 'items-end' : 'items-start'}`}>
                               <div
@@ -1581,26 +1534,6 @@ export default function MasterAdminControlPage() {
                                     minute: '2-digit',
                                   })}
                                 </span>
-
-                                {isAdminMsg && (
-                                  <span
-                                    className={`inline-flex items-center gap-0.5 font-semibold ${
-                                      seenByMerchant ? 'text-sky-600' : 'text-gray-400'
-                                    }`}
-                                  >
-                                    {seenByMerchant ? (
-                                      <>
-                                        <CheckCheck size={12} className="text-sky-600" />
-                                        <span>Seen</span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Check size={12} className="text-gray-400" />
-                                        <span>Delivered</span>
-                                      </>
-                                    )}
-                                  </span>
-                                )}
 
                                 <button
                                   type="button"
