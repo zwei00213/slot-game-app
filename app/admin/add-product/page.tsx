@@ -28,6 +28,14 @@ const BASE_CATEGORIES = [
   'Cleaning',
 ]
 
+function chunkArray<T>(arr: T[], size: number): T[][] {
+  const chunks: T[][] = []
+  for (let i = 0; i < arr.length; i += size) {
+    chunks.push(arr.slice(i, i + size))
+  }
+  return chunks
+}
+
 export default function AddProductPage() {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
@@ -94,11 +102,14 @@ export default function AddProductPage() {
       .from('products')
       .select('id, name, price, brand, category, image_url, created_at')
       .order('created_at', { ascending: false })
+      .limit(1000)
 
     if (!error && data) {
       setExistingProducts(data)
       setSelectedIds(new Set())
       syncCategoriesFromRows(data)
+    } else if (error) {
+      console.error('Load products error:', error)
     }
     setLoadingProducts(false)
   }, [syncCategoriesFromRows])
@@ -154,7 +165,7 @@ export default function AddProductPage() {
       alert('ထုတ်ကုန်အသစ် ထည့်သွင်းပြီးပါပြီ!')
       router.push('/admin/products')
     } else {
-      alert('မှားယွင်းမှု ရှိပါသည်။ ပြန်လည်ကြိုးစားပါ။')
+      alert(`မှားယွင်းမှု ရှိပါသည်။ (${error.message})`)
       console.error(error)
     }
   }
@@ -209,7 +220,7 @@ export default function AddProductPage() {
       })
       alert('ထုတ်ကုန်ကို ပလက်ဖောင်းမှ ဖယ်ရှားပြီးပါပြီ။')
     } else {
-      alert('ဖယ်ရှားရာတွင် မှားယွင်းမှု ရှိပါသည်။')
+      alert(`ဖယ်ရှားရာတွင် မှားယွင်းမှု ရှိပါသည်။ (${error.message})`)
       console.error(error)
     }
   }
@@ -225,26 +236,48 @@ export default function AddProductPage() {
 
     setBulkDeleting(true)
 
-    await supabase.from('user_products').delete().in('product_id', idsToDelete)
+    const batches = chunkArray(idsToDelete, 50)
+    const deletedIds: (string | number)[] = []
 
-    const { error } = await supabase
-      .from('products')
-      .delete()
-      .in('id', idsToDelete)
+    for (const batch of batches) {
+      await supabase.from('user_products').delete().in('product_id', batch)
+
+      const { error } = await supabase
+        .from('products')
+        .delete()
+        .in('id', batch)
+
+      if (error) {
+        setBulkDeleting(false)
+        if (deletedIds.length > 0) {
+          const deletedSet = new Set(deletedIds)
+          setExistingProducts((prev) =>
+            prev.filter((item) => !deletedSet.has(item.id))
+          )
+          setSelectedIds((prev) => {
+            const next = new Set(prev)
+            deletedIds.forEach((id) => next.delete(id))
+            return next
+          })
+        }
+        alert(
+          `ဖယ်ရှားရာတွင် မှားယွင်းမှု ရှိပါသည်။ (${deletedIds.length} ခု ဖျက်ပြီးပါပြီ)\nReason: ${error.message}`
+        )
+        console.error('Bulk delete error:', error)
+        return
+      }
+
+      deletedIds.push(...batch)
+    }
 
     setBulkDeleting(false)
 
-    if (!error) {
-      const deletedSet = new Set(idsToDelete)
-      setExistingProducts((prev) =>
-        prev.filter((item) => !deletedSet.has(item.id))
-      )
-      setSelectedIds(new Set())
-      alert(`ရွေးချယ်ထားသော ထုတ်ကုန် (${idsToDelete.length}) ခုကို ဖယ်ရှားပြီးပါပြီ။`)
-    } else {
-      alert('ဖယ်ရှားရာတွင် မှားယွင်းမှု ရှိပါသည်။')
-      console.error(error)
-    }
+    const deletedSet = new Set(deletedIds)
+    setExistingProducts((prev) =>
+      prev.filter((item) => !deletedSet.has(item.id))
+    )
+    setSelectedIds(new Set())
+    alert(`ရွေးချယ်ထားသော ထုတ်ကုန် (${deletedIds.length}) ခုကို ဖယ်ရှားပြီးပါပြီ။`)
   }
 
   return (
