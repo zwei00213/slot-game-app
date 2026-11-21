@@ -74,6 +74,9 @@ export default function MasterAdminControlPage() {
   const [addAmount, setAddAmount] = useState('')
 
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
+  const selectedUserIdRef = useRef<string | null>(null)
+  const manualSelectionLockedRef = useRef<boolean>(false)
+
   const [replyText, setReplyText] = useState('')
   const [isUploadingImage, setIsUploadingImage] = useState(false)
   const [deletingMsgId, setDeletingMsgId] = useState<string | null>(null)
@@ -91,6 +94,15 @@ export default function MasterAdminControlPage() {
     return normalizeId(
       m?.user_id || m?.sender_id || m?.merchant_id || m?.customer_id || ''
     )
+  }
+
+  const updateSelectedUser = (uid: string | null, isManual = false) => {
+    const clean = uid ? normalizeId(uid) : null
+    selectedUserIdRef.current = clean
+    if (isManual) {
+      manualSelectionLockedRef.current = true
+    }
+    setSelectedUserId(clean)
   }
 
   useEffect(() => {
@@ -137,17 +149,35 @@ export default function MasterAdminControlPage() {
           const newRow = payload?.new
           if (!newRow) return
 
+          const partnerId = getMessagePartnerId(newRow)
+          const isIncomingFromUser = partnerId && normalizeId(newRow.sender) !== 'admin'
+          const isCurrentlyViewingThisUser =
+            isIncomingFromUser && selectedUserIdRef.current === partnerId
+
+          const normalizedRow = {
+            ...newRow,
+            is_read: isCurrentlyViewingThisUser ? true : Boolean(newRow.is_read),
+          }
+
           setMessages((prev: any[]) => {
             if (newRow.id && prev.some((m: any) => String(m.id) === String(newRow.id))) {
               return prev
             }
-            return [...prev, newRow]
+            return [...prev, normalizedRow]
           })
 
-          const partnerId = getMessagePartnerId(newRow)
-          if (partnerId && normalizeId(newRow.sender) !== 'admin') {
+          if (isIncomingFromUser) {
             setHiddenChatUserIds((prev) => prev.filter((id) => id !== partnerId))
-            setSelectedUserId((prevSelected) => prevSelected || partnerId)
+
+            if (isCurrentlyViewingThisUser && newRow.id) {
+              supabase
+                .from('support_messages')
+                .update({ is_read: true })
+                .eq('id', newRow.id)
+                .then()
+            } else if (!selectedUserIdRef.current && !manualSelectionLockedRef.current) {
+              updateSelectedUser(partnerId, false)
+            }
           }
         }
       )
@@ -248,6 +278,8 @@ export default function MasterAdminControlPage() {
     setIsAuthenticated(false)
     setUsernameInput('')
     setPasswordInput('')
+    manualSelectionLockedRef.current = false
+    updateSelectedUser(null, false)
   }
 
   const buildShopsFromSources = (
@@ -413,13 +445,13 @@ export default function MasterAdminControlPage() {
         ])
       )
 
-      if (!selectedUserId && candidateChatIds.length > 0) {
+      if (!selectedUserIdRef.current && !manualSelectionLockedRef.current && candidateChatIds.length > 0) {
         const incomingMsgs = safeMsgs.filter((m: any) => normalizeId(m.sender) !== 'admin')
         if (incomingMsgs.length > 0) {
           const lastIncoming = incomingMsgs[incomingMsgs.length - 1]
-          setSelectedUserId(getMessagePartnerId(lastIncoming))
+          updateSelectedUser(getMessagePartnerId(lastIncoming), false)
         } else {
-          setSelectedUserId(candidateChatIds[0])
+          updateSelectedUser(candidateChatIds[0], false)
         }
       }
 
@@ -626,7 +658,22 @@ export default function MasterAdminControlPage() {
 
   const handleSelectChatUser = async (uid: string) => {
     const normUid = normalizeId(uid)
-    setSelectedUserId(normUid)
+    updateSelectedUser(normUid, true)
+
+    await supabase
+      .from('support_messages')
+      .update({ is_read: true })
+      .eq('user_id', uid)
+      .neq('sender', 'admin')
+      .eq('is_read', false)
+
+    setMessages((prev: any[]) =>
+      prev.map((m: any) =>
+        getMessagePartnerId(m) === normUid && normalizeId(m.sender) !== 'admin'
+          ? { ...m, is_read: true }
+          : m
+      )
+    )
   }
 
   const handleDeleteChatListUser = async (uid: string) => {
@@ -642,8 +689,8 @@ export default function MasterAdminControlPage() {
       await supabase.from('support_messages').delete().eq('user_id', uid)
       setMessages((prev: any[]) => prev.filter((m: any) => getMessagePartnerId(m) !== normUid))
       setHiddenChatUserIds((prev) => (prev.includes(normUid) ? prev : [...prev, normUid]))
-      if (selectedUserId === normUid) {
-        setSelectedUserId(null)
+      if (selectedUserIdRef.current === normUid) {
+        updateSelectedUser(null, false)
       }
     } finally {
       setClearingUserChat(false)
@@ -682,7 +729,7 @@ export default function MasterAdminControlPage() {
         .eq('user_id', uid)
       if (!error) {
         setMessages((prev: any[]) => prev.filter((m: any) => getMessagePartnerId(m) !== normUid))
-        if (selectedUserId === normUid) setSelectedUserId(null)
+        if (selectedUserIdRef.current === normUid) updateSelectedUser(null, false)
       }
     } finally {
       setClearingUserChat(false)
@@ -849,14 +896,15 @@ export default function MasterAdminControlPage() {
 
   const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!replyText.trim() || !selectedUserId) return
+    const activeTarget = selectedUserIdRef.current || selectedUserId
+    if (!replyText.trim() || !activeTarget) return
 
     const text = replyText.trim()
     setReplyText('')
 
-    const rawUserId = resolveOriginalUserIdForInsert(selectedUserId)
-    const targetMsg = messages.find((m: any) => getMessagePartnerId(m) === selectedUserId)
-    const targetApp = merchantApps.find((a: any) => normalizeId(a.user_id) === selectedUserId)
+    const rawUserId = resolveOriginalUserIdForInsert(activeTarget)
+    const targetMsg = messages.find((m: any) => getMessagePartnerId(m) === activeTarget)
+    const targetApp = merchantApps.find((a: any) => normalizeId(a.user_id) === activeTarget)
 
     const { data, error }: any = await supabase
       .from('support_messages')
@@ -886,7 +934,8 @@ export default function MasterAdminControlPage() {
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
-    if (!file || !selectedUserId) return
+    const activeTarget = selectedUserIdRef.current || selectedUserId
+    if (!file || !activeTarget) return
 
     setIsUploadingImage(true)
     try {
@@ -912,9 +961,9 @@ export default function MasterAdminControlPage() {
         .getPublicUrl(filePath)
 
       const imageUrl = publicUrlData.publicUrl
-      const rawUserId = resolveOriginalUserIdForInsert(selectedUserId)
-      const targetMsg = messages.find((m: any) => getMessagePartnerId(m) === selectedUserId)
-      const targetApp = merchantApps.find((a: any) => normalizeId(a.user_id) === selectedUserId)
+      const rawUserId = resolveOriginalUserIdForInsert(activeTarget)
+      const targetMsg = messages.find((m: any) => getMessagePartnerId(m) === activeTarget)
+      const targetApp = merchantApps.find((a: any) => normalizeId(a.user_id) === activeTarget)
 
       const { data, error }: any = await supabase
         .from('support_messages')
@@ -1048,6 +1097,10 @@ export default function MasterAdminControlPage() {
   const pendingWithdrawals = withdrawals.filter((w: any) => (w.status || 'pending') === 'pending')
   const pendingMerchants = merchantApps.filter((m: any) => (m.status || 'pending') === 'pending')
 
+  const unreadMessagesCount = messages.filter(
+    (m: any) => normalizeId(m.sender) !== 'admin' && !m.is_read
+  ).length
+
   const merchantUserIdSet = new Set(
     merchantApps.map((a: any) => normalizeId(a.user_id)).filter(Boolean)
   )
@@ -1172,6 +1225,11 @@ export default function MasterAdminControlPage() {
             </div>
             <div className="flex items-center justify-between mt-1">
               <div className="text-2xl font-bold text-purple-600">{chatUserIds.length}</div>
+              {unreadMessagesCount > 0 && (
+                <span className="bg-red-600 text-white text-xs font-extrabold px-2 py-0.5 rounded-full shadow-sm">
+                  {unreadMessagesCount}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -1183,12 +1241,17 @@ export default function MasterAdminControlPage() {
             { id: 'merchants', label: `ကုန်သည်အတည်ပြု (${pendingMerchants.length})`, icon: BadgeCheck },
             { id: 'deposits', label: `ငွေသွင်း အတည်ပြု (${pendingDeposits.length})`, icon: ArrowDownCircle },
             { id: 'withdrawals', label: `ငွေထုတ် အတည်ပြု (${pendingWithdrawals.length})`, icon: ArrowUpCircle },
-            { id: 'chat', label: `ဖောက်သည်ဝန်ဆောင်မှု Chat (${chatUserIds.length})`, icon: MessageSquare },
+            {
+              id: 'chat',
+              label: `ဖောက်သည်ဝန်ဆောင်မှု Chat (${chatUserIds.length})`,
+              icon: MessageSquare,
+              badgeCount: unreadMessagesCount,
+            },
             { id: 'users', label: 'Balance & Users', icon: Wallet },
             { id: 'orders', label: 'Orders', icon: ShoppingBag },
             { id: 'shops', label: 'Shops', icon: Store },
             { id: 'settings', label: 'Settings', icon: Settings },
-          ].map((tab) => {
+          ].map((tab: any) => {
             const Icon = tab.icon
             const isActive = activeTab === tab.id
             return (
@@ -1204,6 +1267,11 @@ export default function MasterAdminControlPage() {
               >
                 <Icon size={14} />
                 <span>{tab.label}</span>
+                {typeof tab.badgeCount === 'number' && tab.badgeCount > 0 && (
+                  <span className="bg-red-600 text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full leading-none">
+                    {tab.badgeCount}
+                  </span>
+                )}
               </button>
             )
           })}
@@ -1407,13 +1475,18 @@ export default function MasterAdminControlPage() {
           </div>
         )}
 
-        {/* Customer Service Chat Section (No Delivered / Seen indicators) */}
+        {/* Customer Service Chat Section */}
         {activeTab === 'chat' && (
           <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
             <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-bold text-gray-800">
                 <MessageSquare size={17} className="text-emerald-600" />
                 <span>ဖောက်သည်ဝန်ဆောင်မှု Chat ({chatUserIds.length})</span>
+                {unreadMessagesCount > 0 && (
+                  <span className="bg-red-600 text-white text-xs font-extrabold px-2 py-0.5 rounded-full">
+                    {unreadMessagesCount}
+                  </span>
+                )}
               </div>
               {activeSelectedId && (
                 <button
@@ -1435,6 +1508,9 @@ export default function MasterAdminControlPage() {
                 ) : (
                   chatUserIds.map((uid: string) => {
                     const userMsgs = messages.filter((m: any) => getMessagePartnerId(m) === uid)
+                    const userUnreadCount = userMsgs.filter(
+                      (m: any) => normalizeId(m.sender) !== 'admin' && !m.is_read
+                    ).length
                     const lastMsg = userMsgs[userMsgs.length - 1]
                     const isSelected = activeSelectedId === uid
                     const isMerchant = merchantUserIdSet.has(uid)
@@ -1450,19 +1526,26 @@ export default function MasterAdminControlPage() {
                           onClick={() => handleSelectChatUser(uid)}
                           className="flex-1 text-left cursor-pointer min-w-0"
                         >
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-bold font-mono text-gray-900 truncate">
-                              {getChatDisplayName(uid)}
-                            </span>
-                            <span
-                              className={`text-[9px] px-1.5 py-0.5 rounded font-semibold ${
-                                isMerchant
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : 'bg-gray-100 text-gray-600'
-                              }`}
-                            >
-                              {isMerchant ? 'Merchant' : 'User'}
-                            </span>
+                          <div className="flex items-center justify-between gap-1.5">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-xs font-bold font-mono text-gray-900 truncate">
+                                {getChatDisplayName(uid)}
+                              </span>
+                              <span
+                                className={`text-[9px] px-1.5 py-0.5 rounded font-semibold shrink-0 ${
+                                  isMerchant
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-gray-100 text-gray-600'
+                                }`}
+                              >
+                                {isMerchant ? 'Merchant' : 'User'}
+                              </span>
+                            </div>
+                            {userUnreadCount > 0 && (
+                              <span className="bg-red-600 text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full shrink-0 leading-none">
+                                {userUnreadCount}
+                              </span>
+                            )}
                           </div>
                           <div className="text-[11px] text-gray-500 truncate mt-0.5">
                             {lastMsg?.image_url
