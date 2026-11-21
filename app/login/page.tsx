@@ -105,11 +105,32 @@ export default function LoginPage() {
       </div>
 
       {/* Brand Title */}
-      <div className="text-center mb-6">
-        <div className="inline-flex items-center justify-center bg-emerald-500 text-white font-bold text-xl w-12 h-12 rounded-xl mb-2 shadow-md relative">
-          🛒<span className="text-[10px] absolute bottom-1 right-1 bg-amber-400 text-black px-1 rounded">A</span>
+      <div className="flex flex-col items-center text-center mb-6">
+        <div className="bg-[#FF6600] text-white px-5 py-2.5 rounded-xl mb-2 shadow-md flex flex-col items-center justify-center select-none">
+          <span className="text-2xl font-extrabold tracking-tight leading-none lowercase">
+            amazon
+          </span>
+          <svg
+            viewBox="0 0 120 26"
+            className="w-24 h-5 mt-1 overflow-visible"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M12 5C34 19 72 20 98 8"
+              stroke="#FFFFFF"
+              strokeWidth="4.5"
+              strokeLinecap="round"
+            />
+            <path
+              d="M90 4L101 7.5L96.5 18"
+              stroke="#FFFFFF"
+              strokeWidth="4.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
         </div>
-        <h1 className="text-xl font-bold tracking-wider text-gray-900">AMAZON</h1>
         <p className="text-[11px] text-gray-400">Genuine low price guaranteed</p>
       </div>
 
