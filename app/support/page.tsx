@@ -188,7 +188,6 @@ function CustomerServiceContent() {
         setMessages([])
       }
 
-      // Mark incoming messages as read when opened
       if (!adminDetected) {
         await supabase
           .from('support_messages')
@@ -609,16 +608,6 @@ function CustomerServiceContent() {
                         minute: '2-digit',
                       })}
                     </span>
-
-                    {isMine && (
-                      <span
-                        className={`font-medium ${
-                          msg.is_read ? 'text-[#e65c00]' : 'text-gray-400'
-                        }`}
-                      >
-                        {msg.is_read ? 'Seen ✓✓' : 'Delivered ✓'}
-                      </span>
-                    )}
 
                     {msg.image_url ? (
                       <>
