@@ -53,10 +53,12 @@ export default function AddProductPage() {
     '',
   ])
 
-  // ထည့်ပြီးသား ထုတ်ကုန်များ စာရင်းနှင့် ဖျက်ခြင်း State
+  // ထည့်ပြီးသား ထုတ်ကုန်များ စာရင်း၊ Multi-select နှင့် Delete State
   const [existingProducts, setExistingProducts] = useState<ExistingProduct[]>([])
+  const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
   const [loadingProducts, setLoadingProducts] = useState(true)
   const [deletingId, setDeletingId] = useState<string | number | null>(null)
+  const [bulkDeleting, setBulkDeleting] = useState(false)
 
   const syncCategoriesFromRows = useCallback(
     (rows: { category?: string | null }[]) => {
@@ -95,6 +97,7 @@ export default function AddProductPage() {
 
     if (!error && data) {
       setExistingProducts(data)
+      setSelectedIds(new Set())
       syncCategoriesFromRows(data)
     }
     setLoadingProducts(false)
@@ -130,7 +133,6 @@ export default function AddProductPage() {
 
     setLoading(true)
 
-    // ထည့်ထားသော Image URL များကိုသာ စစ်ယူမည် (မထည့်ထားလျှင်လည်း ဗလာ array / empty string ဖြင့် Save ရပါမယ်)
     const filteredImages = images
       .map((img) => img.trim())
       .filter((img) => img !== '')
@@ -157,6 +159,30 @@ export default function AddProductPage() {
     }
   }
 
+  const toggleSelectProduct = (id: string | number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) {
+        next.delete(id)
+      } else {
+        next.add(id)
+      }
+      return next
+    })
+  }
+
+  const allSelected =
+    existingProducts.length > 0 &&
+    existingProducts.every((item) => selectedIds.has(item.id))
+
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedIds(new Set())
+    } else {
+      setSelectedIds(new Set(existingProducts.map((item) => item.id)))
+    }
+  }
+
   const handleDeleteProduct = async (product: ExistingProduct) => {
     const confirmed = window.confirm(
       `"${product.name}" ထုတ်ကုန်ကို ပလက်ဖောင်းမှ အပြီးဖယ်ရှားမှာ သေချာပါသလား?`
@@ -165,7 +191,6 @@ export default function AddProductPage() {
 
     setDeletingId(product.id)
 
-    // သက်ဆိုင်ရာ user_products မှတ်တမ်းများ ရှိလျှင် ဦးစွာ ရှင်းလင်းရန် ကြိုးစားမည်
     await supabase.from('user_products').delete().eq('product_id', product.id)
 
     const { error } = await supabase
@@ -177,7 +202,45 @@ export default function AddProductPage() {
 
     if (!error) {
       setExistingProducts((prev) => prev.filter((item) => item.id !== product.id))
+      setSelectedIds((prev) => {
+        const next = new Set(prev)
+        next.delete(product.id)
+        return next
+      })
       alert('ထုတ်ကုန်ကို ပလက်ဖောင်းမှ ဖယ်ရှားပြီးပါပြီ။')
+    } else {
+      alert('ဖယ်ရှားရာတွင် မှားယွင်းမှု ရှိပါသည်။')
+      console.error(error)
+    }
+  }
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.size === 0) return
+
+    const idsToDelete = Array.from(selectedIds)
+    const confirmed = window.confirm(
+      `ရွေးချယ်ထားသော ထုတ်ကုန် (${idsToDelete.length}) ခုကို ပလက်ဖောင်းမှ အပြီးဖယ်ရှားမှာ သေချာပါသလား?`
+    )
+    if (!confirmed) return
+
+    setBulkDeleting(true)
+
+    await supabase.from('user_products').delete().in('product_id', idsToDelete)
+
+    const { error } = await supabase
+      .from('products')
+      .delete()
+      .in('id', idsToDelete)
+
+    setBulkDeleting(false)
+
+    if (!error) {
+      const deletedSet = new Set(idsToDelete)
+      setExistingProducts((prev) =>
+        prev.filter((item) => !deletedSet.has(item.id))
+      )
+      setSelectedIds(new Set())
+      alert(`ရွေးချယ်ထားသော ထုတ်ကုန် (${idsToDelete.length}) ခုကို ဖယ်ရှားပြီးပါပြီ။`)
     } else {
       alert('ဖယ်ရှားရာတွင် မှားယွင်းမှု ရှိပါသည်။')
       console.error(error)
@@ -314,22 +377,51 @@ export default function AddProductPage() {
           </form>
         </div>
 
-        {/* Existing Products Management (ထည့်ပြီးသား ထုတ်ကုန်များကို ဖယ်ရှားရန်) */}
+        {/* Existing Products Management (Checkbox ဖြင့် Select လုပ်ပြီး Delete လုပ်ရန်) */}
         <div className="bg-white rounded-xl shadow-md overflow-hidden p-6">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-between gap-2 mb-3">
             <h2 className="text-sm font-bold text-gray-800">
               Published Products ({existingProducts.length})
             </h2>
-            <button
-              type="button"
-              onClick={loadProductsAndCategories}
-              disabled={loadingProducts}
-              className="text-xs text-[#ff6600] hover:underline flex items-center gap-1 cursor-pointer"
-            >
-              <RefreshCw size={13} className={loadingProducts ? 'animate-spin' : ''} />
-              Refresh
-            </button>
+            <div className="flex items-center gap-2">
+              {selectedIds.size > 0 && (
+                <button
+                  type="button"
+                  onClick={handleBulkDelete}
+                  disabled={bulkDeleting}
+                  className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Trash2 size={13} />
+                  {bulkDeleting
+                    ? 'Deleting...'
+                    : `Delete Selected (${selectedIds.size})`}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={loadProductsAndCategories}
+                disabled={loadingProducts || bulkDeleting}
+                className="text-xs text-[#ff6600] hover:underline flex items-center gap-1 cursor-pointer"
+              >
+                <RefreshCw size={13} className={loadingProducts ? 'animate-spin' : ''} />
+                Refresh
+              </button>
+            </div>
           </div>
+
+          {!loadingProducts && existingProducts.length > 0 && (
+            <div className="pb-2.5 mb-1 border-b border-gray-100 flex items-center justify-between text-xs text-gray-600">
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  onChange={toggleSelectAll}
+                  className="w-4 h-4 accent-[#ff6600] cursor-pointer rounded"
+                />
+                <span>Select All ({selectedIds.size} selected)</span>
+              </label>
+            </div>
+          )}
 
           {loadingProducts ? (
             <p className="text-xs text-gray-400 py-4 text-center">Loading products...</p>
@@ -337,42 +429,53 @@ export default function AddProductPage() {
             <p className="text-xs text-gray-400 py-4 text-center">ထုတ်ကုန် မရှိသေးပါ။</p>
           ) : (
             <div className="divide-y divide-gray-100 max-h-96 overflow-y-auto">
-              {existingProducts.map((item) => (
-                <div
-                  key={item.id}
-                  className="py-2.5 flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <img
-                      src={
-                        item.image_url ||
-                        'https://images.unsplash.com/photo-1523275335684-37898b6baf30'
-                      }
-                      alt={item.name}
-                      className="w-10 h-10 object-cover rounded border border-gray-200 shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-gray-800 truncate">
-                        {item.name}
-                      </p>
-                      <p className="text-[11px] text-gray-500">
-                        ${Number(item.price || 0).toFixed(2)}
-                        {item.category ? ` • ${item.category}` : ''}
-                      </p>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteProduct(item)}
-                    disabled={deletingId === item.id}
-                    className="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg text-xs font-semibold flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
+              {existingProducts.map((item) => {
+                const isChecked = selectedIds.has(item.id)
+                return (
+                  <div
+                    key={item.id}
+                    className={`py-2.5 flex items-center justify-between gap-3 transition ${
+                      isChecked ? 'bg-orange-50/50' : ''
+                    }`}
                   >
-                    <Trash2 size={13} />
-                    {deletingId === item.id ? 'Removing...' : 'Remove'}
-                  </button>
-                </div>
-              ))}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => toggleSelectProduct(item.id)}
+                        className="w-4 h-4 accent-[#ff6600] cursor-pointer rounded shrink-0"
+                      />
+                      <img
+                        src={
+                          item.image_url ||
+                          'https://images.unsplash.com/photo-1523275335684-37898b6baf30'
+                        }
+                        alt={item.name}
+                        className="w-10 h-10 object-cover rounded border border-gray-200 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-gray-800 truncate">
+                          {item.name}
+                        </p>
+                        <p className="text-[11px] text-gray-500">
+                          ${Number(item.price || 0).toFixed(2)}
+                          {item.category ? ` • ${item.category}` : ''}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteProduct(item)}
+                      disabled={deletingId === item.id || bulkDeleting}
+                      className="px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg text-xs font-semibold flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
+                    >
+                      <Trash2 size={13} />
+                      {deletingId === item.id ? 'Removing...' : 'Remove'}
+                    </button>
+                  </div>
+                )
+              })}
             </div>
           )}
         </div>
