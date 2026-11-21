@@ -8,7 +8,7 @@ import { useLanguage } from '@/lib/i18n'
 import {
   Wallet, Package, MapPin, Star, MessageSquare, Globe,
   ChevronRight, LogOut, Download, ShieldCheck,
-  Truck, RotateCcw, FileText, Store, Compass, ShoppingCart, Home, User, Grid,
+  Truck, RotateCcw, FileText, Store, ShoppingCart, Home, User, Grid,
   FileCheck2, BadgeCheck
 } from 'lucide-react'
 
@@ -706,7 +706,6 @@ export default function MinePage() {
         <Link href="/" prefetch={true} className="flex flex-col items-center"><Home size={20} /><span className="mt-0.5">{t('home')}</span></Link>
         <Link href="/classification" prefetch={true} className="flex flex-col items-center"><Grid size={20} /><span className="mt-0.5">{t('classification')}</span></Link>
         <Link href="/cart" prefetch={true} className="flex flex-col items-center"><ShoppingCart size={20} /><span className="mt-0.5">{t('cart')}</span></Link>
-        <Link href="/street" prefetch={true} className="flex flex-col items-center"><Compass size={20} /><span className="mt-0.5">{t('street')}</span></Link>
         <Link href="/mine" prefetch={true} className="flex flex-col items-center text-[#ff6600] font-semibold"><User size={20} /><span className="mt-0.5">{t('mine')}</span></Link>
       </div>
     </div>
