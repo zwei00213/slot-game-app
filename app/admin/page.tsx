@@ -28,6 +28,7 @@ import {
   BadgeCheck,
   ChevronLeft,
 } from 'lucide-react'
+import AdminDepositWalletManager from '@/components/AdminDepositWalletManager'
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
@@ -1618,16 +1619,6 @@ export default function MasterAdminControlPage() {
                                   })}
                                 </span>
 
-                                {isAdminMsg && (
-                                  <span
-                                    className={`font-medium ${
-                                      m.is_read ? 'text-emerald-600' : 'text-gray-400'
-                                    }`}
-                                  >
-                                    {m.is_read ? 'Seen ✓✓' : 'Delivered ✓'}
-                                  </span>
-                                )}
-
                                 <button
                                   type="button"
                                   disabled={deletingMsgId === m.id}
@@ -1813,25 +1804,29 @@ export default function MasterAdminControlPage() {
         )}
 
         {activeTab === 'settings' && (
-          <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100 space-y-3 max-w-lg">
-            <h2 className="text-sm font-bold text-gray-800">Platform Settings</h2>
-            <div>
-              <label className="block text-xs text-gray-500 mb-1">Deposit Address</label>
-              <input
-                type="text"
-                value={depositAddress}
-                onChange={(e) => setDepositAddress(e.target.value)}
-                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-gray-500 mb-1">Minimum Deposit ($)</label>
-              <input
-                type="text"
-                value={minDeposit}
-                onChange={(e) => setMinDeposit(e.target.value)}
-                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs"
-              />
+          <div className="space-y-5">
+            <AdminDepositWalletManager />
+
+            <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100 space-y-3 max-w-lg">
+              <h2 className="text-sm font-bold text-gray-800">Platform Settings</h2>
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">Deposit Address</label>
+                <input
+                  type="text"
+                  value={depositAddress}
+                  onChange={(e) => setDepositAddress(e.target.value)}
+                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">Minimum Deposit ($)</label>
+                <input
+                  type="text"
+                  value={minDeposit}
+                  onChange={(e) => setMinDeposit(e.target.value)}
+                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs"
+                />
+              </div>
             </div>
           </div>
         )}
