@@ -1407,32 +1407,51 @@ export default function MasterAdminControlPage() {
               <p className="text-xs text-gray-400">Deposit မှတ်တမ်း မရှိသေးပါ။</p>
             ) : (
               <div className="space-y-2">
-                {deposits.map((dep: any) => (
-                  <div key={dep.id} className="p-3 rounded-xl border border-gray-100 flex items-center justify-between text-xs">
-                    <div>
-                      <div className="font-bold text-gray-900">
-                        User: {dep.user_id} • Amount: ${Number(dep.amount || dep.total_amount || 0).toFixed(2)}
+                {deposits.map((dep: any) => {
+                  const rawStatus = String(dep.status || 'pending').trim()
+                  const depStatus = normalizeId(rawStatus) || 'pending'
+
+                  return (
+                    <div
+                      key={dep.id}
+                      className="p-3 rounded-xl border border-gray-100 flex items-center justify-between gap-3 text-xs"
+                    >
+                      <div>
+                        <div className="font-bold text-gray-900">
+                          User: {dep.user_id} • Amount: ${Number(dep.amount || dep.total_amount || 0).toFixed(2)}
+                        </div>
+                        <div className="text-[11px] text-gray-500">Status: {rawStatus}</div>
                       </div>
-                      <div className="text-[11px] text-gray-500">Status: {dep.status || 'pending'}</div>
+
+                      {depStatus === 'pending' ? (
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleDepositAction(dep, 'approved')}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <CheckCircle size={13} /> Approve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDepositAction(dep, 'rejected')}
+                            className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <XCircle size={13} /> Reject
+                          </button>
+                        </div>
+                      ) : depStatus === 'approved' ? (
+                        <span className="px-3 py-1.5 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold inline-flex items-center gap-1 shrink-0">
+                          <CheckCircle size={13} /> Approved
+                        </span>
+                      ) : (
+                        <span className="px-3 py-1.5 rounded-lg bg-red-100 text-red-800 border border-red-300 text-xs font-bold inline-flex items-center gap-1 shrink-0">
+                          <XCircle size={13} /> Rejected
+                        </span>
+                      )}
                     </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleDepositAction(dep, 'approved')}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <CheckCircle size={13} /> Approve
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDepositAction(dep, 'rejected')}
-                        className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <XCircle size={13} /> Reject
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             )}
           </div>
