@@ -1,22 +1,15 @@
-import type { NextConfig } from "next";
+import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  typescript: {
-    ignoreBuildErrors: true,
-  },
-
-  experimental: {
-    agentFeedback: true,
-  },
-  cacheComponents: false,
-  partialPrefetching: false,
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
+  turbopack: {},
+  allowedDevOrigins: [
+    '192.168.8.111',
+    '192.168.8.111:3000',
+    'localhost',
+    'localhost:3000',
+  ],
+  images: {
+    unoptimized: true,
   },
 };
 

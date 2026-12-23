@@ -1,37 +1,157 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background-color: #140204;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Pyidaungsu", "Myanmar Text", sans-serif;
+}
+
+.forced-landscape-stage {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+@media (orientation: portrait) {
+  .forced-landscape-stage {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 100dvh;
+    height: 100vw;
+    transform: translate(-50%, -50%) rotate(90deg);
+    transform-origin: center center;
   }
 }
 
-@layer base {
-  html {
-    scroll-behavior: smooth;
-    -webkit-tap-highlight-color: transparent;
+@media (orientation: landscape) {
+  .forced-landscape-stage {
+    width: 100vw;
+    height: 100dvh;
   }
+}
 
-  body {
-    background: var(--background);
-    color: var(--foreground);
-    font-family: Arial, Helvetica, sans-serif;
-    overscroll-behavior-y: contain;
-    -webkit-font-smoothing: antialiased;
-  }
+.lobby-crimson-bg {
+  background: radial-gradient(circle at 50% 45%, #59090d 0%, #2b0306 62%, #140103 100%);
+}
 
-  button,
-  a {
-    touch-action: manipulation;
+.buffalo-stage-bg {
+  background: radial-gradient(circle at 50% 35%, #7c1768 0%, #3b083c 55%, #16031c 100%);
+}
+
+.top-hud-bar {
+  background: linear-gradient(180deg, #4d0a10 0%, #260306 65%, #170103 100%);
+  border-bottom: 2px solid #c98a1e;
+}
+
+.bottom-hud-bar {
+  background: linear-gradient(180deg, #3a060a 0%, #1c0204 75%, #110102 100%);
+  border-top: 2px solid #c98a1e;
+}
+
+.slot-top-banner {
+  background: linear-gradient(180deg, #6e0d12 0%, #380508 55%, #1c0204 100%);
+  border-bottom: 2px solid #eab308;
+}
+
+.slot-bottom-dock {
+  background: linear-gradient(180deg, #4a1208 0%, #240703 65%, #140301 100%);
+  border-top: 2px solid #d97706;
+}
+
+.btn-slot-back {
+  background: linear-gradient(180deg, #fde68a 0%, #f59e0b 55%, #b45309 100%);
+  border: 2px solid #fef3c7;
+  box-shadow: 0 3px 0 #78350f, inset 0 1px 2px rgba(255, 255, 255, 0.8);
+}
+
+.btn-bet-step {
+  background: linear-gradient(180deg, #fdba74 0%, #ea580c 55%, #9a3412 100%);
+  border: 2px solid #ffedd5;
+  box-shadow: 0 3px 0 #7c2d12, inset 0 1px 2px rgba(255, 255, 255, 0.75);
+}
+
+.btn-1c-green {
+  background: linear-gradient(180deg, #4ade80 0%, #16a34a 55%, #14532d 100%);
+  border: 2px solid #bbf7d0;
+  box-shadow: 0 3px 0 #052e16, inset 0 1px 2px rgba(255, 255, 255, 0.75);
+}
+
+.btn-spin-green {
+  background: linear-gradient(180deg, #86efac 0%, #22c55e 48%, #15803d 100%);
+  border: 2px solid #dcfce7;
+  box-shadow: 0 4px 0 #14532d, 0 5px 12px rgba(0, 0, 0, 0.65), inset 0 2px 3px rgba(255, 255, 255, 0.85);
+}
+
+.btn-topup-green {
+  background: linear-gradient(180deg, #7dff4d 0%, #22b500 50%, #0e6600 100%);
+  border: 2px solid #d9ffb3;
+  box-shadow: 0 3px 0 #063300, 0 4px 10px rgba(0, 0, 0, 0.6), inset 0 2px 2px rgba(255, 255, 255, 0.75);
+}
+
+.btn-official-violet {
+  background: linear-gradient(180deg, #9b4dff 0%, #5e17b8 55%, #360873 100%);
+  border: 1.5px solid #e0b3ff;
+  box-shadow: 0 3px 0 #1f0345, inset 0 1px 2px rgba(255, 255, 255, 0.55);
+}
+
+.btn-big-topup-red {
+  background: radial-gradient(circle at 35% 25%, #ff5252 0%, #c90000 58%, #6e0000 100%);
+  border: 3px solid #ffd43b;
+  box-shadow: 0 4px 0 #3d0000, 0 6px 16px rgba(0, 0, 0, 0.75), inset 0 2px 4px rgba(255, 255, 255, 0.5);
+}
+
+.btn-login-orange {
+  background: linear-gradient(180deg, #ff801f 0%, #d93800 52%, #991f00 100%);
+  border: 2px solid #ffc266;
+  box-shadow: 0 4px 0 #4d0f00, 0 7px 14px rgba(0, 0, 0, 0.65), inset 0 2px 3px rgba(255, 235, 190, 0.65);
+}
+
+.btn-casino-gold {
+  background: linear-gradient(180deg, #fff099 0%, #ffc800 48%, #cc7a00 100%);
+  border: 2px solid #fff7cc;
+  box-shadow: 0 4px 0 #663d00, 0 6px 14px rgba(0, 0, 0, 0.6), inset 0 2px 3px rgba(255, 255, 255, 0.8);
+}
+
+.btn-casino-crimson {
+  background: linear-gradient(180deg, #ff3333 0%, #b30000 55%, #660000 100%);
+  border: 2px solid #ff9999;
+  box-shadow: 0 4px 0 #330000, 0 6px 14px rgba(0, 0, 0, 0.6), inset 0 2px 3px rgba(255, 204, 204, 0.6);
+}
+
+.game-card-frame {
+  border: 2.5px solid #e6b800;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.75), inset 0 0 0 2px rgba(128, 0, 128, 0.65);
+}
+
+.buffalo-purple-panel {
+  border: 2.5px solid #c084fc;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.8), 0 0 12px rgba(168, 85, 247, 0.45);
+}
+
+@keyframes arrowBobVertical {
+  0%, 100% {
+    transform: translateY(-6px);
   }
+  50% {
+    transform: translateY(6px);
+  }
+}
+
+.arrow-bob-y {
+  animation: arrowBobVertical 1.05s ease-in-out infinite;
 }

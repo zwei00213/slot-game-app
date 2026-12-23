@@ -1,0 +1,9 @@
+{
+  "name": "Giveaway Slot & Fish Shooting",
+  "short_name": "Giveaway Game",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#062838",
+  "theme_color": "#062838"
+}

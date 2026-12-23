@@ -1,0 +1,23 @@
+{
+  "name": "Slot Game",
+  "short_name": "SlotGame",
+  "description": "Mobile & PC Online Slot Game",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#120502",
+  "theme_color": "#3b1006",
+  "icons": [
+    {
+      "src": "/next.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/vercel.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml"
+    }
+  ]
+}

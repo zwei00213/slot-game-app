@@ -1,33 +1,30 @@
-import './globals.css'
-import { LanguageProvider } from '@/lib/i18n'
+import type { Metadata, Viewport } from 'next';
+import './globals.css';
 
-export const metadata = {
-  title: {
-    default: 'Amazon',
-    template: '%s | Amazon',
-  },
-  description: 'Global Product Wholesale Platform',
-  icons: {
-    icon: 'https://www.amazon.com/favicon.ico',
-    shortcut: 'https://www.amazon.com/favicon.ico',
-    apple: 'https://www.amazon.com/favicon.ico',
-  },
-}
+export const metadata: Metadata = {
+  title: 'GIVEAWAY GIVEAWAY - FISH SHOOTING GAMES',
+  description: 'Slot & Fish Shooting Game Portal',
+  manifest: '/manifest.json',
+};
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+};
 
 export default function RootLayout({
   children,
 }: {
-  children: React.ReactNode
+  children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
-      <head>
-        {/* Browser တိုင်းတွင် လိုဂိုနှင့် Title ကို အချိန်မီဆွဲယူဖော်ပြရန် */}
-        <link rel="icon" href="https://www.amazon.com/favicon.ico" sizes="any" />
-      </head>
-      <body>
-        <LanguageProvider>{children}</LanguageProvider>
+    <html lang="my" suppressHydrationWarning>
+      <body
+        className="antialiased bg-[#062838] text-white min-h-screen overflow-x-hidden"
+        suppressHydrationWarning
+      >
+        {children}
       </body>
     </html>
-  )
+  );
 }
