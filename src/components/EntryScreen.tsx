@@ -335,15 +335,15 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
         </button>
       </div>
 
-      {/* Choice Mode: ဘယ်ညာအလယ်တည့်တည့် ခလုတ်နှစ်ခု */}
+      {/* Choice Mode: ဒုတိယပုံအတိုင်း အရွယ်အစား၊ နေရာအတိအကျ */}
       {mode === 'choice' ? (
         <div
           style={{
             position: 'fixed',
-            top: '70%',
+            top: '78%',
             left: '50%',
             transform: 'translate(-50%, -50%)',
-            width: 'min(480px, calc(100vw - 170px))',
+            width: 'min(460px, 52vw)',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
@@ -360,39 +360,41 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
               setMode('password');
             })}
             style={{
+              position: 'relative',
               width: '100%',
-              minHeight: '54px',
-              padding: '8px 18px',
-              borderRadius: '8px',
-              border: '2px solid #ffd27d',
-              background: 'linear-gradient(180deg, #ff512f 0%, #c81d11 100%)',
-              boxShadow: '0 5px 0 #6e0c06, 0 10px 20px rgba(0, 0, 0, 0.5)',
-              color: '#fff7e6',
-              fontWeight: 900,
-              fontSize: '20px',
-              letterSpacing: '0.4px',
+              height: '52px',
+              padding: '0 18px 0 68px',
+              borderRadius: '6px',
+              border: '2px solid #f6b36b',
+              background: 'linear-gradient(180deg, #f35327 0%, #c63712 52%, #8b1e07 100%)',
+              boxShadow: '0 4px 0 #4d0d02, 0 8px 16px rgba(0, 0, 0, 0.55)',
+              color: '#fff6e8',
+              fontWeight: 700,
+              fontSize: '19px',
+              letterSpacing: '0.3px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '14px',
-              textAlign: 'center',
               cursor: 'pointer',
             }}
           >
             <span
               style={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: '56px',
+                borderRadius: '4px 0 0 4px',
+                borderRight: '2px solid #f6b36b',
+                background: 'linear-gradient(180deg, #f69d22 0%, #c76908 100%)',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                padding: '4px 7px',
-                borderRadius: '6px',
-                background: '#f59e0b',
-                border: '1px solid #fef08a',
-                color: '#3b1103',
-                flexShrink: 0,
+                color: '#fff4d6',
               }}
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M17 9h-1V7a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2Zm-7-2a2 2 0 1 1 4 0v2h-4V7Z" />
               </svg>
             </span>
@@ -405,16 +407,18 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
             onClick={createTapOnlyHandler(triggerQuickEnter)}
             style={{
               width: '62%',
-              minHeight: '42px',
-              padding: '6px 14px',
-              borderRadius: '7px',
-              border: '1.5px solid #f3a6a6',
-              background: 'linear-gradient(180deg, #b91c3c 0%, #730d24 100%)',
-              boxShadow: '0 4px 0 #420412, 0 8px 16px rgba(0, 0, 0, 0.45)',
-              color: '#ffe4e6',
-              fontWeight: 800,
+              height: '44px',
+              padding: '0 14px',
+              borderRadius: '6px',
+              border: '1.5px solid #e79d9d',
+              background: 'linear-gradient(180deg, #a61b39 0%, #730d24 55%, #4d0515 100%)',
+              boxShadow: '0 3px 0 #33020c, 0 6px 12px rgba(0, 0, 0, 0.5)',
+              color: '#ffe8ec',
+              fontWeight: 700,
               fontSize: '16px',
-              textAlign: 'center',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
               cursor: 'pointer',
             }}
           >
