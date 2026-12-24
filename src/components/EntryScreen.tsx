@@ -249,16 +249,18 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
         </button>
       </div>
 
-      {/* အောက်ခြေညာဘက်: Login / အမြန်ဝင်ပါ ခလုတ်များ */}
+      {/* အလယ်တည့်တည့်: Login / အမြန်ဝင်ပါ ခလုတ်များ */}
       <div
         style={{
           position: 'fixed',
-          right: 'max(28px, env(safe-area-inset-right))',
-          bottom: 'max(24px, env(safe-area-inset-bottom))',
-          width: 'min(360px, calc(100vw - 120px))',
+          top: '50%',
+          left: '50%',
+          transform: 'translate(-50%, -50%)',
+          width: 'min(360px, calc(100vw - 140px))',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
+          justifyContent: 'center',
           gap: '10px',
           zIndex: 10002,
         }}
@@ -288,6 +290,7 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '12px',
+                textAlign: 'center',
                 cursor: 'pointer',
               }}
             >
@@ -301,13 +304,14 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
                   background: '#f59e0b',
                   border: '1px solid #fef08a',
                   color: '#3b1103',
+                  flexShrink: 0,
                 }}
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M17 9h-1V7a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2Zm-7-2a2 2 0 1 1 4 0v2h-4V7Z" />
                 </svg>
               </span>
-              <span>စကားဝှက်ဖြင့် Login</span>
+              <span style={{ textAlign: 'center' }}>စကားဝှက်ဖြင့် Login</span>
             </button>
 
             <button
@@ -325,6 +329,7 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
                 color: '#ffe4e6',
                 fontWeight: 800,
                 fontSize: '15px',
+                textAlign: 'center',
                 cursor: 'pointer',
               }}
             >
@@ -361,6 +366,7 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
                 background: '#120502',
                 color: '#fff',
                 fontSize: '14px',
+                textAlign: 'center',
                 boxSizing: 'border-box',
               }}
             />
