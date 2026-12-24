@@ -616,7 +616,7 @@ export default function HomePage() {
           }}
           className="lobby-cards-scroll flex-1 min-h-0 flex items-center px-2.5 sm:px-4 py-1.5 overflow-x-auto overflow-y-hidden"
         >
-          <div className="flex items-end gap-2 sm:gap-2.5 mx-auto min-w-max h-full py-1 pr-2">
+          <div className="flex items-stretch gap-2 sm:gap-2.5 mx-auto min-w-max h-full py-1 pr-2">
             {GAME_CARDS_9.map((card) => {
               const isGold = card.frameColor === 'gold';
               const liveTopBonus =
@@ -633,26 +633,8 @@ export default function HomePage() {
                 <div
                   key={card.id}
                   style={{ scrollSnapAlign: 'start' }}
-                  className="flex flex-col items-center justify-end h-full shrink-0 w-[108px] sm:w-[126px] md:w-[144px]"
+                  className="flex flex-col items-stretch h-full shrink-0 w-[112px] sm:w-[132px] md:w-[152px]"
                 >
-                  {hasJackpot && (
-                    <div className="w-full flex flex-col items-center mb-1 pointer-events-none">
-                      <span className="text-[9px] sm:text-[10px] font-black tracking-wide text-amber-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] leading-none mb-0.5">
-                        JACKPOT TREE
-                      </span>
-                      <div className="w-[96%] py-[1px] px-1.5 rounded bg-gradient-to-b from-sky-900/95 to-slate-950/95 border border-amber-300/90 text-center leading-tight">
-                        <span className="text-[10px] sm:text-[11px] font-black text-white tabular-nums">
-                          {liveTopBonus}
-                        </span>
-                      </div>
-                      <div className="w-[88%] py-[1px] px-1.5 rounded bg-gradient-to-b from-cyan-900/95 to-slate-950/95 border border-amber-400/80 text-center leading-tight mt-[1px]">
-                        <span className="text-[9px] sm:text-[10px] font-extrabold text-amber-100 tabular-nums">
-                          {liveBottomBonus}
-                        </span>
-                      </div>
-                    </div>
-                  )}
-
                   <button
                     type="button"
                     aria-label={card.title}
@@ -661,9 +643,7 @@ export default function HomePage() {
                       touchAction: 'pan-x',
                       WebkitTapHighlightColor: 'rgba(255, 213, 107, 0.35)',
                     }}
-                    className={`relative w-full rounded-lg overflow-hidden shadow-[0_8px_18px_rgba(0,0,0,0.8)] active:scale-95 transition ${
-                      hasJackpot ? 'h-[72%]' : 'h-[94%]'
-                    } ${
+                    className={`relative w-full h-full rounded-lg overflow-hidden shadow-[0_8px_18px_rgba(0,0,0,0.8)] active:scale-95 transition ${
                       isGold
                         ? 'border-[3px] border-amber-400 bg-gradient-to-b from-sky-700 via-teal-800 to-amber-950'
                         : 'border-[3px] border-purple-400 bg-gradient-to-b from-indigo-900 via-purple-950 to-stone-950'
@@ -674,11 +654,29 @@ export default function HomePage() {
                         src={card.imageUrl}
                         alt={card.title}
                         draggable={false}
-                        className="w-full h-full object-cover pointer-events-none select-none"
+                        className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
                       />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center opacity-25 pointer-events-none">
+                      <div className="absolute inset-0 flex items-center justify-center opacity-25 pointer-events-none">
                         <span className="text-3xl">🎰</span>
+                      </div>
+                    )}
+
+                    {hasJackpot && (
+                      <div className="relative z-10 w-full flex flex-col items-center pt-1.5 px-1 pointer-events-none">
+                        <span className="text-[9px] sm:text-[10px] font-black tracking-wide text-amber-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] leading-none mb-0.5">
+                          JACKPOT TREE
+                        </span>
+                        <div className="w-[94%] py-[1px] px-1.5 rounded bg-gradient-to-b from-sky-900/95 to-slate-950/95 border border-amber-300/90 text-center leading-tight shadow">
+                          <span className="text-[10px] sm:text-[11px] font-black text-white tabular-nums">
+                            {liveTopBonus}
+                          </span>
+                        </div>
+                        <div className="w-[86%] py-[1px] px-1.5 rounded bg-gradient-to-b from-cyan-900/95 to-slate-950/95 border border-amber-400/80 text-center leading-tight mt-[2px] shadow">
+                          <span className="text-[9px] sm:text-[10px] font-extrabold text-amber-100 tabular-nums">
+                            {liveBottomBonus}
+                          </span>
+                        </div>
                       </div>
                     )}
                   </button>
