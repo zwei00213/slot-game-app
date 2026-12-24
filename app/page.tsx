@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import EntryScreen from '../src/components/EntryScreen';
+import Olympus1000Board from '../src/components/Olympus1000Board';
 
 const SlotGame = dynamic(
   () => import('../src/SlotGame').then((mod) => mod.SlotGame ?? mod.default),
@@ -239,9 +240,7 @@ export default function HomePage() {
   const [gems, setGems] = useState(1);
   const [copiedNotice, setCopiedNotice] = useState('');
   const [bonusTicks, setBonusTicks] = useState(0);
-  const [tapStatus, setTapStatus] = useState('STAGE: lobby');
-  const [card8SpinResult, setCard8SpinResult] = useState<string[]>(['🎰', '⭐', '💎']);
-  const [card8LastWin, setCard8LastWin] = useState(0);
+  const [, setTapStatus] = useState('STAGE: lobby');
 
   const swipeStartRef = useRef<{ x: number; y: number; isSwiping: boolean }>({
     x: 0,
@@ -431,7 +430,10 @@ export default function HomePage() {
       return;
     }
 
-    if ((stage === 'buffaloBoard' || stage === 'card8Board' || stage === 'otherGame') && selectedCard) {
+    if (
+      (stage === 'buffaloBoard' || stage === 'card8Board' || stage === 'otherGame') &&
+      selectedCard
+    ) {
       playBgmChannel(`game-${selectedCard.id}`, {
         bgmUrl: selectedCard.bgmUrl,
         stepMs: selectedCard.synthTheme.stepMs,
@@ -538,24 +540,6 @@ export default function HomePage() {
     setSelectedCard(card);
     setStage(nextStage);
   }, []);
-
-  const handleCard8Spin = useCallback(() => {
-    const bet = selectedCard8Room?.betAmount ?? 10;
-    const symbols = ['🎰', '⭐', '💎', '🔥', '👑'];
-    const next = [
-      symbols[Math.floor(Math.random() * symbols.length)],
-      symbols[Math.floor(Math.random() * symbols.length)],
-      symbols[Math.floor(Math.random() * symbols.length)],
-    ];
-    setCard8SpinResult(next);
-
-    const allMatch = next[0] === next[1] && next[1] === next[2];
-    const twoMatch = next[0] === next[1] || next[1] === next[2] || next[0] === next[2];
-    const win = allMatch ? bet * 5 : twoMatch ? bet * 2 : 0;
-
-    setCard8LastWin(win);
-    setCoins((prev) => Math.max(0, prev - Math.min(prev, bet) + win));
-  }, [selectedCard8Room]);
 
   const handleCopyWebsite = async () => {
     const urlToCopy =
@@ -897,7 +881,6 @@ export default function HomePage() {
               type="button"
               onClick={() => {
                 setSelectedCard8Room(room);
-                setCard8LastWin(0);
                 setStage('card8Board');
               }}
               style={{ touchAction: 'manipulation' }}
@@ -921,64 +904,15 @@ export default function HomePage() {
 
   if (stage === 'card8Board') {
     return (
-      <div
-        className="min-h-[100dvh] w-full text-white p-4 flex flex-col justify-between"
-        style={{
-          background:
-            'radial-gradient(circle at 50% 30%, #4c1269 0%, #220636 60%, #0d0216 100%)',
-        }}
-      >
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => setStage('card8Rooms')}
-            className="px-3 py-1.5 rounded-lg bg-stone-900 border border-purple-400/60 text-xs font-bold text-purple-200"
-          >
-            ← Rooms
-          </button>
-          <div className="text-sm font-black text-amber-300">
-            {selectedCard8Room?.name || 'GAME CARD 8'}
-          </div>
-          <div className="text-xs font-bold text-amber-200">🪙 {coins}</div>
-        </div>
-
-        <div className="max-w-lg w-full mx-auto my-auto rounded-2xl border-2 border-amber-400/80 bg-black/55 p-6 flex flex-col items-center gap-5 shadow-2xl">
-          <div className="flex items-center gap-4 text-xs font-bold text-purple-200">
-            <span>DENOM {selectedCard8Room?.denomCode || '1C'}</span>
-            <span>•</span>
-            <span className="text-emerald-300">
-              BET ${selectedCard8Room?.betAmount?.toLocaleString() || '10'}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-3 gap-3 w-full">
-            {card8SpinResult.map((symbol, idx) => (
-              <div
-                key={idx}
-                className="h-24 rounded-xl bg-gradient-to-b from-[#2b0d42] to-[#12041d] border-2 border-purple-400/70 flex items-center justify-center text-4xl shadow-inner"
-              >
-                {symbol}
-              </div>
-            ))}
-          </div>
-
-          <div className="text-sm font-black text-amber-200">
-            LAST WIN: 🪙 {card8LastWin}
-          </div>
-
-          <button
-            type="button"
-            onClick={handleCard8Spin}
-            className="w-full py-3 rounded-xl bg-gradient-to-b from-amber-300 via-amber-500 to-red-700 border-2 border-amber-100 text-base font-black text-white shadow-lg active:scale-95 transition"
-          >
-            SPIN
-          </button>
-        </div>
-
-        <div className="text-center text-[11px] text-purple-200/75">
-          Game Card 8 Room Engine — Ready for custom paytable & bonus rules
-        </div>
-      </div>
+      <Olympus1000Board
+        roomName={selectedCard8Room?.name || 'Card 8 Room 1'}
+        denomCode={selectedCard8Room?.denomCode || '1C'}
+        betAmount={selectedCard8Room?.betAmount || 50}
+        coins={coins}
+        onCoinsChange={setCoins}
+        onBackToRooms={() => setStage('card8Rooms')}
+        onBackToLobby={() => setStage('lobby')}
+      />
     );
   }
 
