@@ -26,6 +26,7 @@ type GameCardItem = {
   stepBottom?: number;
   frameColor: 'gold' | 'purple';
   isBuffaloGame?: boolean;
+  isCard8Game?: boolean;
   bgmUrl?: string;
   synthTheme: {
     baseFreq: number;
@@ -165,8 +166,10 @@ const GAME_CARDS_9: GameCardItem[] = [
   {
     id: 'card-8',
     title: 'GAME CARD 8',
-    imageUrl: '',
+    imageUrl:
+      'https://res.cloudinary.com/givz3ouw/image/upload/f_auto,q_auto/5866305245187608524',
     frameColor: 'purple',
+    isCard8Game: true,
     bgmUrl: '',
     synthTheme: {
       baseFreq: 1.0,
@@ -202,6 +205,18 @@ const BUFFALO_ROOMS_10 = Array.from({ length: 10 }, (_, idx) => {
   };
 });
 
+const CARD8_ROOMS_10 = Array.from({ length: 10 }, (_, idx) => {
+  const roomNo = idx + 1;
+  const denoms = ['1C', '5C', '10C', '20C', '50C'];
+  const bets = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+  return {
+    id: `card8-room-${roomNo}`,
+    name: `Card 8 Room ${roomNo}`,
+    denomCode: denoms[idx % denoms.length],
+    betAmount: bets[idx],
+  };
+});
+
 function getCurrentMonthKey(): string {
   const now = new Date();
   const year = now.getFullYear();
@@ -211,14 +226,22 @@ function getCurrentMonthKey(): string {
 
 export default function HomePage() {
   const [stage, setStage] = useState<
-    'entry' | 'lobby' | 'rooms' | 'buffaloBoard' | 'otherGame'
+    'entry' | 'lobby' | 'rooms' | 'card8Rooms' | 'buffaloBoard' | 'card8Board' | 'otherGame'
   >('entry');
   const [selectedCard, setSelectedCard] = useState<GameCardItem | null>(null);
+  const [selectedCard8Room, setSelectedCard8Room] = useState<{
+    id: string;
+    name: string;
+    denomCode: string;
+    betAmount: number;
+  } | null>(null);
   const [coins, setCoins] = useState(48);
   const [gems, setGems] = useState(1);
   const [copiedNotice, setCopiedNotice] = useState('');
   const [bonusTicks, setBonusTicks] = useState(0);
   const [tapStatus, setTapStatus] = useState('STAGE: lobby');
+  const [card8SpinResult, setCard8SpinResult] = useState<string[]>(['🎰', '⭐', '💎']);
+  const [card8LastWin, setCard8LastWin] = useState(0);
 
   const swipeStartRef = useRef<{ x: number; y: number; isSwiping: boolean }>({
     x: 0,
@@ -408,7 +431,7 @@ export default function HomePage() {
       return;
     }
 
-    if ((stage === 'buffaloBoard' || stage === 'otherGame') && selectedCard) {
+    if ((stage === 'buffaloBoard' || stage === 'card8Board' || stage === 'otherGame') && selectedCard) {
       playBgmChannel(`game-${selectedCard.id}`, {
         bgmUrl: selectedCard.bgmUrl,
         stepMs: selectedCard.synthTheme.stepMs,
@@ -507,10 +530,32 @@ export default function HomePage() {
       swipeStartRef.current.isSwiping = false;
       return;
     }
-    const nextStage = card.isBuffaloGame ? 'rooms' : 'otherGame';
+    const nextStage = card.isBuffaloGame
+      ? 'rooms'
+      : card.isCard8Game
+        ? 'card8Rooms'
+        : 'otherGame';
     setSelectedCard(card);
     setStage(nextStage);
   }, []);
+
+  const handleCard8Spin = useCallback(() => {
+    const bet = selectedCard8Room?.betAmount ?? 10;
+    const symbols = ['🎰', '⭐', '💎', '🔥', '👑'];
+    const next = [
+      symbols[Math.floor(Math.random() * symbols.length)],
+      symbols[Math.floor(Math.random() * symbols.length)],
+      symbols[Math.floor(Math.random() * symbols.length)],
+    ];
+    setCard8SpinResult(next);
+
+    const allMatch = next[0] === next[1] && next[1] === next[2];
+    const twoMatch = next[0] === next[1] || next[1] === next[2] || next[0] === next[2];
+    const win = allMatch ? bet * 5 : twoMatch ? bet * 2 : 0;
+
+    setCard8LastWin(win);
+    setCoins((prev) => Math.max(0, prev - Math.min(prev, bet) + win));
+  }, [selectedCard8Room]);
 
   const handleCopyWebsite = async () => {
     const urlToCopy =
@@ -817,6 +862,121 @@ export default function HomePage() {
               </span>
             </button>
           ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (stage === 'card8Rooms') {
+    return (
+      <div
+        className="min-h-[100dvh] w-full text-white p-4 flex flex-col justify-between"
+        style={{
+          background:
+            'radial-gradient(circle at 50% 25%, #3b1054 0%, #1c072b 60%, #0d0216 100%)',
+        }}
+      >
+        <div className="flex items-center justify-between mb-3">
+          <button
+            type="button"
+            onClick={() => setStage('lobby')}
+            className="px-3 py-1.5 rounded-lg bg-stone-900 border border-purple-400/60 text-xs font-bold text-purple-200"
+          >
+            ← Lobby
+          </button>
+          <div className="text-sm font-black text-amber-300">
+            GAME CARD 8 — 10 ROOMS
+          </div>
+          <div className="text-xs font-bold text-amber-200">🪙 {coins}</div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 max-w-5xl w-full mx-auto my-auto">
+          {CARD8_ROOMS_10.map((room) => (
+            <button
+              key={room.id}
+              type="button"
+              onClick={() => {
+                setSelectedCard8Room(room);
+                setCard8LastWin(0);
+                setStage('card8Board');
+              }}
+              style={{ touchAction: 'manipulation' }}
+              className="rounded-xl p-3 bg-gradient-to-b from-[#3b1556] to-[#140522] border border-purple-400/75 hover:border-amber-300 flex flex-col items-center justify-center gap-1 shadow transition active:scale-95"
+            >
+              <span className="text-xs font-black text-amber-200">
+                {room.name}
+              </span>
+              <span className="text-[10px] font-bold text-purple-300">
+                DENOM {room.denomCode}
+              </span>
+              <span className="text-[10px] font-semibold text-emerald-300">
+                BET ${room.betAmount.toLocaleString()}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (stage === 'card8Board') {
+    return (
+      <div
+        className="min-h-[100dvh] w-full text-white p-4 flex flex-col justify-between"
+        style={{
+          background:
+            'radial-gradient(circle at 50% 30%, #4c1269 0%, #220636 60%, #0d0216 100%)',
+        }}
+      >
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => setStage('card8Rooms')}
+            className="px-3 py-1.5 rounded-lg bg-stone-900 border border-purple-400/60 text-xs font-bold text-purple-200"
+          >
+            ← Rooms
+          </button>
+          <div className="text-sm font-black text-amber-300">
+            {selectedCard8Room?.name || 'GAME CARD 8'}
+          </div>
+          <div className="text-xs font-bold text-amber-200">🪙 {coins}</div>
+        </div>
+
+        <div className="max-w-lg w-full mx-auto my-auto rounded-2xl border-2 border-amber-400/80 bg-black/55 p-6 flex flex-col items-center gap-5 shadow-2xl">
+          <div className="flex items-center gap-4 text-xs font-bold text-purple-200">
+            <span>DENOM {selectedCard8Room?.denomCode || '1C'}</span>
+            <span>•</span>
+            <span className="text-emerald-300">
+              BET ${selectedCard8Room?.betAmount?.toLocaleString() || '10'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3 w-full">
+            {card8SpinResult.map((symbol, idx) => (
+              <div
+                key={idx}
+                className="h-24 rounded-xl bg-gradient-to-b from-[#2b0d42] to-[#12041d] border-2 border-purple-400/70 flex items-center justify-center text-4xl shadow-inner"
+              >
+                {symbol}
+              </div>
+            ))}
+          </div>
+
+          <div className="text-sm font-black text-amber-200">
+            LAST WIN: 🪙 {card8LastWin}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleCard8Spin}
+            className="w-full py-3 rounded-xl bg-gradient-to-b from-amber-300 via-amber-500 to-red-700 border-2 border-amber-100 text-base font-black text-white shadow-lg active:scale-95 transition"
+          >
+            SPIN
+          </button>
+        </div>
+
+        <div className="text-center text-[11px] text-purple-200/75">
+          Game Card 8 Room Engine — Ready for custom paytable & bonus rules
         </div>
       </div>
     );
