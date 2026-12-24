@@ -254,7 +254,7 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
         style={{
           position: 'fixed',
           top: '70%',
-          left: '50%',
+          left: '54%',
           transform: 'translate(-50%, -50%)',
           width: 'min(360px, calc(100vw - 140px))',
           display: 'flex',
