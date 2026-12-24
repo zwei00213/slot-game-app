@@ -663,7 +663,7 @@ export default function HomePage() {
                     )}
 
                     {hasJackpot && (
-                      <div className="relative z-10 w-full flex flex-col items-center pt-1.5 px-1 pointer-events-none">
+                      <div className="absolute inset-x-0 top-1 z-10 w-full flex flex-col items-center px-1 pointer-events-none">
                         <span className="text-[9px] sm:text-[10px] font-black tracking-wide text-amber-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] leading-none mb-0.5">
                           JACKPOT TREE
                         </span>
