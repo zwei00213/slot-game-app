@@ -210,7 +210,9 @@ function getCurrentMonthKey(): string {
 }
 
 export default function HomePage() {
-  const [stage, setStage] = useState<'entry' | 'lobby' | 'rooms' | 'buffaloBoard' | 'otherGame'>('lobby');
+  const [stage, setStage] = useState<
+    'entry' | 'lobby' | 'rooms' | 'buffaloBoard' | 'otherGame'
+  >('entry');
   const [selectedCard, setSelectedCard] = useState<GameCardItem | null>(null);
   const [coins, setCoins] = useState(48);
   const [gems, setGems] = useState(1);
@@ -367,13 +369,25 @@ export default function HomePage() {
 
   useEffect(() => {
     const traceAnyTouch = (ev: TouchEvent | PointerEvent) => {
-      const x = 'touches' in ev && ev.touches[0] ? ev.touches[0].clientX : (ev as PointerEvent).clientX;
-      const y = 'touches' in ev && ev.touches[0] ? ev.touches[0].clientY : (ev as PointerEvent).clientY;
+      const x =
+        'touches' in ev && ev.touches[0]
+          ? ev.touches[0].clientX
+          : (ev as PointerEvent).clientX;
+      const y =
+        'touches' in ev && ev.touches[0]
+          ? ev.touches[0].clientY
+          : (ev as PointerEvent).clientY;
       if (typeof x !== 'number' || typeof y !== 'number') return;
       const el = document.elementFromPoint(x, y) as HTMLElement | null;
       const btn = el?.closest('button') as HTMLButtonElement | null;
-      const label = btn?.getAttribute('aria-label') || btn?.textContent?.trim() || el?.tagName || 'NONE';
-      setTapStatus(`HIT(${Math.round(x)},${Math.round(y)}): ${el?.tagName || '?'}/${label.slice(0, 18)}`);
+      const label =
+        btn?.getAttribute('aria-label') ||
+        btn?.textContent?.trim() ||
+        el?.tagName ||
+        'NONE';
+      setTapStatus(
+        `HIT(${Math.round(x)},${Math.round(y)}): ${el?.tagName || '?'}/${label.slice(0, 18)}`
+      );
     };
 
     window.addEventListener('touchstart', traceAnyTouch, { passive: true });
@@ -476,6 +490,15 @@ export default function HomePage() {
   }, []);
 
   const goToLobby = useCallback(() => {
+    setTapStatus('STAGE: lobby');
+    setStage('lobby');
+  }, []);
+
+  const handlePasswordLogin = useCallback((password: string) => {
+    if (!password.trim()) {
+      throw new Error('စကားဝှက် မမှန်ပါ။');
+    }
+    setTapStatus('STAGE: lobby');
     setStage('lobby');
   }, []);
 
@@ -496,7 +519,7 @@ export default function HomePage() {
 
   const handleCopyWebsite = async () => {
     const urlToCopy =
-      typeof window !== 'undefined' ? window.location.origin : 'https://739slots.com';
+      typeof window !== 'undefined' ? window.location.origin : 'https://slotluckymoney.com';
     try {
       await navigator.clipboard.writeText(urlToCopy);
     } catch {
@@ -784,9 +807,7 @@ export default function HomePage() {
           <div className="text-sm font-black text-amber-300">
             AFRICAN BUFFALO — 10 ROOMS
           </div>
-          <div className="text-xs font-bold text-amber-200">
-            🪙 {coins}
-          </div>
+          <div className="text-xs font-bold text-amber-200">🪙 {coins}</div>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 max-w-5xl w-full mx-auto my-auto">
@@ -840,6 +861,7 @@ export default function HomePage() {
 
   return (
     <EntryScreen
+      onPasswordLogin={handlePasswordLogin}
       onQuickEnter={goToLobby}
       onQuickLogin={goToLobby}
       onLoginSuccess={goToLobby}
