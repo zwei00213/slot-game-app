@@ -249,11 +249,11 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
         </button>
       </div>
 
-      {/* အလယ်တည့်တည့်: Login / အမြန်ဝင်ပါ ခလုတ်များ */}
+      {/* ဘယ်ညာအလယ် + GIVEAWAY အောက်ပိုင်း: Login / အမြန်ဝင်ပါ ခလုတ်များ */}
       <div
         style={{
           position: 'fixed',
-          top: '50%',
+          top: '70%',
           left: '50%',
           transform: 'translate(-50%, -50%)',
           width: 'min(360px, calc(100vw - 140px))',
@@ -261,7 +261,7 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: '10px',
+          gap: '8px',
           zIndex: 10002,
         }}
       >
@@ -276,20 +276,20 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
               })}
               style={{
                 width: '100%',
-                minHeight: '54px',
-                padding: '10px 18px',
+                minHeight: '48px',
+                padding: '8px 16px',
                 borderRadius: '8px',
                 border: '2px solid #ffd27d',
                 background: 'linear-gradient(180deg, #ff512f 0%, #c81d11 100%)',
                 boxShadow: '0 5px 0 #6e0c06, 0 10px 20px rgba(0, 0, 0, 0.5)',
                 color: '#fff7e6',
                 fontWeight: 900,
-                fontSize: '18px',
+                fontSize: '17px',
                 letterSpacing: '0.4px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '12px',
+                gap: '10px',
                 textAlign: 'center',
                 cursor: 'pointer',
               }}
@@ -299,7 +299,7 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  padding: '4px 6px',
+                  padding: '3px 6px',
                   borderRadius: '5px',
                   background: '#f59e0b',
                   border: '1px solid #fef08a',
@@ -307,7 +307,7 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
                   flexShrink: 0,
                 }}
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M17 9h-1V7a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2Zm-7-2a2 2 0 1 1 4 0v2h-4V7Z" />
                 </svg>
               </span>
@@ -320,15 +320,15 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
               onClick={createTapOnlyHandler(triggerQuickEnter)}
               style={{
                 width: '78%',
-                minHeight: '44px',
-                padding: '8px 14px',
+                minHeight: '40px',
+                padding: '6px 14px',
                 borderRadius: '7px',
                 border: '1.5px solid #f3a6a6',
                 background: 'linear-gradient(180deg, #b91c3c 0%, #730d24 100%)',
                 boxShadow: '0 4px 0 #420412, 0 8px 16px rgba(0, 0, 0, 0.45)',
                 color: '#ffe4e6',
                 fontWeight: 800,
-                fontSize: '15px',
+                fontSize: '14px',
                 textAlign: 'center',
                 cursor: 'pointer',
               }}
