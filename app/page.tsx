@@ -502,11 +502,6 @@ export default function HomePage() {
     setStage('lobby');
   }, []);
 
-  const openBuffaloRoomsNow = useCallback(() => {
-    setSelectedCard(GAME_CARDS_9[1]);
-    setStage('rooms');
-  }, []);
-
   const handleSelectCard = useCallback((card: GameCardItem) => {
     if (isSwipeBlockedRef.current || swipeStartRef.current.isSwiping) {
       swipeStartRef.current.isSwiping = false;
@@ -519,7 +514,7 @@ export default function HomePage() {
 
   const handleCopyWebsite = async () => {
     const urlToCopy =
-      typeof window !== 'undefined' ? window.location.origin : 'https://slotluckymoney.com';
+      typeof window !== 'undefined' ? window.location.origin : 'https://739slots.com';
     try {
       await navigator.clipboard.writeText(urlToCopy);
     } catch {
@@ -532,33 +527,23 @@ export default function HomePage() {
   if (stage === 'lobby') {
     return (
       <div
-        className="relative min-h-[100dvh] w-full overflow-hidden flex flex-col justify-between select-none text-white"
+        className="relative h-[100dvh] w-full overflow-hidden flex flex-col justify-between select-none text-white"
         style={{
           background:
-            'radial-gradient(circle at 50% 35%, #5c1118 0%, #2d060b 55%, #160205 100%)',
+            'radial-gradient(circle at 50% 45%, #7c141c 0%, #3d080e 58%, #1a0205 100%)',
         }}
       >
-        <div
-          style={{ position: 'relative', zIndex: 9999 }}
-          className="bg-black/95 border-b border-amber-400/60 px-3 py-1.5 text-[11px] font-mono text-amber-200 flex items-center justify-between shrink-0"
-        >
-          <span>{tapStatus}</span>
-          <button
-            type="button"
-            onClick={openBuffaloRoomsNow}
-            style={{ touchAction: 'manipulation', position: 'relative', zIndex: 10000 }}
-            className="px-3 py-1 rounded bg-emerald-600 text-white font-bold text-[11px]"
-          >
-            OPEN ROOMS
-          </button>
-        </div>
+        <style>{`
+          .lobby-cards-scroll::-webkit-scrollbar { display: none; }
+          .lobby-cards-scroll { -ms-overflow-style: none; scrollbar-width: none; }
+        `}</style>
 
-        <header className="min-h-[48px] py-1 px-2 sm:px-4 flex items-center justify-between gap-2 bg-gradient-to-b from-[#3b0b12] to-[#1e0408] border-b border-amber-500/50 z-20 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
+        <header className="h-[46px] px-2 sm:px-4 flex items-center justify-between gap-2 bg-gradient-to-b from-[#2f080d] via-[#4a0b12] to-[#230509] border-b border-amber-400/50 z-20 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             <button
               type="button"
               onClick={() => setStage('entry')}
-              className="w-9 h-9 rounded-full bg-gradient-to-b from-amber-400 to-amber-700 border-2 border-amber-200 flex items-center justify-center shadow text-xs font-black text-stone-950 shrink-0"
+              className="w-8 h-8 rounded-full bg-gradient-to-b from-cyan-400 to-teal-700 border-2 border-amber-200 flex items-center justify-center shadow text-xs font-black text-white shrink-0"
               title="Back to Entry"
             >
               🦅
@@ -568,9 +553,9 @@ export default function HomePage() {
               VIP 1
             </span>
 
-            <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/65 border border-amber-500/60 min-w-[78px]">
+            <div className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black/65 border border-amber-400/60 min-w-[74px]">
               <span className="text-xs">🪙</span>
-              <span className="text-xs sm:text-sm font-black text-amber-200">
+              <span className="text-xs sm:text-sm font-black text-amber-200 tabular-nums">
                 {coins}
               </span>
             </div>
@@ -580,7 +565,7 @@ export default function HomePage() {
             <button
               type="button"
               onClick={() => setCoins((c) => c + 100)}
-              className="px-3 sm:px-5 py-1 rounded-full bg-gradient-to-b from-lime-400 via-green-600 to-emerald-800 border-2 border-lime-200 text-xs sm:text-sm font-black text-white shadow active:scale-95 transition"
+              className="px-4 sm:px-6 py-0.5 rounded-full bg-gradient-to-b from-lime-400 via-green-600 to-emerald-800 border-2 border-lime-200 text-xs sm:text-sm font-black text-white shadow active:scale-95 transition"
             >
               ဖြည့် ပါ
             </button>
@@ -588,16 +573,16 @@ export default function HomePage() {
             <button
               type="button"
               onClick={handleCopyWebsite}
-              className="px-2.5 sm:px-4 py-1 rounded-full bg-gradient-to-b from-fuchsia-500 via-purple-700 to-indigo-900 border-2 border-fuchsia-200 text-[11px] sm:text-xs font-black text-white shadow active:scale-95 transition whitespace-nowrap"
+              className="px-3 sm:px-5 py-0.5 rounded-full bg-gradient-to-b from-fuchsia-500 via-purple-700 to-indigo-900 border-2 border-fuchsia-200 text-[11px] sm:text-xs font-black text-white shadow active:scale-95 transition whitespace-nowrap"
             >
               တရားဝင်ဝပ်ဆိုဒ်ကိုကူးပါ
             </button>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black/65 border border-amber-500/60">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black/65 border border-amber-400/60">
               <span className="text-xs">🟨</span>
-              <span className="text-xs sm:text-sm font-black text-amber-200">
+              <span className="text-xs sm:text-sm font-black text-amber-200 tabular-nums">
                 {gems}
               </span>
             </div>
@@ -629,9 +614,9 @@ export default function HomePage() {
             WebkitOverflowScrolling: 'touch',
             scrollSnapType: 'x proximity',
           }}
-          className="flex-1 min-h-0 flex items-center px-4 sm:px-6 py-2 overflow-x-auto overflow-y-hidden"
+          className="lobby-cards-scroll flex-1 min-h-0 flex items-center px-2.5 sm:px-4 py-1.5 overflow-x-auto overflow-y-hidden"
         >
-          <div className="flex items-stretch gap-3.5 sm:gap-4 mx-auto min-w-max py-1 pr-2">
+          <div className="flex items-end gap-2 sm:gap-2.5 mx-auto min-w-max h-full py-1 pr-2">
             {GAME_CARDS_9.map((card) => {
               const isGold = card.frameColor === 'gold';
               const liveTopBonus =
@@ -642,13 +627,32 @@ export default function HomePage() {
                 card.baseBonusBottom !== undefined
                   ? card.baseBonusBottom + bonusTicks * (card.stepBottom ?? 6)
                   : undefined;
+              const hasJackpot = liveTopBonus !== undefined && liveBottomBonus !== undefined;
 
               return (
                 <div
                   key={card.id}
                   style={{ scrollSnapAlign: 'start' }}
-                  className="flex flex-col items-stretch w-36 sm:w-44 md:w-48 h-[56vh] max-h-[320px] min-h-[190px] shrink-0"
+                  className="flex flex-col items-center justify-end h-full shrink-0 w-[108px] sm:w-[126px] md:w-[144px]"
                 >
+                  {hasJackpot && (
+                    <div className="w-full flex flex-col items-center mb-1 pointer-events-none">
+                      <span className="text-[9px] sm:text-[10px] font-black tracking-wide text-amber-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] leading-none mb-0.5">
+                        JACKPOT TREE
+                      </span>
+                      <div className="w-[96%] py-[1px] px-1.5 rounded bg-gradient-to-b from-sky-900/95 to-slate-950/95 border border-amber-300/90 text-center leading-tight">
+                        <span className="text-[10px] sm:text-[11px] font-black text-white tabular-nums">
+                          {liveTopBonus}
+                        </span>
+                      </div>
+                      <div className="w-[88%] py-[1px] px-1.5 rounded bg-gradient-to-b from-cyan-900/95 to-slate-950/95 border border-amber-400/80 text-center leading-tight mt-[1px]">
+                        <span className="text-[9px] sm:text-[10px] font-extrabold text-amber-100 tabular-nums">
+                          {liveBottomBonus}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
                   <button
                     type="button"
                     aria-label={card.title}
@@ -657,7 +661,9 @@ export default function HomePage() {
                       touchAction: 'pan-x',
                       WebkitTapHighlightColor: 'rgba(255, 213, 107, 0.35)',
                     }}
-                    className={`relative w-full h-full rounded-xl overflow-hidden shadow-[0_8px_20px_rgba(0,0,0,0.75)] active:scale-95 transition flex flex-col justify-start p-2 ${
+                    className={`relative w-full rounded-lg overflow-hidden shadow-[0_8px_18px_rgba(0,0,0,0.8)] active:scale-95 transition ${
+                      hasJackpot ? 'h-[72%]' : 'h-[94%]'
+                    } ${
                       isGold
                         ? 'border-[3px] border-amber-400 bg-gradient-to-b from-sky-700 via-teal-800 to-amber-950'
                         : 'border-[3px] border-purple-400 bg-gradient-to-b from-indigo-900 via-purple-950 to-stone-950'
@@ -668,30 +674,13 @@ export default function HomePage() {
                         src={card.imageUrl}
                         alt={card.title}
                         draggable={false}
-                        className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
+                        className="w-full h-full object-cover pointer-events-none select-none"
                       />
                     ) : (
-                      <div className="absolute inset-0 flex items-center justify-center opacity-25 pointer-events-none">
-                        <span className="text-4xl">🎰</span>
+                      <div className="w-full h-full flex items-center justify-center opacity-25 pointer-events-none">
+                        <span className="text-3xl">🎰</span>
                       </div>
                     )}
-
-                    <div className="relative z-10 w-full flex flex-col items-center gap-1 pt-0.5 pointer-events-none">
-                      {liveTopBonus !== undefined && (
-                        <div className="w-[94%] py-0.5 px-2 rounded-md bg-gradient-to-b from-sky-900/95 via-cyan-950/95 to-slate-950/95 border border-amber-300/90 shadow-md text-center">
-                          <span className="text-xs sm:text-sm font-black tracking-wider text-white tabular-nums drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)]">
-                            {liveTopBonus}
-                          </span>
-                        </div>
-                      )}
-                      {liveBottomBonus !== undefined && (
-                        <div className="w-[88%] py-0.5 px-2 rounded-md bg-gradient-to-b from-cyan-900/95 via-teal-950/95 to-slate-950/95 border border-amber-400/80 shadow-md text-center">
-                          <span className="text-[11px] sm:text-xs font-extrabold tracking-wider text-amber-100 tabular-nums drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)]">
-                            {liveBottomBonus}
-                          </span>
-                        </div>
-                      )}
-                    </div>
                   </button>
                 </div>
               );
@@ -699,7 +688,7 @@ export default function HomePage() {
           </div>
         </main>
 
-        <footer className="min-h-[56px] py-1 px-2 sm:px-4 flex items-center justify-between gap-1.5 bg-gradient-to-t from-[#160205] via-[#2b060b] to-transparent z-20 shrink-0">
+        <footer className="h-[50px] px-2 sm:px-4 flex items-center justify-between gap-1.5 bg-gradient-to-t from-[#160205] via-[#2b060b] to-transparent z-20 shrink-0">
           <div className="flex items-center gap-1.5 sm:gap-3 text-center">
             <button
               type="button"
@@ -707,7 +696,7 @@ export default function HomePage() {
               className="flex flex-col items-center justify-center px-1 active:scale-95"
             >
               <span className="text-base leading-none">✉️</span>
-              <span className="text-[9px] font-bold text-amber-200 leading-tight mt-0.5">
+              <span className="text-[9px] font-bold text-amber-200 leading-tight mt-0.5 whitespace-nowrap">
                 ၂၄ နာရီဝန်ဆောင်မှု
               </span>
             </button>
@@ -718,7 +707,7 @@ export default function HomePage() {
               className="flex flex-col items-center justify-center px-1 active:scale-95"
             >
               <span className="text-base leading-none">🏆</span>
-              <span className="text-[9px] font-bold text-amber-200 leading-tight mt-0.5">
+              <span className="text-[9px] font-bold text-amber-200 leading-tight mt-0.5 whitespace-nowrap">
                 ဘက်သေတ္တာ
               </span>
             </button>
@@ -736,7 +725,7 @@ export default function HomePage() {
               className="flex flex-col items-center justify-center active:scale-95"
             >
               <span className="text-base leading-none">💰</span>
-              <span className="text-[9px] font-bold text-amber-200 leading-tight mt-0.5">
+              <span className="text-[9px] font-bold text-amber-200 leading-tight mt-0.5 whitespace-nowrap">
                 ထုတ်ယူခြင်း
               </span>
             </button>
@@ -747,7 +736,7 @@ export default function HomePage() {
               className="flex flex-col items-center justify-center active:scale-95"
             >
               <span className="text-base leading-none">🐷</span>
-              <span className="text-[9px] font-bold text-amber-200 leading-tight mt-0.5">
+              <span className="text-[9px] font-bold text-amber-200 leading-tight mt-0.5 whitespace-nowrap">
                 အကောင့်ချည်နှောင်သည်
               </span>
             </button>
@@ -758,7 +747,7 @@ export default function HomePage() {
               className="flex flex-col items-center justify-center active:scale-95"
             >
               <span className="text-base leading-none">👑</span>
-              <span className="text-[9px] font-bold text-amber-200 leading-tight mt-0.5">
+              <span className="text-[9px] font-bold text-amber-200 leading-tight mt-0.5 whitespace-nowrap">
                 အကျိုးခံစားခွင့်
               </span>
             </button>
@@ -769,7 +758,7 @@ export default function HomePage() {
               className="flex flex-col items-center justify-center active:scale-95"
             >
               <span className="text-base leading-none">🎁</span>
-              <span className="text-[9px] font-bold text-amber-200 leading-tight mt-0.5">
+              <span className="text-[9px] font-bold text-amber-200 leading-tight mt-0.5 whitespace-nowrap">
                 လုပ်ဆောင်စဉ်တာဝန်
               </span>
             </button>
