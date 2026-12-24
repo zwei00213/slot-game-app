@@ -28,6 +28,20 @@ const COLS = 6;
 const ROWS = 5;
 const TOTAL_CELLS = COLS * ROWS;
 
+// နောက်မှ Cloudinary/PNG URL များ ထည့်ရန် map (ဗလာထားလျှင် emoji fallback ပြမည်)
+const SYMBOL_IMAGE_URLS: Record<SymbolId, string> = {
+  crown: '',
+  hourglass: '',
+  ring: '',
+  cup: '',
+  red: '',
+  purple: '',
+  yellow: '',
+  green: '',
+  blue: '',
+  scatter: '',
+};
+
 const PAYTABLE: Record<Exclude<SymbolId, 'scatter'>, [number, number, number]> = {
   crown: [200, 500, 1000],
   hourglass: [50, 200, 500],
@@ -124,6 +138,9 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
   const [anteBet, setAnteBet] = useState<boolean>(false);
   const [autoSpin, setAutoSpin] = useState<boolean>(false);
   const [isSpinning, setIsSpinning] = useState<boolean>(false);
+  const [spinningCols, setSpinningCols] = useState<boolean[]>(() => Array(COLS).fill(false));
+  const [dropCycle, setDropCycle] = useState<number>(0);
+  const [dropMode, setDropMode] = useState<'none' | 'spin' | 'tumble'>('none');
   const [lastWin, setLastWin] = useState<number>(0);
   const [tumbleStep, setTumbleStep] = useState<number>(0);
   const [freeSpinsLeft, setFreeSpinsLeft] = useState<number>(0);
@@ -150,6 +167,21 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
 
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+  const renderSymbolArtwork = (sym: SymbolId, sizeClass = 'text-xl sm:text-3xl') => {
+    const url = SYMBOL_IMAGE_URLS[sym];
+    if (url) {
+      return (
+        <img
+          src={url}
+          alt={SYMBOL_META[sym].label}
+          draggable={false}
+          className="w-[82%] h-[82%] object-contain pointer-events-none select-none drop-shadow"
+        />
+      );
+    }
+    return <span className={`${sizeClass} leading-none drop-shadow`}>{SYMBOL_META[sym].glyph}</span>;
+  };
+
   const runSpin = useCallback(async () => {
     if (isSpinning) return;
 
@@ -171,14 +203,55 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
     setWinningIndices(new Set());
     setTumbleStep(0);
     setLastWin(0);
-    setBannerText(inFreeSpins ? 'FREE SPINS TUMBLING...' : 'SPINNING...');
+    setDropMode('spin');
+    setSpinningCols(Array(COLS).fill(true));
+    setBannerText(inFreeSpins ? 'FREE SPINS CASCADING...' : 'CASCADING REELS...');
 
-    let currentGrid = Array.from({ length: TOTAL_CELLS }, () => randomSymbol(anteBet));
-    let currentMults = rollMultiplierMap(currentGrid, inFreeSpins);
-    setGrid(currentGrid);
-    setMultipliers(currentMults);
-    await sleep(320);
+    // Fast vertical reel shuffle while columns cascade
+    const shuffleTimer = setInterval(() => {
+      if (!isMountedRef.current) return;
+      setGrid((prev) => {
+        const next = [...prev];
+        for (let col = 0; col < COLS; col++) {
+          for (let row = 0; row < ROWS; row++) {
+            next[row * COLS + col] = randomSymbol(anteBet);
+          }
+        }
+        return next;
+      });
+    }, 85);
 
+    // Stop columns one by one from left to right (vertical cascade feel)
+    const targetGrid = Array.from({ length: TOTAL_CELLS }, () => randomSymbol(anteBet));
+    const targetMults = rollMultiplierMap(targetGrid, inFreeSpins);
+
+    for (let col = 0; col < COLS; col++) {
+      await sleep(140);
+      if (!isMountedRef.current) {
+        clearInterval(shuffleTimer);
+        return;
+      }
+      setSpinningCols((prev) => {
+        const copy = [...prev];
+        copy[col] = false;
+        return copy;
+      });
+      setGrid((prev) => {
+        const next = [...prev];
+        for (let row = 0; row < ROWS; row++) {
+          const idx = row * COLS + col;
+          next[idx] = targetGrid[idx];
+        }
+        return next;
+      });
+    }
+
+    clearInterval(shuffleTimer);
+    setDropCycle((c) => c + 1);
+    setMultipliers(targetMults);
+
+    let currentGrid = targetGrid;
+    let currentMults = targetMults;
     let sequenceBaseWin = 0;
     let sequenceMultSum = 0;
     let step = 0;
@@ -239,6 +312,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
       setBannerText(`TUMBLE #${step} WIN: ${Math.round(stepWin)}`);
       await sleep(520);
 
+      // Tumble: survivors fall & new symbols drop column-by-column from top
       const nextGrid = [...currentGrid];
       for (let col = 0; col < COLS; col++) {
         const colSurvivors: SymbolId[] = [];
@@ -259,9 +333,11 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
       currentGrid = nextGrid;
       currentMults = rollMultiplierMap(currentGrid, inFreeSpins);
       setWinningIndices(new Set());
+      setDropMode('tumble');
+      setDropCycle((c) => c + 1);
       setGrid(currentGrid);
       setMultipliers(currentMults);
-      await sleep(280);
+      await sleep(340);
     }
 
     let finalWin = Math.round(sequenceBaseWin);
@@ -285,6 +361,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
       setFreeSpinsLeft((f) => f + scatterRetrigger);
     }
 
+    setSpinningCols(Array(COLS).fill(false));
     setIsSpinning(false);
   }, [isSpinning, freeSpinsLeft, effectiveBet, coins, onCoinsChange, anteBet, totalFreeMultiplier]);
 
@@ -306,6 +383,33 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           'linear-gradient(180deg, #5b8df6 0%, #98b7f5 35%, #e8cfa0 72%, #8a5624 100%)',
       }}
     >
+      <style>{`
+        @keyframes olympusColDrop {
+          0% { transform: translateY(-135%) scale(0.96); opacity: 0.25; }
+          72% { transform: translateY(7%) scale(1.02); opacity: 1; }
+          100% { transform: translateY(0%) scale(1); opacity: 1; }
+        }
+        @keyframes olympusTumbleDrop {
+          0% { transform: translateY(-85%); opacity: 0.45; }
+          75% { transform: translateY(5%); opacity: 1; }
+          100% { transform: translateY(0%); opacity: 1; }
+        }
+        @keyframes olympusReelBlur {
+          0% { transform: translateY(-14%); }
+          50% { transform: translateY(14%); }
+          100% { transform: translateY(-14%); }
+        }
+        .olympus-col-drop {
+          animation: olympusColDrop 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .olympus-tumble-drop {
+          animation: olympusTumbleDrop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .olympus-reel-blur {
+          animation: olympusReelBlur 0.14s linear infinite;
+        }
+      `}</style>
+
       <header className="h-[48px] px-2 sm:px-4 flex items-center justify-between bg-gradient-to-b from-[#3c085c] via-[#6e128a] to-[#2e0547] border-b-2 border-amber-400 shrink-0">
         <div className="flex items-center gap-2">
           <button
@@ -384,29 +488,55 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             {bannerText} {tumbleStep > 0 ? `• STEP ${tumbleStep}` : ''}
           </div>
 
-          <div className="flex-1 min-h-0 rounded-b-xl border-[3px] border-amber-400 bg-gradient-to-b from-[#3b0954] via-[#260538] to-[#150221] p-1.5 sm:p-2 shadow-2xl grid grid-cols-6 grid-rows-5 gap-1">
-            {grid.map((sym, idx) => {
-              const meta = SYMBOL_META[sym];
-              const mult = multipliers[idx];
-              const isWin = winningIndices.has(idx);
+          {/* 6 Vertical Columns (each column drops one by one) */}
+          <div className="flex-1 min-h-0 rounded-b-xl border-[3px] border-amber-400 bg-gradient-to-b from-[#3b0954] via-[#260538] to-[#150221] p-1.5 sm:p-2 shadow-2xl grid grid-cols-6 gap-1 overflow-hidden">
+            {Array.from({ length: COLS }, (_, col) => {
+              const isColSpinning = spinningCols[col];
+              const animClass = isColSpinning
+                ? 'olympus-reel-blur'
+                : dropMode === 'tumble'
+                  ? 'olympus-tumble-drop'
+                  : dropMode === 'spin'
+                    ? 'olympus-col-drop'
+                    : '';
 
               return (
                 <div
-                  key={idx}
-                  className={`relative rounded-md bg-gradient-to-b ${meta.bg} border ${
-                    isWin
-                      ? 'border-yellow-200 ring-2 ring-amber-300 scale-[1.03]'
-                      : `${meta.ring}/50`
-                  } flex items-center justify-center transition-transform`}
+                  key={`${col}-${dropCycle}-${isColSpinning ? 'spin' : 'stop'}`}
+                  style={{
+                    animationDelay: isColSpinning
+                      ? `${col * 20}ms`
+                      : dropMode === 'tumble'
+                        ? `${col * 45}ms`
+                        : `${col * 70}ms`,
+                  }}
+                  className={`grid grid-rows-5 gap-1 h-full ${animClass}`}
                 >
-                  <span className="text-xl sm:text-3xl leading-none drop-shadow">
-                    {meta.glyph}
-                  </span>
-                  {mult && (
-                    <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-black/85 border border-amber-300 text-[9px] sm:text-[10px] font-black text-amber-300 leading-tight">
-                      {mult}x
-                    </span>
-                  )}
+                  {Array.from({ length: ROWS }, (_, row) => {
+                    const idx = row * COLS + col;
+                    const sym = grid[idx];
+                    const meta = SYMBOL_META[sym];
+                    const mult = multipliers[idx];
+                    const isWin = winningIndices.has(idx);
+
+                    return (
+                      <div
+                        key={idx}
+                        className={`relative rounded-md bg-gradient-to-b ${meta.bg} border ${
+                          isWin
+                            ? 'border-yellow-200 ring-2 ring-amber-300 scale-[1.03]'
+                            : `${meta.ring}/50`
+                        } flex items-center justify-center transition-transform`}
+                      >
+                        {renderSymbolArtwork(sym)}
+                        {mult && (
+                          <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-black/85 border border-amber-300 text-[9px] sm:text-[10px] font-black text-amber-300 leading-tight">
+                            {mult}x
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               );
             })}
@@ -512,7 +642,9 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                       key={sym}
                       className="rounded-lg bg-white/5 border border-white/15 p-2 flex items-center gap-2"
                     >
-                      <span className="text-2xl">{SYMBOL_META[sym].glyph}</span>
+                      <div className="w-9 h-9 flex items-center justify-center shrink-0">
+                        {renderSymbolArtwork(sym, 'text-2xl')}
+                      </div>
                       <div className="leading-tight">
                         <div className="font-bold text-amber-200">{SYMBOL_META[sym].label}</div>
                         <div className="text-[10px] text-slate-200">12–30: {p12}</div>
