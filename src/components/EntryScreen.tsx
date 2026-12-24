@@ -7,7 +7,7 @@ interface EntryScreenProps {
   viberUrl?: string;
   versionLabel?: string;
   onExit?: () => void | Promise<void>;
-  onPasswordLogin?: (password: string) => void | Promise<void>;
+  onPasswordLogin?: (password: string, username?: string) => void | Promise<void>;
   onQuickLogin?: () => void | Promise<void>;
   onQuickEnter?: () => void | Promise<void>;
   onLoginSuccess?: (method?: 'password' | 'quick', password?: string) => void | Promise<void>;
@@ -21,7 +21,7 @@ const DEFAULT_VIBER_URL = 'https://invite.viber.com/';
 export const EntryScreen: React.FC<EntryScreenProps> = ({
   backgroundUrl = DEFAULT_BG_URL,
   viberUrl = DEFAULT_VIBER_URL,
-  versionLabel = 'v1.0.101',
+  versionLabel = 'v1.0.102',
   onExit,
   onPasswordLogin,
   onQuickLogin,
@@ -30,7 +30,9 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
   onSuccess,
 }) => {
   const [mode, setMode] = useState<'choice' | 'password'>('choice');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberPassword, setRememberPassword] = useState(true);
   const [statusMessage, setStatusMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -40,6 +42,21 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
     moved: false,
   });
   const suppressNextClickRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const saved = window.localStorage.getItem('slot_entry_saved_creds');
+      if (saved) {
+        const parsed = JSON.parse(saved) as { username?: string; password?: string };
+        if (parsed.username) setUsername(parsed.username);
+        if (parsed.password) setPassword(parsed.password);
+        setRememberPassword(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   const handleSwipeStart = useCallback((e: React.PointerEvent | React.TouchEvent) => {
     const pt = 'touches' in e ? e.touches[0] : e;
@@ -114,22 +131,39 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
     }
   };
 
-  const handleSubmitPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmitPassword = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (isSubmitting) return;
-    const trimmed = password.trim();
-    if (!trimmed) {
-      setStatusMessage('ကျေးဇူးပြု၍ စကားဝှက် ရိုက်ထည့်ပါ။');
+
+    const trimmedUser = username.trim();
+    const trimmedPass = password.trim();
+    if (!trimmedPass) {
+      setStatusMessage('ကျေးဇူးပြု၍ အကောင့်စကားဝှက် ရိုက်ထည့်ပါ။');
       return;
     }
 
+    if (typeof window !== 'undefined') {
+      try {
+        if (rememberPassword) {
+          window.localStorage.setItem(
+            'slot_entry_saved_creds',
+            JSON.stringify({ username: trimmedUser, password: trimmedPass })
+          );
+        } else {
+          window.localStorage.removeItem('slot_entry_saved_creds');
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+
     setIsSubmitting(true);
-    setStatusMessage('စကားဝှက်ဖြင့် ဝင်နေပါသည်...');
+    setStatusMessage('ဂိမ်းထဲသို့ ဝင်နေပါသည်...');
 
     try {
-      if (onPasswordLogin) await onPasswordLogin(trimmed);
-      if (onLoginSuccess) await onLoginSuccess('password', trimmed);
-      if (onSuccess) await onSuccess('password', trimmed);
+      if (onPasswordLogin) await onPasswordLogin(trimmedPass, trimmedUser);
+      if (onLoginSuccess) await onLoginSuccess('password', trimmedPass);
+      if (onSuccess) await onSuccess('password', trimmedPass);
     } catch (err) {
       setStatusMessage('Error: ' + String(err));
       setIsSubmitting(false);
@@ -189,8 +223,8 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
           disabled={isSubmitting}
           onClick={createTapOnlyHandler(handleExitClick)}
           style={{
-            width: '54px',
-            height: '54px',
+            width: '56px',
+            height: '56px',
             borderRadius: '14px',
             border: '2.5px solid #ffd1f0',
             background: 'linear-gradient(180deg, #ff4dc4 0%, #c80e85 100%)',
@@ -223,8 +257,8 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
           aria-label="Viber"
           onClick={createTapOnlyHandler(handleViberClick)}
           style={{
-            width: '54px',
-            height: '54px',
+            width: '56px',
+            height: '56px',
             borderRadius: '14px',
             border: '2.5px solid #e9d5ff',
             background: 'linear-gradient(180deg, #8b5cf6 0%, #5b21b6 100%)',
@@ -249,184 +283,447 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
         </button>
       </div>
 
-      {/* ဘယ်ညာအလယ် + GIVEAWAY အောက်ပိုင်း: Login / အမြန်ဝင်ပါ ခလုတ်များ */}
-      <div
-        style={{
-          position: 'fixed',
-          top: '70%',
-          left: '54%',
-          transform: 'translate(-50%, -50%)',
-          width: 'min(360px, calc(100vw - 140px))',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '8px',
-          zIndex: 10002,
-        }}
-      >
-        {mode === 'choice' ? (
-          <>
-            <button
-              type="button"
-              disabled={isSubmitting}
-              onClick={createTapOnlyHandler(() => {
-                setStatusMessage('');
-                setMode('password');
-              })}
+      {/* Choice Mode: ပထမပုံအတိုင်း ဘယ်ညာအလယ်တည့်တည့် ခလုတ်နှစ်ခု */}
+      {mode === 'choice' ? (
+        <div
+          style={{
+            position: 'fixed',
+            top: '70%',
+            left: '50%',
+            transform: 'translate(-50%, -50%)',
+            width: 'min(480px, calc(100vw - 170px))',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px',
+            zIndex: 10002,
+          }}
+        >
+          <button
+            type="button"
+            disabled={isSubmitting}
+            onClick={createTapOnlyHandler(() => {
+              setStatusMessage('');
+              setMode('password');
+            })}
+            style={{
+              width: '100%',
+              minHeight: '54px',
+              padding: '8px 18px',
+              borderRadius: '8px',
+              border: '2px solid #ffd27d',
+              background: 'linear-gradient(180deg, #ff512f 0%, #c81d11 100%)',
+              boxShadow: '0 5px 0 #6e0c06, 0 10px 20px rgba(0, 0, 0, 0.5)',
+              color: '#fff7e6',
+              fontWeight: 900,
+              fontSize: '20px',
+              letterSpacing: '0.4px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '14px',
+              textAlign: 'center',
+              cursor: 'pointer',
+            }}
+          >
+            <span
               style={{
-                width: '100%',
-                minHeight: '48px',
-                padding: '8px 16px',
-                borderRadius: '8px',
-                border: '2px solid #ffd27d',
-                background: 'linear-gradient(180deg, #ff512f 0%, #c81d11 100%)',
-                boxShadow: '0 5px 0 #6e0c06, 0 10px 20px rgba(0, 0, 0, 0.5)',
-                color: '#fff7e6',
-                fontWeight: 900,
-                fontSize: '17px',
-                letterSpacing: '0.4px',
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '10px',
-                textAlign: 'center',
-                cursor: 'pointer',
+                padding: '4px 7px',
+                borderRadius: '6px',
+                background: '#f59e0b',
+                border: '1px solid #fef08a',
+                color: '#3b1103',
+                flexShrink: 0,
               }}
             >
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '3px 6px',
-                  borderRadius: '5px',
-                  background: '#f59e0b',
-                  border: '1px solid #fef08a',
-                  color: '#3b1103',
-                  flexShrink: 0,
-                }}
-              >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M17 9h-1V7a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2Zm-7-2a2 2 0 1 1 4 0v2h-4V7Z" />
-                </svg>
-              </span>
-              <span style={{ textAlign: 'center' }}>စကားဝှက်ဖြင့် Login</span>
-            </button>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M17 9h-1V7a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2Zm-7-2a2 2 0 1 1 4 0v2h-4V7Z" />
+              </svg>
+            </span>
+            <span>စကားဝှက်ဖြင့် Login</span>
+          </button>
 
-            <button
-              type="button"
-              disabled={isSubmitting}
-              onClick={createTapOnlyHandler(triggerQuickEnter)}
+          <button
+            type="button"
+            disabled={isSubmitting}
+            onClick={createTapOnlyHandler(triggerQuickEnter)}
+            style={{
+              width: '62%',
+              minHeight: '42px',
+              padding: '6px 14px',
+              borderRadius: '7px',
+              border: '1.5px solid #f3a6a6',
+              background: 'linear-gradient(180deg, #b91c3c 0%, #730d24 100%)',
+              boxShadow: '0 4px 0 #420412, 0 8px 16px rgba(0, 0, 0, 0.45)',
+              color: '#ffe4e6',
+              fontWeight: 800,
+              fontSize: '16px',
+              textAlign: 'center',
+              cursor: 'pointer',
+            }}
+          >
+            အမြန်ဝင်ပါ။
+          </button>
+
+          {statusMessage && (
+            <div
               style={{
-                width: '78%',
-                minHeight: '40px',
-                padding: '6px 14px',
-                borderRadius: '7px',
-                border: '1.5px solid #f3a6a6',
-                background: 'linear-gradient(180deg, #b91c3c 0%, #730d24 100%)',
-                boxShadow: '0 4px 0 #420412, 0 8px 16px rgba(0, 0, 0, 0.45)',
-                color: '#ffe4e6',
-                fontWeight: 800,
-                fontSize: '14px',
+                padding: '4px 10px',
+                borderRadius: '6px',
+                background: 'rgba(0, 0, 0, 0.75)',
+                color: '#86efac',
+                fontSize: '12px',
+                fontWeight: 700,
                 textAlign: 'center',
-                cursor: 'pointer',
               }}
             >
-              အမြန်ဝင်ပါ။
-            </button>
-          </>
-        ) : (
+              {statusMessage}
+            </div>
+          )}
+        </div>
+      ) : (
+        /* Password Mode: တတိယပုံအတိုင်း နန်းတော်ခေါင်မိုး ဝင်ရောက်သည် Modal */
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.35)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '12px',
+            zIndex: 10003,
+          }}
+        >
           <form
             onSubmit={handleSubmitPassword}
             style={{
-              width: '100%',
-              padding: '12px',
-              borderRadius: '10px',
-              background: 'rgba(20, 7, 4, 0.92)',
-              border: '1.5px solid #fbbf24',
-              boxShadow: '0 10px 24px rgba(0, 0, 0, 0.65)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '8px',
+              position: 'relative',
+              width: 'min(580px, calc(100vw - 130px))',
+              paddingTop: '42px',
+              pointerEvents: 'auto',
             }}
           >
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="စကားဝှက် ရိုက်ထည့်ပါ"
-              autoFocus
+            {/* အစိမ်း/ရွှေ ခေါင်မိုးအနားသတ် */}
+            <div
               style={{
-                width: '100%',
-                height: '42px',
-                padding: '0 12px',
-                borderRadius: '7px',
-                border: '1px solid #f59e0b',
-                background: '#120502',
-                color: '#fff',
-                fontSize: '14px',
-                textAlign: 'center',
-                boxSizing: 'border-box',
+                position: 'absolute',
+                top: '28px',
+                left: '-14px',
+                right: '-14px',
+                height: '18px',
+                borderRadius: '999px',
+                background: 'linear-gradient(180deg, #16a34a 0%, #065f46 100%)',
+                border: '2px solid #facc15',
+                boxShadow: '0 4px 10px rgba(0, 0, 0, 0.55)',
+                zIndex: 2,
               }}
             />
-            <div style={{ display: 'flex', gap: '8px' }}>
+
+            {/* ခေါင်းစဉ်: ဝင်ရောက်သည် */}
+            <div
+              style={{
+                position: 'absolute',
+                top: '-6px',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 3,
+                fontSize: '30px',
+                fontWeight: 900,
+                color: '#fde047',
+                textShadow:
+                  '0 3px 0 #7f1d1d, 0 0 14px rgba(0,0,0,0.9)',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              ဝင်ရောက်သည်
+            </div>
+
+            {/* အနီရောင် အပိတ် X ခလုတ် */}
+            <button
+              type="button"
+              aria-label="Close login modal"
+              disabled={isSubmitting}
+              onClick={createTapOnlyHandler(() => {
+                setMode('choice');
+                setStatusMessage('');
+              })}
+              style={{
+                position: 'absolute',
+                top: '6px',
+                right: '-18px',
+                width: '48px',
+                height: '48px',
+                borderRadius: '999px',
+                border: '3px solid #facc15',
+                background: 'radial-gradient(circle at 35% 30%, #ff5a36 0%, #b91c1c 100%)',
+                boxShadow: '0 5px 12px rgba(0, 0, 0, 0.65)',
+                color: '#fff',
+                fontSize: '24px',
+                fontWeight: 900,
+                lineHeight: 1,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                zIndex: 4,
+              }}
+            >
+              ×
+            </button>
+
+            {/* အတွင်းဘောင် */}
+            <div
+              style={{
+                position: 'relative',
+                background: 'linear-gradient(180deg, #991b1b 0%, #6b0f0f 100%)',
+                border: '3px solid #eab308',
+                borderRadius: '8px',
+                padding: '22px 20px 28px',
+                boxShadow: '0 14px 32px rgba(0, 0, 0, 0.8)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px',
+              }}
+            >
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '130px 1fr',
+                  alignItems: 'center',
+                  gap: '10px',
+                }}
+              >
+                <label
+                  style={{
+                    fontSize: '15px',
+                    fontWeight: 800,
+                    color: '#fef3c7',
+                    textAlign: 'left',
+                  }}
+                >
+                  အကောင့်နာမည်
+                </label>
+                <input
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="4 မှ 12 ဂဏန်းများ"
+                  style={{
+                    height: '40px',
+                    padding: '0 12px',
+                    borderRadius: '4px',
+                    border: '1.5px solid #b45309',
+                    background: '#3a0909',
+                    color: '#fff',
+                    fontSize: '14px',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '130px 1fr',
+                  alignItems: 'center',
+                  gap: '10px',
+                }}
+              >
+                <label
+                  style={{
+                    fontSize: '15px',
+                    fontWeight: 800,
+                    color: '#fef3c7',
+                    textAlign: 'left',
+                  }}
+                >
+                  အကောင့်စကားဝှက်
+                </label>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="8 မှ 16 ဂဏန်းများ"
+                  autoFocus
+                  style={{
+                    height: '40px',
+                    padding: '0 12px',
+                    borderRadius: '4px',
+                    border: '1.5px solid #b45309',
+                    background: '#3a0909',
+                    color: '#fff',
+                    fontSize: '14px',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+
+              {/* Checkbox & Forgot Password */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  marginTop: '4px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setRememberPassword((v) => !v)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    background: 'transparent',
+                    border: 'none',
+                    color: '#fef08a',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                >
+                  <span
+                    style={{
+                      width: '24px',
+                      height: '24px',
+                      borderRadius: '4px',
+                      border: '1.5px solid #e0f2fe',
+                      background: rememberPassword
+                        ? 'linear-gradient(180deg, #38bdf8 0%, #0284c7 100%)'
+                        : '#2b0a0a',
+                      color: '#fff',
+                      fontWeight: 900,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {rememberPassword ? '✓' : ''}
+                  </span>
+                  <span>စကားဝှက်ကိုမှတ်ထားပါ။</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStatusMessage('စကားဝှက်ပြန်ရရန် Viber ဝန်ဆောင်မှုကို ဆက်သွယ်ပါ။')
+                  }
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    background: 'transparent',
+                    border: 'none',
+                    color: '#fef08a',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                >
+                  <span
+                    style={{
+                      width: '24px',
+                      height: '24px',
+                      borderRadius: '4px',
+                      border: '1.5px solid #dcfce7',
+                      background: 'linear-gradient(180deg, #4ade80 0%, #15803d 100%)',
+                      color: '#fff',
+                      fontWeight: 900,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    ?
+                  </span>
+                  <span>စကားဝှက်မေ့နေသည်</span>
+                </button>
+              </div>
+
+              {statusMessage && (
+                <div
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '5px',
+                    background: 'rgba(0, 0, 0, 0.45)',
+                    color: '#86efac',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    textAlign: 'center',
+                  }}
+                >
+                  {statusMessage}
+                </div>
+              )}
+            </div>
+
+            {/* အောက်ခြေ ခလုတ်နှစ်ခု */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '22px',
+                marginTop: '-16px',
+                position: 'relative',
+                zIndex: 4,
+              }}
+            >
               <button
                 type="button"
                 disabled={isSubmitting}
-                onClick={createTapOnlyHandler(() => {
-                  setMode('choice');
-                  setStatusMessage('');
-                })}
+                onClick={createTapOnlyHandler(triggerQuickEnter)}
                 style={{
-                  flex: 1,
-                  height: '38px',
-                  borderRadius: '7px',
-                  border: '1px solid #d97706',
-                  background: '#3b1508',
-                  color: '#fde68a',
-                  fontWeight: 700,
+                  minWidth: '175px',
+                  height: '44px',
+                  padding: '0 16px',
+                  borderRadius: '999px',
+                  border: '2px solid #fef08a',
+                  background: 'linear-gradient(180deg, #fde047 0%, #ca8a04 100%)',
+                  boxShadow: '0 4px 10px rgba(0, 0, 0, 0.6)',
+                  color: '#7f1d1d',
+                  fontSize: '14px',
+                  fontWeight: 900,
                   cursor: 'pointer',
+                  whiteSpace: 'nowrap',
                 }}
               >
-                နောက်သို့
+                အကောင့်မှတ်ပုံတင်ပါ။
               </button>
+
               <button
                 type="submit"
                 disabled={isSubmitting}
                 style={{
-                  flex: 2,
-                  height: '38px',
-                  borderRadius: '7px',
-                  border: '1.5px solid #fde68a',
-                  background: 'linear-gradient(180deg, #ff512f 0%, #c81d11 100%)',
+                  minWidth: '175px',
+                  height: '44px',
+                  padding: '0 16px',
+                  borderRadius: '999px',
+                  border: '2px solid #bbf7d0',
+                  background: 'linear-gradient(180deg, #4ade80 0%, #15803d 100%)',
+                  boxShadow: '0 4px 10px rgba(0, 0, 0, 0.6)',
                   color: '#fff',
+                  fontSize: '15px',
                   fontWeight: 900,
                   cursor: 'pointer',
+                  whiteSpace: 'nowrap',
                 }}
               >
-                Login
+                ဂိမ်းထဲသို့ဝင်ပါ။
               </button>
             </div>
           </form>
-        )}
-
-        {statusMessage && (
-          <div
-            style={{
-              padding: '4px 10px',
-              borderRadius: '6px',
-              background: 'rgba(0, 0, 0, 0.72)',
-              color: '#86efac',
-              fontSize: '12px',
-              fontWeight: 700,
-              textAlign: 'center',
-            }}
-          >
-            {statusMessage}
-          </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* အောက်ခြေဘယ်ဘက်: Version label */}
       <div
@@ -434,7 +731,7 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
           position: 'fixed',
           left: 'max(18px, env(safe-area-inset-left))',
           bottom: 'max(12px, env(safe-area-inset-bottom))',
-          zIndex: 10002,
+          zIndex: 10004,
           fontSize: '13px',
           fontWeight: 800,
           color: '#f8fafc',
