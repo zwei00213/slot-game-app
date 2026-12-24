@@ -17,13 +17,10 @@ interface EntryScreenProps {
 
 const DEFAULT_BG_URL =
   'https://res.cloudinary.com/givz3ouw/image/upload/f_auto,q_auto/Gemini_Generated_Image';
-const DEFAULT_VIBER_URL = 'https://invite.viber.com/';
 
 export const EntryScreen: React.FC<EntryScreenProps> = ({
   backgroundUrl = DEFAULT_BG_URL,
-  viberUrl = DEFAULT_VIBER_URL,
   versionLabel = 'v1.0.102',
-  onExit,
   onPasswordLogin,
   onRegister,
   onQuickLogin,
@@ -98,25 +95,6 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
     },
     []
   );
-
-  const handleExitClick = async () => {
-    if (onExit) {
-      await onExit();
-      return;
-    }
-    if (typeof window !== 'undefined') {
-      if (window.history.length > 1) {
-        window.history.back();
-      } else {
-        window.close();
-      }
-    }
-  };
-
-  const handleViberClick = () => {
-    if (typeof window === 'undefined') return;
-    window.open(viberUrl, '_blank', 'noopener,noreferrer');
-  };
 
   const triggerQuickEnter = async () => {
     if (isSubmitting) return;
@@ -257,84 +235,6 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
         userSelect: 'none',
       }}
     >
-      {/* ဘယ်ဘက်အပေါ်ထောင့်: Exit & Viber ခလုတ်များ */}
-      <div
-        style={{
-          position: 'fixed',
-          top: 'max(14px, env(safe-area-inset-top))',
-          left: 'max(16px, env(safe-area-inset-left))',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '12px',
-          zIndex: 10002,
-        }}
-      >
-        <button
-          type="button"
-          aria-label="Exit"
-          disabled={isSubmitting}
-          onClick={createTapOnlyHandler(handleExitClick)}
-          style={{
-            width: '56px',
-            height: '56px',
-            borderRadius: '14px',
-            border: '2.5px solid #ffd1f0',
-            background: 'linear-gradient(180deg, #ff4dc4 0%, #c80e85 100%)',
-            boxShadow: '0 5px 0 #700449, 0 10px 18px rgba(0, 0, 0, 0.45)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
-          }}
-        >
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
-            <path
-              d="M14 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8"
-              stroke="#fff"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-            />
-            <path
-              d="M19 12H9m0 0 3.5-3.5M9 12l3.5 3.5"
-              stroke="#fff"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-
-        <button
-          type="button"
-          aria-label="Viber"
-          onClick={createTapOnlyHandler(handleViberClick)}
-          style={{
-            width: '56px',
-            height: '56px',
-            borderRadius: '14px',
-            border: '2.5px solid #e9d5ff',
-            background: 'linear-gradient(180deg, #8b5cf6 0%, #5b21b6 100%)',
-            boxShadow: '0 5px 0 #31106b, 0 10px 18px rgba(0, 0, 0, 0.45)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '1px',
-            cursor: 'pointer',
-          }}
-        >
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-            <path
-              d="M16.5 13.8c-.3-.2-1.8-.9-2.1-1-.3-.1-.5-.2-.7.2-.2.3-.8 1-.9 1.2-.2.2-.3.2-.6.1-.3-.2-1.3-.5-2.5-1.6-.9-.8-1.5-1.9-1.7-2.2-.2-.3 0-.5.1-.6.1-.1.3-.3.4-.5.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5-.1-.2-.7-1.7-1-2.3-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.1.2 2.1 3.3 5.2 4.5.7.3 1.3.5 1.8.6.7.2 1.4.2 1.9.1.6-.1 1.8-.7 2-1.4.3-.7.3-1.3.2-1.4-.1-.1-.3-.2-.6-.4Z"
-              fill="#fff"
-            />
-          </svg>
-          <span style={{ fontSize: '9px', fontWeight: 800, color: '#fff', lineHeight: 1 }}>
-            Viber
-          </span>
-        </button>
-      </div>
-
       {/* Choice Mode: အရွယ်အစားသေးပြီး အနီရောင်လိုင်းနဲ့ ညှိထားသော ခလုတ်နှစ်ခု */}
       {mode === 'choice' ? (
         <div
@@ -664,7 +564,7 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
                 <button
                   type="button"
                   onClick={() =>
-                    setStatusMessage('စကားဝှက်ပြန်ရရန် Viber ဝန်ဆောင်မှုကို ဆက်သွယ်ပါ။')
+                    setStatusMessage('စကားဝှက်ပြန်ရရန် ဝန်ဆောင်မှုကို ဆက်သွယ်ပါ။')
                   }
                   style={{
                     display: 'inline-flex',
