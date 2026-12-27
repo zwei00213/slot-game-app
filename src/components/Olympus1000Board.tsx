@@ -174,7 +174,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
 
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-  const renderSymbolArtwork = (sym: SymbolId, isWin = false, sizeClass = 'text-3xl sm:text-4xl') => {
+  const renderSymbolArtwork = (sym: SymbolId, isWin = false, sizeClass = 'text-3xl') => {
     const url = SYMBOL_IMAGE_URLS[sym];
     if (url) {
       return (
@@ -182,8 +182,8 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           src={url}
           alt={SYMBOL_META[sym].label}
           draggable={false}
-          className={`w-full h-full object-contain pointer-events-none select-none transition-transform duration-150 drop-shadow-[0_4px_8px_rgba(0,0,0,0.65)] ${
-            isWin ? 'scale-[1.42]' : 'scale-[1.32]'
+          className={`w-[92%] h-[92%] object-contain pointer-events-none select-none transition-transform duration-150 drop-shadow-[0_4px_8px_rgba(0,0,0,0.65)] ${
+            isWin ? 'scale-110' : 'scale-100'
           }`}
         />
       );
@@ -430,7 +430,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
       `}</style>
 
       {/* Top HUD */}
-      <header className="relative z-20 h-[54px] px-2 sm:px-4 flex items-center justify-between gap-2 bg-gradient-to-b from-[#4a0e78] via-[#2c054a] to-[#1a022e] border-b-2 border-amber-400 shrink-0">
+      <header className="relative z-20 h-[54px] px-4 flex items-center justify-between gap-2 bg-gradient-to-b from-[#4a0e78] via-[#2c054a] to-[#1a022e] border-b-2 border-amber-400 shrink-0">
         <button
           type="button"
           onClick={onBackToLobby}
@@ -440,17 +440,17 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           🏠
         </button>
 
-        <div className="flex-1 max-w-[780px] h-10 rounded-full bg-gradient-to-r from-[#520b88] via-[#7f169e] to-[#520b88] border-2 border-amber-400 px-3 sm:px-6 flex items-center justify-between text-[11px] sm:text-xs font-black shadow-inner">
+        <div className="flex-1 max-w-[780px] h-10 rounded-full bg-gradient-to-r from-[#520b88] via-[#7f169e] to-[#520b88] border-2 border-amber-400 px-6 flex items-center justify-between text-xs font-black shadow-inner">
           <div className="flex flex-col items-center justify-center gap-0.5 leading-none">
-            <span className="text-amber-200 text-[9px] sm:text-[10px]">လက်ကျန်ငွေ</span>
+            <span className="text-amber-200 text-[10px]">လက်ကျန်ငွေ</span>
             <span className="text-amber-300 tabular-nums">{coins.toLocaleString()}</span>
           </div>
           <div className="flex flex-col items-center justify-center gap-0.5 leading-none">
-            <span className="text-amber-200 text-[9px] sm:text-[10px]">ကြေး</span>
+            <span className="text-amber-200 text-[10px]">ကြေး</span>
             <span className="text-amber-300 tabular-nums">{effectiveBet}</span>
           </div>
           <div className="flex flex-col items-center justify-center gap-0.5 leading-none">
-            <span className="text-amber-200 text-[9px] sm:text-[10px]">အနိုင်ရရှိသည်</span>
+            <span className="text-amber-200 text-[10px]">အနိုင်ရရှိသည်</span>
             <span className="text-amber-300 tabular-nums">{lastWin.toLocaleString()}</span>
           </div>
         </div>
@@ -468,10 +468,9 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
         </button>
       </header>
 
-      {/* Main Stage */}
-      <main className="relative z-10 flex-1 min-h-0 px-2 sm:px-4 py-1.5 flex items-center justify-between gap-2 sm:gap-3">
-        {/* Left column */}
-        <div className="hidden sm:flex flex-col justify-between items-center h-full max-h-[460px] w-[124px] md:w-[144px] shrink-0 py-1">
+      {/* Main Stage (Landscape only) */}
+      <main className="relative z-10 flex-1 min-h-0 px-4 py-1.5 flex items-center justify-between gap-3">
+        <div className="flex flex-col justify-between items-center h-full max-h-[460px] w-[144px] shrink-0 py-1">
           <button
             type="button"
             onClick={onBackToRooms}
@@ -506,10 +505,10 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           <div className="h-4" />
         </div>
 
-        {/* Center Board: seamless full-bleed icons matching reference #1 */}
+        {/* Center Board: 6 columns with vertical dividers, compact icons close together */}
         <div className="flex-1 min-w-0 max-w-[760px] h-full flex items-center justify-center">
-          <div className="w-full h-full max-h-[calc(100dvh-134px)] aspect-[6/5] max-w-full rounded-xl border-[3px] border-amber-300 bg-gradient-to-b from-[#6d28d9]/95 via-[#4a1268]/95 to-[#2e0744]/95 p-1.5 sm:p-2 shadow-[0_10px_30px_rgba(0,0,0,0.6)] flex flex-col">
-            <div className="h-6 flex items-center justify-center gap-1.5 text-[10px] sm:text-xs font-black tracking-wide text-amber-200 drop-shadow shrink-0">
+          <div className="w-full h-full max-h-[calc(100dvh-134px)] aspect-[6/5] max-w-full rounded-xl border-[3px] border-amber-300 bg-gradient-to-b from-[#6d28d9]/95 via-[#4a1268]/95 to-[#2e0744]/95 p-2 shadow-[0_10px_30px_rgba(0,0,0,0.6)] flex flex-col">
+            <div className="h-6 flex items-center justify-center gap-1.5 text-xs font-black tracking-wide text-amber-200 drop-shadow shrink-0">
               <span>HIT</span>
               <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-gradient-to-b from-lime-300 to-emerald-700 border border-amber-200 text-[10px]">
                 🔮
@@ -522,56 +521,62 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
               )}
             </div>
 
-            <div className="flex-1 min-h-0 grid grid-cols-6 grid-rows-5 gap-0 overflow-hidden rounded-lg">
-              {Array.from({ length: ROWS }, (_, row) =>
-                Array.from({ length: COLS }, (_, col) => {
-                  const idx = row * COLS + col;
-                  const sym = grid[idx];
-                  const mult = multipliers[idx];
-                  const isWin = winningIndices.has(idx);
+            <div className="flex-1 min-h-0 grid grid-cols-6 divide-x divide-amber-300/45 overflow-hidden rounded-lg border border-amber-300/50">
+              {Array.from({ length: COLS }, (_, col) => {
+                const animClass =
+                  animPhase === 'drop-out'
+                    ? 'olympus-drop-out'
+                    : animPhase === 'drop-in'
+                      ? 'olympus-drop-in'
+                      : animPhase === 'tumble'
+                        ? 'olympus-tumble-drop'
+                        : '';
 
-                  const animClass =
-                    animPhase === 'drop-out'
-                      ? 'olympus-drop-out'
-                      : animPhase === 'drop-in'
-                        ? 'olympus-drop-in'
-                        : animPhase === 'tumble'
-                          ? 'olympus-tumble-drop'
-                          : '';
+                const delayMs =
+                  animPhase === 'drop-out'
+                    ? col * 32
+                    : animPhase === 'drop-in'
+                      ? col * 58
+                      : animPhase === 'tumble'
+                        ? col * 38
+                        : 0;
 
-                  const delayMs =
-                    animPhase === 'drop-out'
-                      ? col * 32
-                      : animPhase === 'drop-in'
-                        ? col * 58
-                        : animPhase === 'tumble'
-                          ? col * 38
-                          : 0;
+                return (
+                  <div
+                    key={`${col}-${animKey}-${animPhase}`}
+                    style={{ animationDelay: `${delayMs}ms` }}
+                    className={`grid grid-rows-5 h-full ${animClass}`}
+                  >
+                    {Array.from({ length: ROWS }, (_, row) => {
+                      const idx = row * COLS + col;
+                      const sym = grid[idx];
+                      const mult = multipliers[idx];
+                      const isWin = winningIndices.has(idx);
 
-                  return (
-                    <div
-                      key={`${idx}-${animKey}-${animPhase}`}
-                      style={{ animationDelay: `${delayMs}ms` }}
-                      className={`relative min-h-0 min-w-0 flex items-center justify-center overflow-visible ${
-                        isWin ? 'ring-2 ring-amber-300 bg-amber-300/15 z-10' : ''
-                      } ${animClass}`}
-                    >
-                      {renderSymbolArtwork(sym, isWin)}
-                      {mult && (
-                        <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-purple-950/95 border border-amber-300 text-[9px] sm:text-[10px] font-black text-amber-300 leading-tight z-20">
-                          {mult}x
-                        </span>
-                      )}
-                    </div>
-                  );
-                })
-              )}
+                      return (
+                        <div
+                          key={idx}
+                          className={`relative min-h-0 min-w-0 flex items-center justify-center px-1 py-0.5 ${
+                            isWin ? 'bg-amber-300/20 ring-1 ring-inset ring-amber-200 z-10' : ''
+                          }`}
+                        >
+                          {renderSymbolArtwork(sym, isWin)}
+                          {mult && (
+                            <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-purple-950/95 border border-amber-300 text-[10px] font-black text-amber-300 leading-tight z-20">
+                              {mult}x
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
 
-        {/* Right column */}
-        <div className="hidden md:flex flex-col items-center justify-between h-full max-h-[460px] w-[150px] lg:w-[175px] shrink-0 pt-1">
+        <div className="flex flex-col items-center justify-between h-full max-h-[460px] w-[175px] shrink-0 pt-1">
           <div className="w-full flex items-center justify-center min-h-[64px]">
             {hasLogoImg ? (
               <img
@@ -604,8 +609,8 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
       </main>
 
       {/* Bottom Control Bar */}
-      <footer className="relative z-20 h-[62px] px-2 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-2 bg-gradient-to-t from-[#3a055e] via-[#5e0f96] to-[#3c0661] border-t-2 border-amber-400 shrink-0">
-        <div className="flex items-center gap-1.5 sm:gap-2">
+      <footer className="relative z-20 h-[62px] px-3 flex items-center justify-between gap-2 bg-gradient-to-t from-[#3a055e] via-[#5e0f96] to-[#3c0661] border-t-2 border-amber-400 shrink-0">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => {
@@ -639,21 +644,21 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             +
           </button>
 
-          <div className="hidden sm:flex w-9 h-9 rounded-lg bg-gradient-to-b from-sky-300 to-blue-700 border border-white items-center justify-center text-xs font-black text-white">
+          <div className="flex w-9 h-9 rounded-lg bg-gradient-to-b from-sky-300 to-blue-700 border border-white items-center justify-center text-xs font-black text-white">
             {denomCode || '1C'}
           </div>
         </div>
 
-        <div className="hidden lg:flex flex-1 max-w-[260px] h-9 rounded-lg bg-[#47056b] border-2 border-pink-400/80 items-center justify-center px-2 text-xs font-bold text-amber-200 truncate">
+        <div className="flex-1 max-w-[260px] h-9 rounded-lg bg-[#47056b] border-2 border-pink-400/80 flex items-center justify-center px-2 text-xs font-bold text-amber-200 truncate">
           {bannerText}
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             disabled={isSpinning}
             onClick={() => setAnteBet((a) => !a)}
-            className="hidden sm:flex h-10 px-3 rounded-lg bg-gradient-to-b from-indigo-500 to-indigo-900 border border-sky-300 items-center justify-center text-[11px] font-black text-white shadow active:scale-95"
+            className="h-10 px-3 rounded-lg bg-gradient-to-b from-indigo-500 to-indigo-900 border border-sky-300 flex items-center justify-center text-[11px] font-black text-white shadow active:scale-95"
           >
             ရိုက်ကူးခွဲပြောင်းပါ။
           </button>
@@ -674,12 +679,10 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             type="button"
             disabled={isSpinning}
             onClick={runSpin}
-            className="h-11 px-4 sm:px-6 rounded-lg bg-gradient-to-b from-lime-400 via-green-600 to-emerald-800 border-2 border-lime-200 flex flex-col items-center justify-center leading-tight shadow-[0_0_14px_rgba(74,222,128,0.45)] active:scale-95 disabled:opacity-60 transition"
+            className="h-11 px-6 rounded-lg bg-gradient-to-b from-lime-400 via-green-600 to-emerald-800 border-2 border-lime-200 flex flex-col items-center justify-center leading-tight shadow-[0_0_14px_rgba(74,222,128,0.45)] active:scale-95 disabled:opacity-60 transition"
           >
             <span className="text-sm font-black text-white drop-shadow">လှည့်ရန်</span>
-            <span className="text-[8px] font-bold text-lime-100 hidden sm:inline">
-              အလိုလျောက်သွင်းပြီးနောက်
-            </span>
+            <span className="text-[8px] font-bold text-lime-100">အလိုလျောက်သွင်းပြီးနောက်</span>
           </button>
         </div>
       </footer>
@@ -699,7 +702,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             </div>
 
             {rulesPage === 0 && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+              <div className="grid grid-cols-3 gap-2 text-xs">
                 {(Object.keys(PAYTABLE) as Exclude<SymbolId, 'scatter'>[]).map((sym) => {
                   const [p8, p10, p12] = PAYTABLE[sym];
                   return (
@@ -719,7 +722,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                     </div>
                   );
                 })}
-                <div className="col-span-2 sm:col-span-3 rounded-lg bg-amber-500/20 border border-amber-300/60 p-2 text-[11px]">
+                <div className="col-span-3 rounded-lg bg-amber-500/20 border border-amber-300/60 p-2 text-[11px]">
                   <strong>SCATTER (⚡):</strong> 6 = 2000 • 5 = 100 • 4 = 60 (Any position)
                 </div>
               </div>
