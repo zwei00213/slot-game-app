@@ -31,7 +31,7 @@ const TOTAL_CELLS = COLS * ROWS;
 // နောက်မှ Cloudinary/PNG URL များ ထည့်ရန် map (ဗလာထားလျှင် emoji fallback ပြမည်)
 const SYMBOL_IMAGE_URLS: Record<SymbolId, string> = {
   crown: '',
-  hourglass: '',
+  hourglass: '/games/demo-cascade/assets/hourglass.png',
   ring: '',
   cup: '',
   red: '',
@@ -176,7 +176,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           src={url}
           alt={SYMBOL_META[sym].label}
           draggable={false}
-          className="w-[84%] h-[84%] object-contain pointer-events-none select-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]"
+          className="w-full h-full object-contain pointer-events-none select-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]"
         />
       );
     }
