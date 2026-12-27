@@ -46,11 +46,14 @@
       background: rgba(255, 255, 255, 0.07);
       border: 1px solid rgba(251, 191, 36, 0.35);
       will-change: transform, opacity;
+      overflow: hidden;
     }
-    .cell svg {
-      width: 34px;
-      height: 34px;
+    .cell img {
+      width: 46px;
+      height: 46px;
+      object-fit: contain;
       display: block;
+      pointer-events: none;
       filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55));
     }
     .cell.drop-in {
@@ -144,34 +147,28 @@
     <button id="plusBtn" class="bet-btn" type="button">+</button>
   </div>
 
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <defs>
-      <linearGradient id="goldGrad" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#fef08a" />
-        <stop offset="100%" stop-color="#d97706" />
-      </linearGradient>
-      <linearGradient id="boltGrad" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="#fde047" />
-        <stop offset="100%" stop-color="#f59e0b" />
-      </linearGradient>
-    </defs>
-  </svg>
-
   <script>
     const COLS = 6;
     const ROWS = 5;
     const TOTAL = COLS * ROWS;
+    const ASSET_BASE = './assets';
 
     const ICONS = {
-      crown: `<svg viewBox="0 0 48 48"><path fill="url(#goldGrad)" stroke="#78350f" stroke-width="2" d="M6 36l4-20 10 9 4-13 4 13 10-9 4 20H6zm2 3h32v4H8v-4z"/></svg>`,
-      hourglass: `<svg viewBox="0 0 48 48"><path fill="#f59e0b" stroke="#fde68a" stroke-width="2" d="M12 8h24v5l-9 11 9 11v5H12v-5l9-11-9-11V8zm6 7l6 7 6-7H18zm6 12l-6 8h12l-6-8z"/></svg>`,
-      ring: `<svg viewBox="0 0 48 48"><circle cx="24" cy="28" r="11" fill="none" stroke="url(#goldGrad)" stroke-width="5"/><polygon points="24,7 30,14 24,19 18,14" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.5"/></svg>`,
-      chalice: `<svg viewBox="0 0 48 48"><path fill="url(#goldGrad)" stroke="#78350f" stroke-width="2" d="M13 10h22v6c0 7-4 11-9 12v7h7v5H15v-5h7v-7c-5-1-9-5-9-12v-6z"/></svg>`,
-      bolt: `<svg viewBox="0 0 48 48"><polygon points="27,5 12,26 23,26 20,43 36,22 25,22" fill="url(#boltGrad)" stroke="#fef9c3" stroke-width="1.8"/></svg>`,
-      gemBlue: `<svg viewBox="0 0 48 48"><polygon points="24,6 39,24 24,42 9,24" fill="#2563eb" stroke="#93c5fd" stroke-width="2.5"/></svg>`,
-      gemRed: `<svg viewBox="0 0 48 48"><polygon points="24,7 38,24 24,41 10,24" fill="#dc2626" stroke="#fca5a5" stroke-width="2.5"/></svg>`,
-      hex: `<svg viewBox="0 0 48 48"><polygon points="24,7 38,15 38,33 24,41 10,33 10,15" fill="#1e1b4b" stroke="#e2e8f0" stroke-width="3"/></svg>`,
-      tri: `<svg viewBox="0 0 48 48"><polygon points="24,9 40,38 8,38" fill="#0f766e" stroke="#99f6e4" stroke-width="2.5"/></svg>`
+      crown: `<img src="${ASSET_BASE}/crown.png" alt="crown" />`,
+      hourglass: `<img src="${ASSET_BASE}/hourglass.png" alt="hourglass" />`,
+      ring: `<img src="${ASSET_BASE}/ring.png" alt="ring" />`,
+      chalice: `<img src="${ASSET_BASE}/chalice.png" alt="chalice" />`,
+      gemRed: `<img src="${ASSET_BASE}/gem-red.png" alt="gem-red" />`,
+      gemPurple: `<img src="${ASSET_BASE}/gem-purple.png" alt="gem-purple" />`,
+      gemGold: `<img src="${ASSET_BASE}/gem-gold.png" alt="gem-gold" />`,
+      gemGreen: `<img src="${ASSET_BASE}/gem-green.png" alt="gem-green" />`,
+      gemBlue: `<img src="${ASSET_BASE}/gem-blue.png" alt="gem-blue" />`,
+      scatter: `<img src="${ASSET_BASE}/scatter.png" alt="scatter" />`,
+      orbGreen: `<img src="${ASSET_BASE}/orb-green.png" alt="orb-green" />`,
+      orbBlue: `<img src="${ASSET_BASE}/orb-blue.png" alt="orb-blue" />`,
+      orbPurple: `<img src="${ASSET_BASE}/orb-purple.png" alt="orb-purple" />`,
+      orbRed: `<img src="${ASSET_BASE}/orb-red.png" alt="orb-red" />`,
+      orbGold: `<img src="${ASSET_BASE}/orb-gold.png" alt="orb-gold" />`
     };
 
     const KEYS = Object.keys(ICONS);
@@ -180,11 +177,9 @@
       '⏳': 'hourglass',
       '💍': 'ring',
       '🏆': 'chalice',
-      '⚡': 'bolt',
-      '🔷': 'gemBlue',
       '♦️': 'gemRed',
-      '⬡': 'hex',
-      '▲': 'tri'
+      '🔷': 'gemBlue',
+      '⚡': 'orbGold'
     };
 
     const gridEl = document.getElementById('grid');
@@ -231,7 +226,7 @@
         if (animate) {
           void cell.offsetWidth;
           cell.classList.add('drop-in');
-          if (isWin && (key === 'bolt' || key === 'crown')) {
+          if (isWin && (key === 'scatter' || key === 'crown' || key.startsWith('orb'))) {
             cell.classList.add('win-pulse');
           }
         }
