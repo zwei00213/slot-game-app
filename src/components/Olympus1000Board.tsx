@@ -182,8 +182,8 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           src={url}
           alt={SYMBOL_META[sym].label}
           draggable={false}
-          className={`max-h-[92%] max-w-[92%] w-auto h-auto object-contain pointer-events-none select-none transition-transform duration-150 drop-shadow-[0_3px_6px_rgba(0,0,0,0.65)] ${
-            isWin ? 'scale-110' : 'scale-100'
+          className={`w-full h-full object-contain pointer-events-none select-none transition-transform duration-150 drop-shadow-[0_3px_6px_rgba(0,0,0,0.65)] ${
+            isWin ? 'scale-[1.35]' : 'scale-[1.25]'
           }`}
         />
       );
@@ -555,7 +555,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                       return (
                         <div
                           key={idx}
-                          className={`relative min-h-0 min-w-0 h-full flex items-center justify-center px-1 py-0.5 overflow-hidden ${
+                          className={`relative min-h-0 min-w-0 h-full flex items-center justify-center px-0.5 py-0 overflow-hidden ${
                             isWin ? 'bg-amber-300/20 ring-1 ring-inset ring-amber-200 z-10' : ''
                           }`}
                         >
