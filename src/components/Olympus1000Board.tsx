@@ -185,7 +185,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           src={url}
           alt={SYMBOL_META[sym].label}
           draggable={false}
-          className="max-w-full max-h-full w-auto h-auto object-contain pointer-events-none select-none drop-shadow-[0_4px_8px_rgba(0,0,0,0.55)]"
+          className="w-[112%] h-[112%] max-w-none max-h-none object-contain pointer-events-none select-none drop-shadow-[0_4px_8px_rgba(0,0,0,0.65)]"
         />
       );
     }
@@ -389,20 +389,16 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           </defs>
           <rect width="1200" height="700" fill="url(#skyGrad)" />
           <circle cx="600" cy="240" r="240" fill="#fef08a" opacity="0.28" />
-          {/* Left pillars */}
           <rect x="28" y="95" width="76" height="535" rx="6" fill="url(#pillarGrad)" opacity="0.92" />
           <rect x="16" y="75" width="100" height="28" rx="4" fill="#fbbf24" />
           <rect x="148" y="165" width="54" height="445" rx="5" fill="url(#pillarGrad)" opacity="0.72" />
-          {/* Right pillars */}
           <rect x="1096" y="95" width="76" height="535" rx="6" fill="url(#pillarGrad)" opacity="0.92" />
           <rect x="1084" y="75" width="100" height="28" rx="4" fill="#fbbf24" />
           <rect x="998" y="165" width="54" height="445" rx="5" fill="url(#pillarGrad)" opacity="0.72" />
-          {/* Flame accents */}
           <ellipse cx="66" cy="64" rx="22" ry="34" fill="#f97316" opacity="0.88" />
           <ellipse cx="66" cy="68" rx="11" ry="18" fill="#fef08a" />
           <ellipse cx="1134" cy="64" rx="22" ry="34" fill="#f97316" opacity="0.88" />
           <ellipse cx="1134" cy="68" rx="11" ry="18" fill="#fef08a" />
-          {/* Golden ground */}
           <rect x="0" y="612" width="1200" height="88" fill="#92400e" opacity="0.85" />
         </svg>
       )}
@@ -527,7 +523,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
               )}
             </div>
 
-            <div className="flex-1 min-h-0 grid grid-cols-6 grid-rows-5 gap-1">
+            <div className="flex-1 min-h-0 grid grid-cols-6 grid-rows-5 gap-[2px] sm:gap-1 overflow-hidden">
               {Array.from({ length: ROWS }, (_, row) =>
                 Array.from({ length: COLS }, (_, col) => {
                   const idx = row * COLS + col;
@@ -560,13 +556,13 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                       style={{ animationDelay: `${delayMs}ms` }}
                       className={`relative min-h-0 min-w-0 rounded-md ${meta.bg} border ${
                         isWin
-                          ? 'border-yellow-200 ring-2 ring-amber-300 scale-[1.03] z-10'
-                          : `${meta.ring}/40`
-                      } flex items-center justify-center p-0.5 overflow-hidden ${animClass}`}
+                          ? 'border-yellow-200 ring-2 ring-amber-300 scale-[1.06] z-10'
+                          : `${meta.ring}/45`
+                      } flex items-center justify-center p-0 ${animClass}`}
                     >
                       {renderSymbolArtwork(sym)}
                       {mult && (
-                        <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-purple-950/90 border border-amber-300 text-[9px] sm:text-[10px] font-black text-amber-300 leading-tight">
+                        <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-purple-950/90 border border-amber-300 text-[9px] sm:text-[10px] font-black text-amber-300 leading-tight z-20">
                           {mult}x
                         </span>
                       )}
