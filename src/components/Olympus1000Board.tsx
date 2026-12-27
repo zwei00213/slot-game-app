@@ -35,7 +35,7 @@ const SYMBOL_IMAGE_URLS: Record<SymbolId, string> = {
   ring: '/games/demo-cascade/assets/ring.png',
   cup: '/games/demo-cascade/assets/cup.png',
   red: '/games/demo-cascade/assets/red.png',
-  purple: '',
+  purple: '/games/demo-cascade/assets/purple.png',
   yellow: '',
   green: '',
   blue: '',
