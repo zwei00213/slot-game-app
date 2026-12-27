@@ -61,20 +61,17 @@ const MULTIPLIER_VALUES = [
   2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 50, 100, 250, 500, 1000,
 ];
 
-const SYMBOL_META: Record<
-  SymbolId,
-  { label: string; glyph: string; ring: string; bg: string }
-> = {
-  crown: { label: 'Crown', glyph: '👑', ring: 'border-amber-300', bg: 'bg-amber-400/10' },
-  hourglass: { label: 'Hourglass', glyph: '⏳', ring: 'border-emerald-300', bg: 'bg-emerald-400/10' },
-  ring: { label: 'Ring', glyph: '💍', ring: 'border-pink-300', bg: 'bg-pink-400/10' },
-  cup: { label: 'Chalice', glyph: '🏆', ring: 'border-yellow-300', bg: 'bg-yellow-400/10' },
-  red: { label: 'Red Gem', glyph: '♦️', ring: 'border-red-400', bg: 'bg-red-500/10' },
-  purple: { label: 'Purple Gem', glyph: '🔻', ring: 'border-fuchsia-400', bg: 'bg-fuchsia-500/10' },
-  yellow: { label: 'Yellow Gem', glyph: '⬡', ring: 'border-amber-300', bg: 'bg-amber-300/10' },
-  green: { label: 'Green Gem', glyph: '▲', ring: 'border-lime-400', bg: 'bg-lime-400/10' },
-  blue: { label: 'Blue Gem', glyph: '🔷', ring: 'border-sky-300', bg: 'bg-sky-400/10' },
-  scatter: { label: 'Scatter', glyph: '⚡', ring: 'border-yellow-200', bg: 'bg-yellow-300/15' },
+const SYMBOL_META: Record<SymbolId, { label: string; glyph: string }> = {
+  crown: { label: 'Crown', glyph: '👑' },
+  hourglass: { label: 'Hourglass', glyph: '⏳' },
+  ring: { label: 'Ring', glyph: '💍' },
+  cup: { label: 'Chalice', glyph: '🏆' },
+  red: { label: 'Red Gem', glyph: '♦️' },
+  purple: { label: 'Purple Gem', glyph: '🔻' },
+  yellow: { label: 'Yellow Gem', glyph: '⬡' },
+  green: { label: 'Green Gem', glyph: '▲' },
+  blue: { label: 'Blue Gem', glyph: '🔷' },
+  scatter: { label: 'Scatter', glyph: '⚡' },
 };
 
 const POOL_NO_SCATTER: Exclude<SymbolId, 'scatter'>[] = [
@@ -177,7 +174,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
 
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-  const renderSymbolArtwork = (sym: SymbolId, sizeClass = 'text-2xl sm:text-3xl') => {
+  const renderSymbolArtwork = (sym: SymbolId, isWin = false, sizeClass = 'text-3xl sm:text-4xl') => {
     const url = SYMBOL_IMAGE_URLS[sym];
     if (url) {
       return (
@@ -185,7 +182,9 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           src={url}
           alt={SYMBOL_META[sym].label}
           draggable={false}
-          className="w-[112%] h-[112%] max-w-none max-h-none object-contain pointer-events-none select-none drop-shadow-[0_4px_8px_rgba(0,0,0,0.65)]"
+          className={`w-full h-full object-contain pointer-events-none select-none transition-transform duration-150 drop-shadow-[0_4px_8px_rgba(0,0,0,0.65)] ${
+            isWin ? 'scale-[1.42]' : 'scale-[1.32]'
+          }`}
         />
       );
     }
@@ -507,7 +506,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           <div className="h-4" />
         </div>
 
-        {/* Center Board: all 5 rows fit without clipping */}
+        {/* Center Board: seamless full-bleed icons matching reference #1 */}
         <div className="flex-1 min-w-0 max-w-[760px] h-full flex items-center justify-center">
           <div className="w-full h-full max-h-[calc(100dvh-134px)] aspect-[6/5] max-w-full rounded-xl border-[3px] border-amber-300 bg-gradient-to-b from-[#6d28d9]/95 via-[#4a1268]/95 to-[#2e0744]/95 p-1.5 sm:p-2 shadow-[0_10px_30px_rgba(0,0,0,0.6)] flex flex-col">
             <div className="h-6 flex items-center justify-center gap-1.5 text-[10px] sm:text-xs font-black tracking-wide text-amber-200 drop-shadow shrink-0">
@@ -523,12 +522,11 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
               )}
             </div>
 
-            <div className="flex-1 min-h-0 grid grid-cols-6 grid-rows-5 gap-[2px] sm:gap-1 overflow-hidden">
+            <div className="flex-1 min-h-0 grid grid-cols-6 grid-rows-5 gap-0 overflow-hidden rounded-lg">
               {Array.from({ length: ROWS }, (_, row) =>
                 Array.from({ length: COLS }, (_, col) => {
                   const idx = row * COLS + col;
                   const sym = grid[idx];
-                  const meta = SYMBOL_META[sym];
                   const mult = multipliers[idx];
                   const isWin = winningIndices.has(idx);
 
@@ -554,15 +552,13 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                     <div
                       key={`${idx}-${animKey}-${animPhase}`}
                       style={{ animationDelay: `${delayMs}ms` }}
-                      className={`relative min-h-0 min-w-0 rounded-md ${meta.bg} border ${
-                        isWin
-                          ? 'border-yellow-200 ring-2 ring-amber-300 scale-[1.06] z-10'
-                          : `${meta.ring}/45`
-                      } flex items-center justify-center p-0 ${animClass}`}
+                      className={`relative min-h-0 min-w-0 flex items-center justify-center overflow-visible ${
+                        isWin ? 'ring-2 ring-amber-300 bg-amber-300/15 z-10' : ''
+                      } ${animClass}`}
                     >
-                      {renderSymbolArtwork(sym)}
+                      {renderSymbolArtwork(sym, isWin)}
                       {mult && (
-                        <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-purple-950/90 border border-amber-300 text-[9px] sm:text-[10px] font-black text-amber-300 leading-tight z-20">
+                        <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-purple-950/95 border border-amber-300 text-[9px] sm:text-[10px] font-black text-amber-300 leading-tight z-20">
                           {mult}x
                         </span>
                       )}
@@ -712,7 +708,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                       className="rounded-lg bg-white/10 border border-white/15 p-2 flex items-center gap-2"
                     >
                       <div className="w-9 h-9 flex items-center justify-center shrink-0">
-                        {renderSymbolArtwork(sym, 'text-2xl')}
+                        {renderSymbolArtwork(sym, false, 'text-2xl')}
                       </div>
                       <div className="leading-tight">
                         <div className="font-bold text-amber-200">{SYMBOL_META[sym].label}</div>
