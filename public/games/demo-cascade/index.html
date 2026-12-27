@@ -43,10 +43,15 @@
       border-radius: 8px;
       display: grid;
       place-items: center;
-      font-size: 26px;
-      background: rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.07);
       border: 1px solid rgba(251, 191, 36, 0.35);
       will-change: transform, opacity;
+    }
+    .cell svg {
+      width: 34px;
+      height: 34px;
+      display: block;
+      filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55));
     }
     .cell.drop-in {
       animation: cellDrop 420ms cubic-bezier(0.22, 1.28, 0.36, 1) both;
@@ -138,11 +143,49 @@
     <button id="spinBtn" class="spin-btn" type="button">SPIN</button>
     <button id="plusBtn" class="bet-btn" type="button">+</button>
   </div>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="goldGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#fef08a" />
+        <stop offset="100%" stop-color="#d97706" />
+      </linearGradient>
+      <linearGradient id="boltGrad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#fde047" />
+        <stop offset="100%" stop-color="#f59e0b" />
+      </linearGradient>
+    </defs>
+  </svg>
+
   <script>
     const COLS = 6;
     const ROWS = 5;
     const TOTAL = COLS * ROWS;
-    const SYMBOLS = ['👑', '⏳', '💍', '🏆', '⚡', '🔷', '♦️'];
+
+    const ICONS = {
+      crown: `<svg viewBox="0 0 48 48"><path fill="url(#goldGrad)" stroke="#78350f" stroke-width="2" d="M6 36l4-20 10 9 4-13 4 13 10-9 4 20H6zm2 3h32v4H8v-4z"/></svg>`,
+      hourglass: `<svg viewBox="0 0 48 48"><path fill="#f59e0b" stroke="#fde68a" stroke-width="2" d="M12 8h24v5l-9 11 9 11v5H12v-5l9-11-9-11V8zm6 7l6 7 6-7H18zm6 12l-6 8h12l-6-8z"/></svg>`,
+      ring: `<svg viewBox="0 0 48 48"><circle cx="24" cy="28" r="11" fill="none" stroke="url(#goldGrad)" stroke-width="5"/><polygon points="24,7 30,14 24,19 18,14" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.5"/></svg>`,
+      chalice: `<svg viewBox="0 0 48 48"><path fill="url(#goldGrad)" stroke="#78350f" stroke-width="2" d="M13 10h22v6c0 7-4 11-9 12v7h7v5H15v-5h7v-7c-5-1-9-5-9-12v-6z"/></svg>`,
+      bolt: `<svg viewBox="0 0 48 48"><polygon points="27,5 12,26 23,26 20,43 36,22 25,22" fill="url(#boltGrad)" stroke="#fef9c3" stroke-width="1.8"/></svg>`,
+      gemBlue: `<svg viewBox="0 0 48 48"><polygon points="24,6 39,24 24,42 9,24" fill="#2563eb" stroke="#93c5fd" stroke-width="2.5"/></svg>`,
+      gemRed: `<svg viewBox="0 0 48 48"><polygon points="24,7 38,24 24,41 10,24" fill="#dc2626" stroke="#fca5a5" stroke-width="2.5"/></svg>`,
+      hex: `<svg viewBox="0 0 48 48"><polygon points="24,7 38,15 38,33 24,41 10,33 10,15" fill="#1e1b4b" stroke="#e2e8f0" stroke-width="3"/></svg>`,
+      tri: `<svg viewBox="0 0 48 48"><polygon points="24,9 40,38 8,38" fill="#0f766e" stroke="#99f6e4" stroke-width="2.5"/></svg>`
+    };
+
+    const KEYS = Object.keys(ICONS);
+    const EMOJI_TO_KEY = {
+      '👑': 'crown',
+      '⏳': 'hourglass',
+      '💍': 'ring',
+      '🏆': 'chalice',
+      '⚡': 'bolt',
+      '🔷': 'gemBlue',
+      '♦️': 'gemRed',
+      '⬡': 'hex',
+      '▲': 'tri'
+    };
 
     const gridEl = document.getElementById('grid');
     const creditEl = document.getElementById('credit');
@@ -156,6 +199,14 @@
     let bet = 50;
     let spinning = false;
     let pendingSpinId = null;
+
+    function resolveIconKey(item) {
+      if (typeof item === 'string') {
+        if (ICONS[item]) return item;
+        if (EMOJI_TO_KEY[item]) return EMOJI_TO_KEY[item];
+      }
+      return KEYS[Math.floor(Math.random() * KEYS.length)];
+    }
 
     function createCells() {
       gridEl.innerHTML = '';
@@ -174,13 +225,13 @@
       const cells = gridEl.children;
       for (let i = 0; i < TOTAL; i += 1) {
         const cell = cells[i];
-        const symbol = items[i] || SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
-        cell.textContent = symbol;
+        const key = resolveIconKey(items[i]);
+        cell.innerHTML = ICONS[key];
         cell.classList.remove('drop-in', 'drop-out', 'win-pulse');
         if (animate) {
           void cell.offsetWidth;
           cell.classList.add('drop-in');
-          if (isWin && (symbol === '⚡' || symbol === '👑')) {
+          if (isWin && (key === 'bolt' || key === 'crown')) {
             cell.classList.add('win-pulse');
           }
         }
