@@ -39,7 +39,7 @@ const SYMBOL_IMAGE_URLS: Record<SymbolId, string> = {
  yellow: '/games/demo-cascade/assets/yellow.png',
   green: '/games/demo-cascade/assets/green.png',
  blue: '/games/demo-cascade/assets/blue.png',
-  scatter: '',
+  scatter: '/games/demo-cascade/assets/scatter.png',
 };
 
 const PAYTABLE: Record<Exclude<SymbolId, 'scatter'>, [number, number, number]> = {
