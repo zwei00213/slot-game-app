@@ -469,9 +469,9 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
       </header>
 
       {/* Main Stage (Landscape only) */}
-      <main className="relative z-10 flex-1 min-h-0 px-4 py-1.5 flex items-stretch justify-between gap-3">
-        {/* Left column: toggle at top, multiplier box anchored to bottom */}
-        <div className="flex flex-col justify-between items-center h-full w-[144px] shrink-0 py-1">
+      <main className="relative z-10 flex-1 min-h-0 px-3 py-1.5 flex items-stretch justify-between gap-2.5">
+        {/* Left column: toggle at top, compact multiplier box anchored to bottom */}
+        <div className="flex flex-col justify-between items-center h-full w-[116px] shrink-0 py-1">
           <button
             type="button"
             onClick={onBackToRooms}
@@ -485,7 +485,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             type="button"
             onClick={() => setAnteBet((a) => !a)}
             title="Toggle Ante Bet (Double Chance)"
-            className="w-full aspect-square rounded-lg bg-[#1d0a12]/95 border-[3px] border-amber-400 shadow-[0_0_18px_rgba(0,0,0,0.55)] flex flex-col items-center justify-center p-1.5 active:scale-95 transition"
+            className="w-[112px] h-[108px] rounded-lg bg-[#1d0a12]/95 border-[3px] border-amber-400 shadow-[0_0_18px_rgba(0,0,0,0.55)] flex flex-col items-center justify-center p-1.5 active:scale-95 transition"
           >
             {activeMultBadge ? (
               <span className="text-xl font-black text-amber-300 tabular-nums">
@@ -504,10 +504,10 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           </button>
         </div>
 
-        {/* Center Board: full height fit so all 5 rows stay visible */}
+        {/* Center Board: wide horizontal fit so all 5 rows and single-line banner fit cleanly */}
         <div className="flex-1 min-w-0 h-full flex items-center justify-center">
-          <div className="h-full max-w-[780px] aspect-[6/5] rounded-xl border-[3px] border-amber-300 bg-gradient-to-b from-[#6d28d9]/95 via-[#4a1268]/95 to-[#2e0744]/95 p-2 shadow-[0_10px_30px_rgba(0,0,0,0.6)] flex flex-col">
-            <div className="h-6 flex items-center justify-center gap-1.5 text-xs font-black tracking-wide text-amber-200 drop-shadow shrink-0">
+          <div className="w-full h-full max-w-[920px] rounded-xl border-[3px] border-amber-300 bg-gradient-to-b from-[#6d28d9]/95 via-[#4a1268]/95 to-[#2e0744]/95 p-2 shadow-[0_10px_30px_rgba(0,0,0,0.6)] flex flex-col">
+            <div className="h-6 flex items-center justify-center gap-1.5 text-xs font-black tracking-wide text-amber-200 drop-shadow shrink-0 whitespace-nowrap">
               <span>HIT</span>
               <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-gradient-to-b from-lime-300 to-emerald-700 border border-amber-200 text-[10px]">
                 🔮
@@ -576,7 +576,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
         </div>
 
         {/* Right column: Logo + Zeus */}
-        <div className="flex flex-col items-center justify-between h-full w-[175px] shrink-0 pt-1">
+        <div className="flex flex-col items-center justify-between h-full w-[154px] shrink-0 pt-1">
           <div className="w-full flex items-center justify-center min-h-[64px]">
             {hasLogoImg ? (
               <img
