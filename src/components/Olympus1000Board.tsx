@@ -30,7 +30,7 @@ const TOTAL_CELLS = COLS * ROWS;
 
 // နောက်မှ Cloudinary/PNG URL များ ထည့်ရန် map (ဗလာထားလျှင် emoji fallback ပြမည်)
 const SYMBOL_IMAGE_URLS: Record<SymbolId, string> = {
-  crown: '',
+ crown: '/games/demo-cascade/assets/crown.png',
   hourglass: '/games/demo-cascade/assets/hourglass.png',
   ring: '',
   cup: '',
