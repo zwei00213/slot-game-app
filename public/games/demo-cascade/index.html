@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Demo Cascade Wrapper</title>
   <style>
+    * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: system-ui, -apple-system, sans-serif;
@@ -17,6 +18,7 @@
       min-height: 100vh;
       gap: 14px;
       user-select: none;
+      overflow: hidden;
     }
     .hud {
       display: flex;
@@ -32,7 +34,8 @@
       padding: 12px;
       border: 3px solid #f59e0b;
       border-radius: 12px;
-      background: rgba(15, 2, 28, 0.85);
+      background: rgba(15, 2, 28, 0.88);
+      overflow: hidden;
     }
     .cell {
       width: 54px;
@@ -43,6 +46,47 @@
       font-size: 26px;
       background: rgba(255, 255, 255, 0.08);
       border: 1px solid rgba(251, 191, 36, 0.35);
+      will-change: transform, opacity;
+    }
+    .cell.drop-in {
+      animation: cellDrop 420ms cubic-bezier(0.22, 1.28, 0.36, 1) both;
+      animation-delay: var(--drop-delay, 0ms);
+    }
+    .cell.drop-out {
+      animation: cellDropOut 180ms ease-in forwards;
+      animation-delay: var(--drop-delay, 0ms);
+    }
+    .cell.win-pulse {
+      border-color: #fde047;
+      box-shadow: 0 0 14px rgba(250, 204, 21, 0.65);
+      animation: winPulse 550ms ease-in-out 2;
+    }
+    @keyframes cellDrop {
+      0% {
+        transform: translateY(calc(-1 * var(--drop-distance, 320px)));
+        opacity: 0;
+      }
+      72% {
+        opacity: 1;
+      }
+      100% {
+        transform: translateY(0);
+        opacity: 1;
+      }
+    }
+    @keyframes cellDropOut {
+      0% {
+        transform: translateY(0);
+        opacity: 1;
+      }
+      100% {
+        transform: translateY(90px);
+        opacity: 0;
+      }
+    }
+    @keyframes winPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.1); }
     }
     .controls {
       display: flex;
@@ -95,7 +139,11 @@
     <button id="plusBtn" class="bet-btn" type="button">+</button>
   </div>
   <script>
+    const COLS = 6;
+    const ROWS = 5;
+    const TOTAL = COLS * ROWS;
     const SYMBOLS = ['👑', '⏳', '💍', '🏆', '⚡', '🔷', '♦️'];
+
     const gridEl = document.getElementById('grid');
     const creditEl = document.getElementById('credit');
     const betEl = document.getElementById('bet');
@@ -109,13 +157,43 @@
     let spinning = false;
     let pendingSpinId = null;
 
-    function renderGrid(items) {
+    function createCells() {
       gridEl.innerHTML = '';
-      for (let i = 0; i < 30; i += 1) {
+      for (let i = 0; i < TOTAL; i += 1) {
+        const col = i % COLS;
+        const row = Math.floor(i / COLS);
         const d = document.createElement('div');
         d.className = 'cell';
-        d.textContent = items[i] || SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
+        d.style.setProperty('--drop-delay', `${col * 55 + row * 28}ms`);
+        d.style.setProperty('--drop-distance', `${(row + 2) * 72}px`);
         gridEl.appendChild(d);
+      }
+    }
+
+    function renderGrid(items, { animate = true, isWin = false } = {}) {
+      const cells = gridEl.children;
+      for (let i = 0; i < TOTAL; i += 1) {
+        const cell = cells[i];
+        const symbol = items[i] || SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
+        cell.textContent = symbol;
+        cell.classList.remove('drop-in', 'drop-out', 'win-pulse');
+        if (animate) {
+          void cell.offsetWidth;
+          cell.classList.add('drop-in');
+          if (isWin && (symbol === '⚡' || symbol === '👑')) {
+            cell.classList.add('win-pulse');
+          }
+        }
+      }
+    }
+
+    function playDropOut() {
+      const cells = gridEl.children;
+      for (let i = 0; i < TOTAL; i += 1) {
+        const cell = cells[i];
+        cell.classList.remove('drop-in', 'win-pulse');
+        void cell.offsetWidth;
+        cell.classList.add('drop-out');
       }
     }
 
@@ -124,7 +202,8 @@
       betEl.textContent = Number(bet).toLocaleString();
     }
 
-    renderGrid([]);
+    createCells();
+    renderGrid([], { animate: true });
     updateHud();
 
     window.addEventListener('message', (event) => {
@@ -140,13 +219,19 @@
 
       if (msg.type === 'SPIN_RESULT' && msg.spinId === pendingSpinId) {
         pendingSpinId = null;
-        spinning = false;
-        spinBtn.disabled = false;
-        coins = Number(msg.coins ?? coins);
-        updateHud();
-        renderGrid(Array.isArray(msg.grid) ? msg.grid : []);
+        const nextCoins = Number(msg.coins ?? coins);
+        const grid = Array.isArray(msg.grid) ? msg.grid : [];
         const win = Number(msg.win ?? 0);
-        statusEl.textContent = win > 0 ? `WIN +${win.toLocaleString()}` : 'NO WIN';
+
+        playDropOut();
+        setTimeout(() => {
+          coins = nextCoins;
+          updateHud();
+          renderGrid(grid, { animate: true, isWin: win > 0 });
+          statusEl.textContent = win > 0 ? `WIN +${win.toLocaleString()}` : 'NO WIN';
+          spinning = false;
+          spinBtn.disabled = false;
+        }, 210);
       }
 
       if (msg.type === 'SPIN_ERROR' && msg.spinId === pendingSpinId) {
