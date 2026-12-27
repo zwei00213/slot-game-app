@@ -62,16 +62,16 @@ const SYMBOL_META: Record<
   SymbolId,
   { label: string; glyph: string; ring: string; bg: string }
 > = {
-  crown: { label: 'Crown', glyph: '👑', ring: 'border-amber-300', bg: 'from-amber-500/35 to-rose-950/75' },
-  hourglass: { label: 'Hourglass', glyph: '⏳', ring: 'border-emerald-300', bg: 'from-emerald-500/30 to-slate-950/75' },
-  ring: { label: 'Ring', glyph: '💍', ring: 'border-pink-300', bg: 'from-pink-500/30 to-purple-950/75' },
-  cup: { label: 'Chalice', glyph: '🏆', ring: 'border-yellow-300', bg: 'from-yellow-500/30 to-indigo-950/75' },
-  red: { label: 'Red Gem', glyph: '♦️', ring: 'border-red-400', bg: 'from-red-600/35 to-stone-950/75' },
-  purple: { label: 'Purple Gem', glyph: '🔻', ring: 'border-fuchsia-400', bg: 'from-fuchsia-600/35 to-purple-950/75' },
-  yellow: { label: 'Yellow Gem', glyph: '⬡', ring: 'border-amber-300', bg: 'from-amber-400/35 to-stone-950/75' },
-  green: { label: 'Green Gem', glyph: '▲', ring: 'border-lime-400', bg: 'from-lime-500/30 to-emerald-950/75' },
-  blue: { label: 'Blue Gem', glyph: '🔷', ring: 'border-sky-300', bg: 'from-sky-500/35 to-blue-950/75' },
-  scatter: { label: 'Scatter', glyph: '⚡', ring: 'border-yellow-200', bg: 'from-yellow-300/45 to-amber-900/80' },
+  crown: { label: 'Crown', glyph: '👑', ring: 'border-amber-300', bg: 'bg-amber-400/10' },
+  hourglass: { label: 'Hourglass', glyph: '⏳', ring: 'border-emerald-300', bg: 'bg-emerald-400/10' },
+  ring: { label: 'Ring', glyph: '💍', ring: 'border-pink-300', bg: 'bg-pink-400/10' },
+  cup: { label: 'Chalice', glyph: '🏆', ring: 'border-yellow-300', bg: 'bg-yellow-400/10' },
+  red: { label: 'Red Gem', glyph: '♦️', ring: 'border-red-400', bg: 'bg-red-500/10' },
+  purple: { label: 'Purple Gem', glyph: '🔻', ring: 'border-fuchsia-400', bg: 'bg-fuchsia-500/10' },
+  yellow: { label: 'Yellow Gem', glyph: '⬡', ring: 'border-amber-300', bg: 'bg-amber-300/10' },
+  green: { label: 'Green Gem', glyph: '▲', ring: 'border-lime-400', bg: 'bg-lime-400/10' },
+  blue: { label: 'Blue Gem', glyph: '🔷', ring: 'border-sky-300', bg: 'bg-sky-400/10' },
+  scatter: { label: 'Scatter', glyph: '⚡', ring: 'border-yellow-200', bg: 'bg-yellow-300/15' },
 };
 
 const POOL_NO_SCATTER: Exclude<SymbolId, 'scatter'>[] = [
@@ -176,12 +176,12 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           src={url}
           alt={SYMBOL_META[sym].label}
           draggable={false}
-          className="w-full h-full object-contain pointer-events-none select-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]"
+          className="w-full h-full object-contain pointer-events-none select-none drop-shadow-[0_4px_8px_rgba(0,0,0,0.55)]"
         />
       );
     }
     return (
-      <span className={`${sizeClass} leading-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]`}>
+      <span className={`${sizeClass} leading-none drop-shadow-[0_3px_6px_rgba(0,0,0,0.65)]`}>
         {SYMBOL_META[sym].glyph}
       </span>
     );
@@ -356,10 +356,10 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
 
   return (
     <div
-      className="min-h-[100dvh] w-full flex flex-col justify-between select-none text-white overflow-hidden"
+      className="h-[100dvh] w-full flex flex-col justify-between select-none text-white overflow-hidden"
       style={{
         background:
-          'radial-gradient(circle at 50% 18%, #6d28d9 0%, #3b0764 48%, #160224 100%)',
+          'radial-gradient(circle at 50% 12%, #f59e0b33 0%, #6d28d9 35%, #3b0764 70%, #24063a 100%)',
       }}
     >
       <style>{`
@@ -389,7 +389,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
         }
       `}</style>
 
-      <header className="h-[46px] px-2 sm:px-4 flex items-center justify-between bg-gradient-to-b from-[#2e0547] to-[#1a022b] border-b-2 border-amber-400/90 shrink-0">
+      <header className="h-[46px] px-2 sm:px-4 flex items-center justify-between bg-gradient-to-b from-[#4c1d95] to-[#2e0547] border-b-2 border-amber-400/90 shrink-0">
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -402,7 +402,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           <button
             type="button"
             onClick={onBackToRooms}
-            className="px-2.5 py-1 rounded bg-black/55 border border-amber-400/60 text-[11px] font-bold text-amber-200"
+            className="px-2.5 py-1 rounded bg-purple-950/75 border border-amber-400/60 text-[11px] font-bold text-amber-200"
           >
             {roomName}
           </button>
@@ -467,7 +467,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           </button>
 
           {freeSpinsLeft > 0 && (
-            <div className="w-full rounded-xl p-2 bg-black/80 border-2 border-amber-300 text-center">
+            <div className="w-full rounded-xl p-2 bg-purple-950/85 border-2 border-amber-300 text-center">
               <div className="text-[9px] text-amber-300 font-bold">FREE SPINS</div>
               <div className="text-base font-black text-emerald-300">{freeSpinsLeft}</div>
               <div className="text-[9px] text-purple-200">MULT {totalFreeMultiplier}x</div>
@@ -475,8 +475,8 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           )}
         </div>
 
-        <div className="flex-1 max-w-[780px] h-full max-h-[430px] flex flex-col">
-          <div className="flex-1 min-h-0 rounded-xl border-[4px] border-amber-400 bg-gradient-to-b from-[#2c0642] via-[#1c042b] to-[#11011c] p-1.5 sm:p-2 shadow-[0_0_30px_rgba(251,191,36,0.28)] grid grid-cols-6 gap-1 overflow-hidden">
+        <div className="w-full max-w-[780px] max-h-full aspect-[6/5] flex flex-col">
+          <div className="flex-1 min-h-0 rounded-xl border-[4px] border-amber-400 bg-gradient-to-b from-[#581c87]/85 via-[#3b0764]/85 to-[#2e0547]/90 p-1.5 sm:p-2 shadow-[0_0_32px_rgba(251,191,36,0.38)] grid grid-cols-6 gap-1 overflow-hidden">
             {Array.from({ length: COLS }, (_, col) => {
               const animClass =
                 animPhase === 'drop-out'
@@ -512,15 +512,15 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                     return (
                       <div
                         key={idx}
-                        className={`relative rounded-md bg-gradient-to-b ${meta.bg} border ${
+                        className={`relative rounded-md ${meta.bg} border ${
                           isWin
                             ? 'border-yellow-200 ring-2 ring-amber-300 scale-[1.04] z-10'
-                            : `${meta.ring}/55`
+                            : `${meta.ring}/40`
                         } flex items-center justify-center transition-transform`}
                       >
                         {renderSymbolArtwork(sym)}
                         {mult && (
-                          <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-black/85 border border-amber-300 text-[9px] sm:text-[10px] font-black text-amber-300 leading-tight">
+                          <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-purple-950/90 border border-amber-300 text-[9px] sm:text-[10px] font-black text-amber-300 leading-tight">
                             {mult}x
                           </span>
                         )}
@@ -534,7 +534,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
         </div>
 
         <div className="hidden md:flex flex-col items-center justify-center w-[116px] shrink-0 text-center">
-          <div className="px-2 py-1.5 rounded-xl bg-black/60 border-2 border-amber-400 shadow-lg">
+          <div className="px-2 py-1.5 rounded-xl bg-purple-950/70 border-2 border-amber-400 shadow-lg">
             <div className="text-[10px] font-black text-amber-200">GATES OF</div>
             <div className="text-sm font-black text-amber-400 leading-none">OLYMPUS</div>
             <div className="text-2xl font-black text-yellow-300 leading-tight drop-shadow">
@@ -545,7 +545,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
         </div>
       </main>
 
-      <footer className="h-[64px] px-2 sm:px-5 flex items-center justify-between gap-2 bg-gradient-to-t from-[#160224] via-[#2b0642] to-[#1f0330] border-t-2 border-amber-400/90 shrink-0">
+      <footer className="h-[64px] px-2 sm:px-5 flex items-center justify-between gap-2 bg-gradient-to-t from-[#24063a] via-[#4c1d95] to-[#3b0764] border-t-2 border-amber-400/90 shrink-0">
         <div className="flex items-center gap-2 sm:gap-3">
           <button
             type="button"
@@ -553,7 +553,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
               setRulesPage(0);
               setShowRules(true);
             }}
-            className="w-9 h-9 rounded-full bg-black/70 border-2 border-amber-300 font-black text-sm text-amber-200 shadow active:scale-95"
+            className="w-9 h-9 rounded-full bg-purple-950/80 border-2 border-amber-300 font-black text-sm text-amber-200 shadow active:scale-95"
           >
             i
           </button>
@@ -585,7 +585,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             type="button"
             disabled={isSpinning}
             onClick={() => setBetMultiplier((b) => Math.max(10, b - 10))}
-            className="w-8 h-8 rounded-full bg-black/75 border-2 border-white/80 font-black text-base text-white shadow active:scale-95 disabled:opacity-50"
+            className="w-8 h-8 rounded-full bg-purple-950/80 border-2 border-white/80 font-black text-base text-white shadow active:scale-95 disabled:opacity-50"
           >
             -
           </button>
@@ -606,7 +606,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
               className={`mt-[-6px] px-2 py-[1px] rounded-full text-[8px] font-black border shadow ${
                 autoSpin
                   ? 'bg-amber-400 text-stone-950 border-white'
-                  : 'bg-black/90 text-amber-200 border-amber-300'
+                  : 'bg-purple-950/90 text-amber-200 border-amber-300'
               }`}
             >
               {autoSpin ? 'STOP' : 'AUTOPLAY'}
@@ -617,7 +617,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             type="button"
             disabled={isSpinning}
             onClick={() => setBetMultiplier((b) => Math.min(1000, b + 10))}
-            className="w-8 h-8 rounded-full bg-black/75 border-2 border-white/80 font-black text-base text-white shadow active:scale-95 disabled:opacity-50"
+            className="w-8 h-8 rounded-full bg-purple-950/80 border-2 border-white/80 font-black text-base text-white shadow active:scale-95 disabled:opacity-50"
           >
             +
           </button>
@@ -625,8 +625,8 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
       </footer>
 
       {showRules && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3">
-          <div className="w-full max-w-2xl rounded-2xl bg-[#12061c] border-2 border-amber-400 p-4 flex flex-col gap-3">
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3">
+          <div className="w-full max-w-2xl rounded-2xl bg-[#24063a] border-2 border-amber-400 p-4 flex flex-col gap-3">
             <div className="flex items-center justify-between border-b border-amber-400/30 pb-2">
               <h2 className="text-sm font-black text-amber-300">GAME RULES</h2>
               <button
@@ -645,21 +645,21 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                   return (
                     <div
                       key={sym}
-                      className="rounded-lg bg-white/5 border border-white/15 p-2 flex items-center gap-2"
+                      className="rounded-lg bg-white/10 border border-white/15 p-2 flex items-center gap-2"
                     >
                       <div className="w-9 h-9 flex items-center justify-center shrink-0">
                         {renderSymbolArtwork(sym, 'text-2xl')}
                       </div>
                       <div className="leading-tight">
                         <div className="font-bold text-amber-200">{SYMBOL_META[sym].label}</div>
-                        <div className="text-[10px] text-slate-200">12–30: {p12}</div>
-                        <div className="text-[10px] text-slate-300">10–11: {p10}</div>
-                        <div className="text-[10px] text-slate-400">8–9: {p8}</div>
+                        <div className="text-[10px] text-slate-100">12–30: {p12}</div>
+                        <div className="text-[10px] text-slate-200">10–11: {p10}</div>
+                        <div className="text-[10px] text-slate-300">8–9: {p8}</div>
                       </div>
                     </div>
                   );
                 })}
-                <div className="col-span-2 sm:col-span-3 rounded-lg bg-amber-500/15 border border-amber-300/60 p-2 text-[11px]">
+                <div className="col-span-2 sm:col-span-3 rounded-lg bg-amber-500/20 border border-amber-300/60 p-2 text-[11px]">
                   <strong>SCATTER (⚡):</strong> 6 = 2000 • 5 = 100 • 4 = 60 (Any position)
                 </div>
               </div>
