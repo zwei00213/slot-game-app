@@ -150,6 +150,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
   const [hasBgImg, setHasBgImg] = useState<boolean>(true);
   const [hasLogoImg, setHasLogoImg] = useState<boolean>(true);
   const [hasZeusImg, setHasZeusImg] = useState<boolean>(true);
+  const [brokenSymbols, setBrokenSymbols] = useState<Set<SymbolId>>(new Set());
 
   const autoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isMountedRef = useRef<boolean>(true);
@@ -176,14 +177,21 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
 
   const renderSymbolArtwork = (sym: SymbolId, isWin = false, sizeClass = 'text-2xl') => {
     const url = SYMBOL_IMAGE_URLS[sym];
-    if (url) {
+    if (url && !brokenSymbols.has(sym)) {
       return (
         <img
           src={url}
           alt={SYMBOL_META[sym].label}
           draggable={false}
-          className={`w-full h-full object-contain pointer-events-none select-none transition-transform duration-150 drop-shadow-[0_3px_6px_rgba(0,0,0,0.65)] ${
-            isWin ? 'scale-[1.35]' : 'scale-[1.25]'
+          onError={() =>
+            setBrokenSymbols((prev) => {
+              const next = new Set(prev);
+              next.add(sym);
+              return next;
+            })
+          }
+          className={`w-[94%] h-[94%] object-fill pointer-events-none select-none transition-transform duration-150 drop-shadow-[0_3px_6px_rgba(0,0,0,0.65)] ${
+            isWin ? 'scale-110' : 'scale-100'
           }`}
         />
       );
@@ -555,7 +563,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                       return (
                         <div
                           key={idx}
-                          className={`relative min-h-0 min-w-0 h-full flex items-center justify-center px-0.5 py-0 overflow-hidden ${
+                          className={`relative min-h-0 min-w-0 h-full flex items-center justify-center p-0 overflow-hidden ${
                             isWin ? 'bg-amber-300/20 ring-1 ring-inset ring-amber-200 z-10' : ''
                           }`}
                         >
