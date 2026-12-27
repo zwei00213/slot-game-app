@@ -174,7 +174,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
 
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-  const renderSymbolArtwork = (sym: SymbolId, isWin = false, sizeClass = 'text-3xl') => {
+  const renderSymbolArtwork = (sym: SymbolId, isWin = false, sizeClass = 'text-2xl') => {
     const url = SYMBOL_IMAGE_URLS[sym];
     if (url) {
       return (
@@ -182,7 +182,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           src={url}
           alt={SYMBOL_META[sym].label}
           draggable={false}
-          className={`w-[92%] h-[92%] object-contain pointer-events-none select-none transition-transform duration-150 drop-shadow-[0_4px_8px_rgba(0,0,0,0.65)] ${
+          className={`max-h-[92%] max-w-[92%] w-auto h-auto object-contain pointer-events-none select-none transition-transform duration-150 drop-shadow-[0_3px_6px_rgba(0,0,0,0.65)] ${
             isWin ? 'scale-110' : 'scale-100'
           }`}
         />
@@ -469,8 +469,9 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
       </header>
 
       {/* Main Stage (Landscape only) */}
-      <main className="relative z-10 flex-1 min-h-0 px-4 py-1.5 flex items-center justify-between gap-3">
-        <div className="flex flex-col justify-between items-center h-full max-h-[460px] w-[144px] shrink-0 py-1">
+      <main className="relative z-10 flex-1 min-h-0 px-4 py-1.5 flex items-stretch justify-between gap-3">
+        {/* Left column: toggle at top, multiplier box anchored to bottom */}
+        <div className="flex flex-col justify-between items-center h-full w-[144px] shrink-0 py-1">
           <button
             type="button"
             onClick={onBackToRooms}
@@ -501,13 +502,11 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
               </span>
             )}
           </button>
-
-          <div className="h-4" />
         </div>
 
-        {/* Center Board: 6 columns with vertical dividers, compact icons close together */}
-        <div className="flex-1 min-w-0 max-w-[760px] h-full flex items-center justify-center">
-          <div className="w-full h-full max-h-[calc(100dvh-134px)] aspect-[6/5] max-w-full rounded-xl border-[3px] border-amber-300 bg-gradient-to-b from-[#6d28d9]/95 via-[#4a1268]/95 to-[#2e0744]/95 p-2 shadow-[0_10px_30px_rgba(0,0,0,0.6)] flex flex-col">
+        {/* Center Board: full height fit so all 5 rows stay visible */}
+        <div className="flex-1 min-w-0 h-full flex items-center justify-center">
+          <div className="h-full max-w-[780px] aspect-[6/5] rounded-xl border-[3px] border-amber-300 bg-gradient-to-b from-[#6d28d9]/95 via-[#4a1268]/95 to-[#2e0744]/95 p-2 shadow-[0_10px_30px_rgba(0,0,0,0.6)] flex flex-col">
             <div className="h-6 flex items-center justify-center gap-1.5 text-xs font-black tracking-wide text-amber-200 drop-shadow shrink-0">
               <span>HIT</span>
               <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-gradient-to-b from-lime-300 to-emerald-700 border border-amber-200 text-[10px]">
@@ -545,7 +544,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                   <div
                     key={`${col}-${animKey}-${animPhase}`}
                     style={{ animationDelay: `${delayMs}ms` }}
-                    className={`grid grid-rows-5 h-full ${animClass}`}
+                    className={`grid grid-rows-5 h-full min-h-0 ${animClass}`}
                   >
                     {Array.from({ length: ROWS }, (_, row) => {
                       const idx = row * COLS + col;
@@ -556,7 +555,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                       return (
                         <div
                           key={idx}
-                          className={`relative min-h-0 min-w-0 flex items-center justify-center px-1 py-0.5 ${
+                          className={`relative min-h-0 min-w-0 h-full flex items-center justify-center px-1 py-0.5 overflow-hidden ${
                             isWin ? 'bg-amber-300/20 ring-1 ring-inset ring-amber-200 z-10' : ''
                           }`}
                         >
@@ -576,7 +575,8 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-col items-center justify-between h-full max-h-[460px] w-[175px] shrink-0 pt-1">
+        {/* Right column: Logo + Zeus */}
+        <div className="flex flex-col items-center justify-between h-full w-[175px] shrink-0 pt-1">
           <div className="w-full flex items-center justify-center min-h-[64px]">
             {hasLogoImg ? (
               <img
