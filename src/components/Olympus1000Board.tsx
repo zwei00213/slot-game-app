@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -41,7 +41,7 @@ const SYMBOL_IMAGE_URLS: Record<SymbolId, string> = {
   scatter: '/games/demo-cascade/assets/scatter.png',
 };
 
-const BG_IMAGE_URL = '/games/demo-cascade/assets/olympus-bg.jpg';
+const BG_IMAGE_URL = '/games/demo-cascade/assets/olympus-bg.png';
 const LOGO_IMAGE_URL = '/games/demo-cascade/assets/olympus-logo.png';
 const ZEUS_IMAGE_URL = '/games/demo-cascade/assets/zeus-right.png';
 
