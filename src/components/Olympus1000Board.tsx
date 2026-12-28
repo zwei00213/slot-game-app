@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -41,7 +41,7 @@ const SYMBOL_IMAGE_URLS: Record<SymbolId, string> = {
   scatter: '/games/demo-cascade/assets/scatter.png',
 };
 
-const BG_IMAGE_URL = '/games/demo-cascade/assets/olympus-bg.png';
+const BG_IMAGE_URL = '/games/demo-cascade/assets/olympus-bg.jpg';
 const LOGO_IMAGE_URL = '/games/demo-cascade/assets/olympus-logo.png';
 const ZEUS_IMAGE_URL = '/games/demo-cascade/assets/zeus-right.png';
 
@@ -62,16 +62,16 @@ const MULTIPLIER_VALUES = [
 ];
 
 const SYMBOL_META: Record<SymbolId, { label: string; glyph: string }> = {
-  crown: { label: 'Crown', glyph: '👑' },
-  hourglass: { label: 'Hourglass', glyph: '⏳' },
-  ring: { label: 'Ring', glyph: '💍' },
-  cup: { label: 'Chalice', glyph: '🏆' },
-  red: { label: 'Red Gem', glyph: '♦️' },
-  purple: { label: 'Purple Gem', glyph: '🔻' },
-  yellow: { label: 'Yellow Gem', glyph: '⬡' },
-  green: { label: 'Green Gem', glyph: '▲' },
-  blue: { label: 'Blue Gem', glyph: '🔷' },
-  scatter: { label: 'Scatter', glyph: '⚡' },
+  crown: { label: 'Crown', glyph: '??' },
+  hourglass: { label: 'Hourglass', glyph: '?' },
+  ring: { label: 'Ring', glyph: '??' },
+  cup: { label: 'Chalice', glyph: '??' },
+  red: { label: 'Red Gem', glyph: '??' },
+  purple: { label: 'Purple Gem', glyph: '??' },
+  yellow: { label: 'Yellow Gem', glyph: '?' },
+  green: { label: 'Green Gem', glyph: '?' },
+  blue: { label: 'Blue Gem', glyph: '??' },
+  scatter: { label: 'Scatter', glyph: '?' },
 };
 
 const POOL_NO_SCATTER: Exclude<SymbolId, 'scatter'>[] = [
@@ -211,7 +211,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
 
     if (!inFreeSpins) {
       if (coins < cost) {
-        setBannerText('လက်ကျန်ငွေ မလုံလောက်ပါ — ဖြည့်ပါ');
+        setBannerText('?????????? ??????????? � ???????');
         setAutoSpin(false);
         return;
       }
@@ -445,20 +445,20 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           className="w-10 h-9 rounded-lg bg-gradient-to-b from-amber-300 via-amber-500 to-amber-700 border border-amber-100 text-stone-950 font-black text-base shadow active:scale-95 shrink-0"
           title="Lobby"
         >
-          🏠
+          ??
         </button>
 
         <div className="flex-1 max-w-[780px] h-10 rounded-full bg-gradient-to-r from-[#520b88] via-[#7f169e] to-[#520b88] border-2 border-amber-400 px-6 flex items-center justify-between text-xs font-black shadow-inner">
           <div className="flex flex-col items-center justify-center gap-0.5 leading-none">
-            <span className="text-amber-200 text-[10px]">လက်ကျန်ငွေ</span>
+            <span className="text-amber-200 text-[10px]">??????????</span>
             <span className="text-amber-300 tabular-nums">{coins.toLocaleString()}</span>
           </div>
           <div className="flex flex-col items-center justify-center gap-0.5 leading-none">
-            <span className="text-amber-200 text-[10px]">ကြေး</span>
+            <span className="text-amber-200 text-[10px]">????</span>
             <span className="text-amber-300 tabular-nums">{effectiveBet}</span>
           </div>
           <div className="flex flex-col items-center justify-center gap-0.5 leading-none">
-            <span className="text-amber-200 text-[10px]">အနိုင်ရရှိသည်</span>
+            <span className="text-amber-200 text-[10px]">?????????????</span>
             <span className="text-amber-300 tabular-nums">{lastWin.toLocaleString()}</span>
           </div>
         </div>
@@ -472,7 +472,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           className="w-10 h-9 rounded-full bg-gradient-to-b from-sky-300 to-sky-700 border-2 border-white text-white font-black text-base shadow active:scale-95 shrink-0"
           title="Settings / Rules"
         >
-          ⚙
+          ?
         </button>
       </header>
 
@@ -486,7 +486,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             className="w-9 h-10 rounded-r-lg bg-gradient-to-b from-amber-300 to-amber-700 border border-amber-100 text-stone-950 font-black text-xs shadow self-start"
             title={roomName}
           >
-            ▶
+            ?
           </button>
 
           <button
@@ -518,7 +518,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             <div className="h-6 flex items-center justify-center gap-1.5 text-xs font-black tracking-wide text-amber-200 drop-shadow shrink-0 whitespace-nowrap">
               <span>HIT</span>
               <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-gradient-to-b from-lime-300 to-emerald-700 border border-amber-200 text-[10px]">
-                🔮
+                ??
               </span>
               <span>TO MULTIPLY TUMBLE WIN</span>
               {tumbleStep > 0 && (
@@ -610,7 +610,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                 className="h-full max-h-[340px] w-auto object-contain object-bottom drop-shadow-[0_8px_16px_rgba(0,0,0,0.55)]"
               />
             ) : (
-              <div className="text-7xl pb-2 drop-shadow-[0_6px_14px_rgba(250,204,21,0.55)]">⚡</div>
+              <div className="text-7xl pb-2 drop-shadow-[0_6px_14px_rgba(250,204,21,0.55)]">?</div>
             )}
           </div>
         </div>
@@ -668,7 +668,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             onClick={() => setAnteBet((a) => !a)}
             className="h-10 px-3 rounded-lg bg-gradient-to-b from-indigo-500 to-indigo-900 border border-sky-300 flex items-center justify-center text-[11px] font-black text-white shadow active:scale-95"
           >
-            ရိုက်ကူးခွဲပြောင်းပါ။
+            ?????????????????????
           </button>
 
           <button
@@ -680,7 +680,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                 : 'bg-gradient-to-b from-indigo-500 to-indigo-900 text-white border-sky-300'
             }`}
           >
-            {autoSpin ? 'ရပ်ရန်' : 'အလိုအလျောက်'}
+            {autoSpin ? '??????' : '???????????'}
           </button>
 
           <button
@@ -689,8 +689,8 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             onClick={runSpin}
             className="h-11 px-6 rounded-lg bg-gradient-to-b from-lime-400 via-green-600 to-emerald-800 border-2 border-lime-200 flex flex-col items-center justify-center leading-tight shadow-[0_0_14px_rgba(74,222,128,0.45)] active:scale-95 disabled:opacity-60 transition"
           >
-            <span className="text-sm font-black text-white drop-shadow">လှည့်ရန်</span>
-            <span className="text-[8px] font-bold text-lime-100">အလိုလျောက်သွင်းပြီးနောက်</span>
+            <span className="text-sm font-black text-white drop-shadow">????????</span>
+            <span className="text-[8px] font-bold text-lime-100">????????????????????????</span>
           </button>
         </div>
       </footer>
@@ -705,7 +705,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                 onClick={() => setShowRules(false)}
                 className="px-2.5 py-0.5 rounded bg-red-700 text-xs font-black"
               >
-                ✕
+                ?
               </button>
             </div>
 
@@ -723,15 +723,15 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                       </div>
                       <div className="leading-tight">
                         <div className="font-bold text-amber-200">{SYMBOL_META[sym].label}</div>
-                        <div className="text-[10px] text-slate-100">12–30: {p12}</div>
-                        <div className="text-[10px] text-slate-200">10–11: {p10}</div>
-                        <div className="text-[10px] text-slate-300">8–9: {p8}</div>
+                        <div className="text-[10px] text-slate-100">12�30: {p12}</div>
+                        <div className="text-[10px] text-slate-200">10�11: {p10}</div>
+                        <div className="text-[10px] text-slate-300">8�9: {p8}</div>
                       </div>
                     </div>
                   );
                 })}
                 <div className="col-span-3 rounded-lg bg-amber-500/20 border border-amber-300/60 p-2 text-[11px]">
-                  <strong>SCATTER (⚡):</strong> 6 = 2000 • 5 = 100 • 4 = 60 (Any position)
+                  <strong>SCATTER (?):</strong> 6 = 2000 � 5 = 100 � 4 = 60 (Any position)
                 </div>
               </div>
             )}
@@ -739,18 +739,18 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             {rulesPage === 1 && (
               <div className="space-y-2 text-xs text-slate-100 leading-relaxed">
                 <div className="font-black text-amber-300">TUMBLE FEATURE</div>
-                <p>အနိုင်ရတဲ့ symbol များ ပျောက်သွားပြီး အပေါ်မှ symbol များ ပြုတ်ကျကာ ဆက်တိုက်တွက်ချက်ပါသည်။</p>
+                <p>?????????? symbol ???? ?????????????? ??????? symbol ???? ????????? ??????????????????????</p>
                 <div className="font-black text-amber-300">MULTIPLIER ORBS</div>
-                <p>2x မှ 1000x အထိ ကျရောက်နိုင်ပြီး tumble အဆုံးတွင် ပေါင်း၍ အနိုင်ရငွေကို မြှောက်ပါသည်။</p>
+                <p>2x ?? 1000x ??? ???????????????? tumble ????????? ??????? ????????????? ?????????????</p>
               </div>
             )}
 
             {rulesPage === 2 && (
               <div className="space-y-2 text-xs text-slate-100 leading-relaxed">
                 <div className="font-black text-amber-300">FREE SPINS & BUY FEATURE</div>
-                <p>SCATTER 4 ခုကျလျှင် 15 Free Spins ရရှိပြီး၊ BUY FREE SPINS ဖြင့်လည်း 100x Bet ပေး၍ ချက်ချင်း ဝယ်ယူနိုင်ပါသည်။</p>
+                <p>SCATTER 4 ????????? 15 Free Spins ????????? BUY FREE SPINS ????????? 100x Bet ???? ????????? ????????????????</p>
                 <div className="font-black text-amber-300">DOUBLE CHANCE (ANTE BET)</div>
-                <p>Bet ကို 25% တိုးပြီး SCATTER ကျနိုင်ခြေကို မြှင့်တင်နိုင်ပါသည်။</p>
+                <p>Bet ??? 25% ???????? SCATTER ????????????? ????????????????????</p>
               </div>
             )}
 
@@ -760,7 +760,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                 onClick={() => setRulesPage((p) => (p + 2) % 3)}
                 className="px-4 py-1.5 rounded-lg bg-indigo-700 text-xs font-black"
               >
-                ◀ Prev
+                ? Prev
               </button>
               <span className="text-xs font-bold text-amber-200">Page {rulesPage + 1} / 3</span>
               <button
@@ -768,7 +768,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                 onClick={() => setRulesPage((p) => (p + 1) % 3)}
                 className="px-4 py-1.5 rounded-lg bg-indigo-700 text-xs font-black"
               >
-                Next ▶
+                Next ?
               </button>
             </div>
           </div>
