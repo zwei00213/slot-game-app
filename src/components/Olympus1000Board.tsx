@@ -211,7 +211,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
 
     if (!inFreeSpins) {
       if (coins < cost) {
-        setBannerText('?????????? ??????????? — ???????');
+        setBannerText('?????????? ??????????? ï¿½ ???????');
         setAutoSpin(false);
         return;
       }
@@ -723,15 +723,15 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                       </div>
                       <div className="leading-tight">
                         <div className="font-bold text-amber-200">{SYMBOL_META[sym].label}</div>
-                        <div className="text-[10px] text-slate-100">12–30: {p12}</div>
-                        <div className="text-[10px] text-slate-200">10–11: {p10}</div>
-                        <div className="text-[10px] text-slate-300">8–9: {p8}</div>
+                        <div className="text-[10px] text-slate-100">12ï¿½30: {p12}</div>
+                        <div className="text-[10px] text-slate-200">10ï¿½11: {p10}</div>
+                        <div className="text-[10px] text-slate-300">8ï¿½9: {p8}</div>
                       </div>
                     </div>
                   );
                 })}
                 <div className="col-span-3 rounded-lg bg-amber-500/20 border border-amber-300/60 p-2 text-[11px]">
-                  <strong>SCATTER (?):</strong> 6 = 2000 • 5 = 100 • 4 = 60 (Any position)
+                  <strong>SCATTER (?):</strong> 6 = 2000 ï¿½ 5 = 100 ï¿½ 4 = 60 (Any position)
                 </div>
               </div>
             )}
