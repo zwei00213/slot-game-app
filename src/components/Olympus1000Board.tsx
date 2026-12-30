@@ -129,11 +129,12 @@ const ZeusChromaVideo: React.FC<{
 }> = ({ src, fallbackSrc }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [useFallback, setUseFallback] = useState(false);
   const [hasFrame, setHasFrame] = useState(false);
+  const [fallbackBroken, setFallbackBroken] = useState(false);
 
   useEffect(() => {
-    if (failed) return;
+    if (useFallback) return;
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas) return;
@@ -143,13 +144,29 @@ const ZeusChromaVideo: React.FC<{
 
     let rafId = 0;
     let disposed = false;
+    let frameReceived = false;
+
+    const isMobileLike =
+      typeof navigator !== 'undefined' &&
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
+    // If mobile WebView cannot decode chroma video within 1800ms, switch cleanly to PNG
+    const fallbackTimer = setTimeout(() => {
+      if (!disposed && !frameReceived) {
+        setUseFallback(true);
+      }
+    }, isMobileLike ? 1200 : 2500);
 
     const ensurePlay = () => {
       video.muted = true;
       video.defaultMuted = true;
       const p = video.play();
       if (p && typeof p.catch === 'function') {
-        p.catch(() => {});
+        p.catch(() => {
+          if (!disposed && !frameReceived) {
+            setUseFallback(true);
+          }
+        });
       }
     };
 
@@ -199,6 +216,7 @@ const ZeusChromaVideo: React.FC<{
 
         if (nonBlackCount > 250) {
           ctx.putImageData(frame, 0, 0);
+          frameReceived = true;
           setHasFrame(true);
         }
       }
@@ -213,19 +231,32 @@ const ZeusChromaVideo: React.FC<{
 
     return () => {
       disposed = true;
+      clearTimeout(fallbackTimer);
       cancelAnimationFrame(rafId);
       video.removeEventListener('ended', handleEnded);
       video.removeEventListener('loadeddata', ensurePlay);
     };
-  }, [failed]);
+  }, [useFallback]);
 
-  if (failed) {
+  const fallbackElement = !fallbackBroken ? (
+    <img
+      src={fallbackSrc}
+      alt="Zeus"
+      draggable={false}
+      onError={() => setFallbackBroken(true)}
+      className="h-full w-full max-w-full object-contain object-bottom pointer-events-none select-none drop-shadow-[0_10px_18px_rgba(0,0,0,0.65)]"
+    />
+  ) : (
+    <span className="text-6xl select-none" aria-hidden="true">
+      ⚡
+    </span>
+  );
+
+  if (useFallback) {
     return (
-      <img
-        src={fallbackSrc}
-        alt="Zeus"
-        className="h-full max-h-full w-auto max-w-full object-contain object-bottom"
-      />
+      <div className="relative h-full w-full flex items-end justify-center">
+        {fallbackElement}
+      </div>
     );
   }
 
@@ -237,21 +268,19 @@ const ZeusChromaVideo: React.FC<{
         autoPlay
         muted
         playsInline
-        preload="auto"
-        onError={() => setFailed(true)}
-        className="hidden"
+        preload="metadata"
+        onError={() => setUseFallback(true)}
+        onStalled={() => {
+          if (!hasFrame) setUseFallback(true);
+        }}
+        className="sr-only"
+        aria-hidden="true"
       />
-      {!hasFrame && (
-        <img
-          src={fallbackSrc}
-          alt="Zeus"
-          className="h-full max-h-full w-auto max-w-full object-contain object-bottom pointer-events-none select-none"
-        />
-      )}
+      {!hasFrame && fallbackElement}
       <canvas
         ref={canvasRef}
-        className={`h-full max-h-full w-auto max-w-full object-contain object-bottom pointer-events-none select-none ${
-          hasFrame ? 'opacity-100' : 'opacity-0 absolute'
+        className={`h-full w-full max-w-full object-contain object-bottom pointer-events-none select-none drop-shadow-[0_10px_18px_rgba(0,0,0,0.65)] ${
+          hasFrame ? 'opacity-100' : 'opacity-0 absolute inset-0'
         }`}
       />
     </div>
@@ -694,15 +723,15 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           </div>
         </div>
 
-        {/* Right column: Logo + Zeus Chroma-Key Video */}
-        <div className="flex flex-col items-center justify-between h-full w-[198px] shrink-0 pt-1 pb-2 overflow-hidden">
-          <div className="w-full flex items-center justify-center min-h-[72px] shrink-0">
+        {/* Right column: Logo + Zeus aligned to full 5-row height */}
+        <div className="flex flex-col items-center justify-between h-full w-[212px] shrink-0 pt-1 pb-0 overflow-hidden">
+          <div className="w-full flex items-center justify-center h-[64px] shrink-0">
             {hasLogoImg ? (
               <img
                 src={LOGO_IMAGE_URL}
                 alt="Gates of Olympus"
                 onError={() => setHasLogoImg(false)}
-                className="max-h-[82px] w-auto object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.7)]"
+                className="max-h-[60px] w-auto object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.7)]"
               />
             ) : (
               <div className="px-3 py-1 rounded-xl bg-amber-950/85 border-2 border-amber-400 text-center">
@@ -712,7 +741,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             )}
           </div>
 
-          <div className="flex-1 min-h-0 w-full flex items-end justify-center overflow-hidden px-1">
+          <div className="flex-1 min-h-0 w-full flex items-end justify-center overflow-visible">
             <ZeusChromaVideo src={ZEUS_VIDEO_URL} fallbackSrc={ZEUS_FALLBACK_URL} />
           </div>
         </div>
