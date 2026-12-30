@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
 }
@@ -154,4 +156,18 @@ body {
 
 .arrow-bob-y {
   animation: arrowBobVertical 1.05s ease-in-out infinite;
+}
+
+@keyframes zeusFloat {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-10px) scale(1.012);
+  }
+}
+
+.zeus-float-anim {
+  animation: zeusFloat 3.6s ease-in-out infinite;
+  will-change: transform;
 }
