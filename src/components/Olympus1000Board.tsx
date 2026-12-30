@@ -131,6 +131,7 @@ const ZeusChromaVideo: React.FC<{
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [useFallback, setUseFallback] = useState(false);
   const [hasFrame, setHasFrame] = useState(false);
+  const [fallbackRetry, setFallbackRetry] = useState(0);
   const [fallbackBroken, setFallbackBroken] = useState(false);
 
   useEffect(() => {
@@ -150,12 +151,11 @@ const ZeusChromaVideo: React.FC<{
       typeof navigator !== 'undefined' &&
       /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
-    // If mobile WebView cannot decode chroma video within 1800ms, switch cleanly to PNG
     const fallbackTimer = setTimeout(() => {
       if (!disposed && !frameReceived) {
         setUseFallback(true);
       }
-    }, isMobileLike ? 1200 : 2500);
+    }, isMobileLike ? 900 : 2200);
 
     const ensurePlay = () => {
       video.muted = true;
@@ -238,13 +238,22 @@ const ZeusChromaVideo: React.FC<{
     };
   }, [useFallback]);
 
+  const resolvedFallbackSrc =
+    fallbackRetry > 0 ? `${fallbackSrc}?v=${fallbackRetry}` : fallbackSrc;
+
   const fallbackElement = !fallbackBroken ? (
     <img
-      src={fallbackSrc}
+      src={resolvedFallbackSrc}
       alt="Zeus"
       draggable={false}
-      onError={() => setFallbackBroken(true)}
-      className="h-full w-full max-w-full object-contain object-bottom pointer-events-none select-none drop-shadow-[0_10px_18px_rgba(0,0,0,0.65)]"
+      onError={() => {
+        if (fallbackRetry < 1) {
+          setFallbackRetry(1);
+        } else {
+          setFallbackBroken(true);
+        }
+      }}
+      className="h-full w-full object-contain object-bottom pointer-events-none select-none drop-shadow-[0_12px_20px_rgba(0,0,0,0.68)]"
     />
   ) : (
     <span className="text-6xl select-none" aria-hidden="true">
@@ -254,14 +263,14 @@ const ZeusChromaVideo: React.FC<{
 
   if (useFallback) {
     return (
-      <div className="relative h-full w-full flex items-end justify-center">
+      <div className="relative h-full w-full flex items-end justify-center olympus-zeus-float">
         {fallbackElement}
       </div>
     );
   }
 
   return (
-    <div className="relative h-full w-full flex items-end justify-center">
+    <div className="relative h-full w-full flex items-end justify-center olympus-zeus-float">
       <video
         ref={videoRef}
         src={src}
@@ -279,7 +288,7 @@ const ZeusChromaVideo: React.FC<{
       {!hasFrame && fallbackElement}
       <canvas
         ref={canvasRef}
-        className={`h-full w-full max-w-full object-contain object-bottom pointer-events-none select-none drop-shadow-[0_10px_18px_rgba(0,0,0,0.65)] ${
+        className={`h-full w-full object-contain object-bottom pointer-events-none select-none drop-shadow-[0_12px_20px_rgba(0,0,0,0.68)] ${
           hasFrame ? 'opacity-100' : 'opacity-0 absolute inset-0'
         }`}
       />
@@ -566,6 +575,10 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           78% { transform: translateY(4%); opacity: 1; }
           100% { transform: translateY(0%); opacity: 1; }
         }
+        @keyframes olympusZeusFloat {
+          0%, 100% { transform: translateY(4px); }
+          50% { transform: translateY(-12px); }
+        }
         .olympus-drop-out {
           animation: olympusDropOut 0.26s cubic-bezier(0.55, 0, 1, 0.45) both;
         }
@@ -574,6 +587,10 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
         }
         .olympus-tumble-drop {
           animation: olympusTumbleDrop 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .olympus-zeus-float {
+          animation: olympusZeusFloat 3.4s ease-in-out infinite;
+          will-change: transform;
         }
       `}</style>
 
@@ -723,15 +740,15 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           </div>
         </div>
 
-        {/* Right column: Logo + Zeus aligned to full 5-row height */}
-        <div className="flex flex-col items-center justify-between h-full w-[212px] shrink-0 pt-1 pb-0 overflow-hidden">
-          <div className="w-full flex items-center justify-center h-[64px] shrink-0">
+        {/* Right column: Logo + Full 5-row floating Zeus */}
+        <div className="flex flex-col items-center justify-between h-full w-[228px] shrink-0 pt-0.5 pb-0 overflow-visible">
+          <div className="w-full flex items-center justify-center h-[52px] shrink-0">
             {hasLogoImg ? (
               <img
                 src={LOGO_IMAGE_URL}
                 alt="Gates of Olympus"
                 onError={() => setHasLogoImg(false)}
-                className="max-h-[60px] w-auto object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.7)]"
+                className="max-h-[48px] w-auto object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.7)]"
               />
             ) : (
               <div className="px-3 py-1 rounded-xl bg-amber-950/85 border-2 border-amber-400 text-center">
