@@ -130,6 +130,7 @@ const ZeusChromaVideo: React.FC<{
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [failed, setFailed] = useState(false);
+  const [hasFrame, setHasFrame] = useState(false);
 
   useEffect(() => {
     if (failed) return;
@@ -141,22 +142,54 @@ const ZeusChromaVideo: React.FC<{
     if (!ctx) return;
 
     let rafId = 0;
+    let disposed = false;
+
+    const ensurePlay = () => {
+      video.muted = true;
+      video.defaultMuted = true;
+      const p = video.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {});
+      }
+    };
+
+    const handleEnded = () => {
+      try {
+        video.currentTime = 0.02;
+        ensurePlay();
+      } catch {
+        // ignore seek errors during loop reset
+      }
+    };
 
     const renderFrame = () => {
+      if (disposed) return;
+
+      if (video.paused && !video.ended) {
+        ensurePlay();
+      }
+
       if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
         if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
           canvas.width = video.videoWidth;
           canvas.height = video.videoHeight;
         }
 
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
         const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
         const data = frame.data;
 
+        let nonBlackCount = 0;
         for (let i = 0; i < data.length; i += 4) {
           const r = data[i];
           const g = data[i + 1];
           const b = data[i + 2];
+
+          if (r > 14 || g > 14 || b > 14) {
+            nonBlackCount += 1;
+          }
 
           if (g > 95 && g - r > 35 && g - b > 35) {
             const spill = Math.min(1, (g - Math.max(r, b)) / 90);
@@ -164,17 +197,25 @@ const ZeusChromaVideo: React.FC<{
           }
         }
 
-        ctx.putImageData(frame, 0, 0);
+        if (nonBlackCount > 250) {
+          ctx.putImageData(frame, 0, 0);
+          setHasFrame(true);
+        }
       }
 
       rafId = requestAnimationFrame(renderFrame);
     };
 
-    video.play().catch(() => {});
+    video.addEventListener('ended', handleEnded);
+    video.addEventListener('loadeddata', ensurePlay);
+    ensurePlay();
     rafId = requestAnimationFrame(renderFrame);
 
     return () => {
+      disposed = true;
       cancelAnimationFrame(rafId);
+      video.removeEventListener('ended', handleEnded);
+      video.removeEventListener('loadeddata', ensurePlay);
     };
   }, [failed]);
 
@@ -194,15 +235,24 @@ const ZeusChromaVideo: React.FC<{
         ref={videoRef}
         src={src}
         autoPlay
-        loop
         muted
         playsInline
+        preload="auto"
         onError={() => setFailed(true)}
         className="hidden"
       />
+      {!hasFrame && (
+        <img
+          src={fallbackSrc}
+          alt="Zeus"
+          className="h-full max-h-full w-auto max-w-full object-contain object-bottom pointer-events-none select-none"
+        />
+      )}
       <canvas
         ref={canvasRef}
-        className="h-full max-h-full w-auto max-w-full object-contain object-bottom pointer-events-none select-none"
+        className={`h-full max-h-full w-auto max-w-full object-contain object-bottom pointer-events-none select-none ${
+          hasFrame ? 'opacity-100' : 'opacity-0 absolute'
+        }`}
       />
     </div>
   );
