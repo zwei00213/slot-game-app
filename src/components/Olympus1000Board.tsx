@@ -43,7 +43,8 @@ const SYMBOL_IMAGE_URLS: Record<SymbolId, string> = {
 
 const BG_IMAGE_URL = '/games/demo-cascade/assets/olympus-bg.jpg';
 const LOGO_IMAGE_URL = '/games/demo-cascade/assets/olympus-logo.png';
-const ZEUS_IMAGE_URL = '/games/demo-cascade/assets/zeus-right.png';
+const ZEUS_VIDEO_URL = '/games/demo-cascade/assets/zeus-right.mp4';
+const ZEUS_FALLBACK_URL = '/games/demo-cascade/assets/zeus-right.png';
 
 const PAYTABLE: Record<Exclude<SymbolId, 'scatter'>, [number, number, number]> = {
   crown: [200, 500, 1000],
@@ -122,6 +123,91 @@ function rollMultiplierMap(grid: SymbolId[], isFreeSpin: boolean): Record<number
   return map;
 }
 
+const ZeusChromaVideo: React.FC<{
+  src: string;
+  fallbackSrc: string;
+}> = ({ src, fallbackSrc }) => {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (failed) return;
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    if (!video || !canvas) return;
+
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+
+    let rafId = 0;
+
+    const renderFrame = () => {
+      if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+        if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+        }
+
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const data = frame.data;
+
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+
+          if (g > 95 && g - r > 35 && g - b > 35) {
+            const spill = Math.min(1, (g - Math.max(r, b)) / 90);
+            data[i + 3] = Math.round(data[i + 3] * (1 - spill));
+          }
+        }
+
+        ctx.putImageData(frame, 0, 0);
+      }
+
+      rafId = requestAnimationFrame(renderFrame);
+    };
+
+    video.play().catch(() => {});
+    rafId = requestAnimationFrame(renderFrame);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+    };
+  }, [failed]);
+
+  if (failed) {
+    return (
+      <img
+        src={fallbackSrc}
+        alt="Zeus"
+        className="h-full max-h-full w-auto max-w-full object-contain object-bottom"
+      />
+    );
+  }
+
+  return (
+    <div className="relative h-full w-full flex items-end justify-center">
+      <video
+        ref={videoRef}
+        src={src}
+        autoPlay
+        loop
+        muted
+        playsInline
+        onError={() => setFailed(true)}
+        className="hidden"
+      />
+      <canvas
+        ref={canvasRef}
+        className="h-full max-h-full w-auto max-w-full object-contain object-bottom pointer-events-none select-none"
+      />
+    </div>
+  );
+};
+
 export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
   roomName,
   denomCode,
@@ -149,7 +235,6 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
   const [bannerText, setBannerText] = useState<string>('လှည့်ရန် အသင့်ရှိပါပြီ');
   const [hasBgImg, setHasBgImg] = useState<boolean>(true);
   const [hasLogoImg, setHasLogoImg] = useState<boolean>(true);
-  const [hasZeusImg, setHasZeusImg] = useState<boolean>(true);
   const [brokenSymbols, setBrokenSymbols] = useState<Set<SymbolId>>(new Set());
 
   const autoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -382,32 +467,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           preserveAspectRatio="xMidYMid slice"
           className="pointer-events-none absolute inset-0 w-full h-full z-0"
         >
-          <defs>
-            <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#2563eb" />
-              <stop offset="52%" stopColor="#93c5fd" />
-              <stop offset="84%" stopColor="#fde68a" />
-              <stop offset="100%" stopColor="#b45309" />
-            </linearGradient>
-            <linearGradient id="pillarGrad" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#fef3c7" />
-              <stop offset="55%" stopColor="#e5e7eb" />
-              <stop offset="100%" stopColor="#9ca3af" />
-            </linearGradient>
-          </defs>
-          <rect width="1200" height="700" fill="url(#skyGrad)" />
-          <circle cx="600" cy="240" r="240" fill="#fef08a" opacity="0.28" />
-          <rect x="28" y="95" width="76" height="535" rx="6" fill="url(#pillarGrad)" opacity="0.92" />
-          <rect x="16" y="75" width="100" height="28" rx="4" fill="#fbbf24" />
-          <rect x="148" y="165" width="54" height="445" rx="5" fill="url(#pillarGrad)" opacity="0.72" />
-          <rect x="1096" y="95" width="76" height="535" rx="6" fill="url(#pillarGrad)" opacity="0.92" />
-          <rect x="1084" y="75" width="100" height="28" rx="4" fill="#fbbf24" />
-          <rect x="998" y="165" width="54" height="445" rx="5" fill="url(#pillarGrad)" opacity="0.72" />
-          <ellipse cx="66" cy="64" rx="22" ry="34" fill="#f97316" opacity="0.88" />
-          <ellipse cx="66" cy="68" rx="11" ry="18" fill="#fef08a" />
-          <ellipse cx="1134" cy="64" rx="22" ry="34" fill="#f97316" opacity="0.88" />
-          <ellipse cx="1134" cy="68" rx="11" ry="18" fill="#fef08a" />
-          <rect x="0" y="612" width="1200" height="88" fill="#92400e" opacity="0.85" />
+          <rect width="1200" height="700" fill="#2563eb" />
         </svg>
       )}
 
@@ -427,28 +487,6 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           78% { transform: translateY(4%); opacity: 1; }
           100% { transform: translateY(0%); opacity: 1; }
         }
-        @keyframes zeusLivingMotion {
-          0% {
-            transform: translateY(0px) scale(1, 1) skewX(0deg);
-            filter: drop-shadow(0 10px 18px rgba(250, 204, 21, 0.42));
-          }
-          25% {
-            transform: translateY(-7px) scale(1.015, 0.992) skewX(-1.8deg);
-            filter: drop-shadow(0 16px 24px rgba(250, 204, 21, 0.58));
-          }
-          50% {
-            transform: translateY(-2px) scale(0.994, 1.012) skewX(1.4deg);
-            filter: drop-shadow(0 12px 20px rgba(125, 211, 252, 0.48));
-          }
-          75% {
-            transform: translateY(-9px) scale(1.018, 0.99) skewX(-1.2deg);
-            filter: drop-shadow(0 18px 26px rgba(250, 204, 21, 0.62));
-          }
-          100% {
-            transform: translateY(0px) scale(1, 1) skewX(0deg);
-            filter: drop-shadow(0 10px 18px rgba(250, 204, 21, 0.42));
-          }
-        }
         .olympus-drop-out {
           animation: olympusDropOut 0.26s cubic-bezier(0.55, 0, 1, 0.45) both;
         }
@@ -458,13 +496,9 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
         .olympus-tumble-drop {
           animation: olympusTumbleDrop 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
         }
-        .zeus-living-anim {
-          transform-origin: 50% 88%;
-          animation: zeusLivingMotion 3.2s ease-in-out infinite;
-        }
       `}</style>
 
-      {/* Top HUD (sized for native/WebView app without external bar) */}
+      {/* Top HUD */}
       <header className="relative z-20 h-[66px] px-4 flex items-center justify-between gap-3 bg-gradient-to-b from-[#4a0e78] via-[#2c054a] to-[#1a022e] border-b-2 border-amber-400 shrink-0">
         <button
           type="button"
@@ -539,7 +573,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           </button>
         </div>
 
-        {/* Center Board (expanded inside red frame) */}
+        {/* Center Board */}
         <div className="flex-1 min-w-0 h-full flex items-center justify-center">
           <div className="w-full h-full max-w-[1040px] rounded-xl border-[4px] border-amber-300 bg-gradient-to-b from-[#5b177a]/95 via-[#430d61]/95 to-[#2b0642]/95 p-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.65)] flex flex-col">
             <div className="h-8 flex items-center justify-center gap-2 text-base font-black tracking-wide text-amber-200 drop-shadow shrink-0 whitespace-nowrap">
@@ -610,7 +644,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           </div>
         </div>
 
-        {/* Right column: Logo + Zeus framed strictly inside red box with living motion */}
+        {/* Right column: Logo + Zeus Chroma-Key Video */}
         <div className="flex flex-col items-center justify-between h-full w-[198px] shrink-0 pt-1 pb-2 overflow-hidden">
           <div className="w-full flex items-center justify-center min-h-[72px] shrink-0">
             {hasLogoImg ? (
@@ -629,21 +663,12 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           </div>
 
           <div className="flex-1 min-h-0 w-full flex items-end justify-center overflow-hidden px-1">
-            {hasZeusImg ? (
-              <img
-                src={ZEUS_IMAGE_URL}
-                alt="Zeus"
-                onError={() => setHasZeusImg(false)}
-                className="h-full max-h-full w-auto max-w-full object-contain object-bottom zeus-living-anim"
-              />
-            ) : (
-              <div className="text-7xl pb-2 drop-shadow-[0_6px_14px_rgba(250,204,21,0.55)]">⚡</div>
-            )}
+            <ZeusChromaVideo src={ZEUS_VIDEO_URL} fallbackSrc={ZEUS_FALLBACK_URL} />
           </div>
         </div>
       </main>
 
-      {/* Bottom Control Bar (larger icons & controls for app/WebView) */}
+      {/* Bottom Control Bar */}
       <footer className="relative z-20 h-[76px] px-4 flex items-center justify-between gap-2.5 bg-gradient-to-t from-[#3a055e] via-[#5e0f96] to-[#3c0661] border-t-2 border-amber-400 shrink-0">
         <div className="flex items-center gap-2.5">
           <button
