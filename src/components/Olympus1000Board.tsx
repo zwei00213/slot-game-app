@@ -130,27 +130,13 @@ const ZeusChromaVideo: React.FC<{
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const offscreenRef = useRef<HTMLCanvasElement | null>(null);
-  const [isMobileView, setIsMobileView] = useState(false);
   const [useFallback, setUseFallback] = useState(false);
   const [hasFrame, setHasFrame] = useState(false);
   const [fallbackRetry, setFallbackRetry] = useState(0);
   const [fallbackBroken, setFallbackBroken] = useState(false);
 
   useEffect(() => {
-    const checkViewport = () => {
-      const mobileUa =
-        typeof navigator !== 'undefined' &&
-        /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-      const narrowScreen = typeof window !== 'undefined' && window.innerWidth < 768;
-      setIsMobileView(mobileUa || narrowScreen);
-    };
-    checkViewport();
-    window.addEventListener('resize', checkViewport);
-    return () => window.removeEventListener('resize', checkViewport);
-  }, []);
-
-  useEffect(() => {
-    if (isMobileView || useFallback) return;
+    if (useFallback) return;
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas) return;
@@ -174,7 +160,7 @@ const ZeusChromaVideo: React.FC<{
       if (!disposed && !frameReceived) {
         setUseFallback(true);
       }
-    }, 2400);
+    }, 3500);
 
     const ensurePlay = () => {
       video.muted = true;
@@ -182,9 +168,7 @@ const ZeusChromaVideo: React.FC<{
       const p = video.play();
       if (p && typeof p.catch === 'function') {
         p.catch(() => {
-          if (!disposed && !frameReceived) {
-            setUseFallback(true);
-          }
+          // Wait for user gesture or fallback timer if completely blocked
         });
       }
     };
@@ -202,6 +186,12 @@ const ZeusChromaVideo: React.FC<{
     const handleSeeked = () => {
       seekingLoop = false;
       ensurePlay();
+    };
+
+    const handleUserGesture = () => {
+      if (!disposed && !frameReceived) {
+        ensurePlay();
+      }
     };
 
     const renderFrame = () => {
@@ -263,6 +253,10 @@ const ZeusChromaVideo: React.FC<{
     video.addEventListener('ended', handleEnded);
     video.addEventListener('seeked', handleSeeked);
     video.addEventListener('loadeddata', ensurePlay);
+    video.addEventListener('canplay', ensurePlay);
+    window.addEventListener('pointerdown', handleUserGesture, { passive: true });
+    window.addEventListener('touchstart', handleUserGesture, { passive: true });
+
     ensurePlay();
     rafId = requestAnimationFrame(renderFrame);
 
@@ -273,8 +267,11 @@ const ZeusChromaVideo: React.FC<{
       video.removeEventListener('ended', handleEnded);
       video.removeEventListener('seeked', handleSeeked);
       video.removeEventListener('loadeddata', ensurePlay);
+      video.removeEventListener('canplay', ensurePlay);
+      window.removeEventListener('pointerdown', handleUserGesture);
+      window.removeEventListener('touchstart', handleUserGesture);
     };
-  }, [isMobileView, useFallback]);
+  }, [useFallback]);
 
   const resolvedFallbackSrc =
     fallbackRetry > 0 ? `${fallbackSrc}?v=${fallbackRetry}` : fallbackSrc;
@@ -299,7 +296,7 @@ const ZeusChromaVideo: React.FC<{
     </span>
   );
 
-  if (isMobileView || useFallback) {
+  if (useFallback) {
     return (
       <div className="relative h-full w-full flex items-end justify-center olympus-zeus-float">
         {fallbackElement}
@@ -314,8 +311,9 @@ const ZeusChromaVideo: React.FC<{
         src={src}
         autoPlay
         muted
+        loop
         playsInline
-        preload="metadata"
+        preload="auto"
         onError={() => setUseFallback(true)}
         className="sr-only"
         aria-hidden="true"
