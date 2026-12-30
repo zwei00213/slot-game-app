@@ -129,13 +129,28 @@ const ZeusChromaVideo: React.FC<{
 }> = ({ src, fallbackSrc }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const offscreenRef = useRef<HTMLCanvasElement | null>(null);
+  const [isMobileView, setIsMobileView] = useState(false);
   const [useFallback, setUseFallback] = useState(false);
   const [hasFrame, setHasFrame] = useState(false);
   const [fallbackRetry, setFallbackRetry] = useState(0);
   const [fallbackBroken, setFallbackBroken] = useState(false);
 
   useEffect(() => {
-    if (useFallback) return;
+    const checkViewport = () => {
+      const mobileUa =
+        typeof navigator !== 'undefined' &&
+        /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+      const narrowScreen = typeof window !== 'undefined' && window.innerWidth < 768;
+      setIsMobileView(mobileUa || narrowScreen);
+    };
+    checkViewport();
+    window.addEventListener('resize', checkViewport);
+    return () => window.removeEventListener('resize', checkViewport);
+  }, []);
+
+  useEffect(() => {
+    if (isMobileView || useFallback) return;
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas) return;
@@ -143,19 +158,23 @@ const ZeusChromaVideo: React.FC<{
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
 
+    if (!offscreenRef.current) {
+      offscreenRef.current = document.createElement('canvas');
+    }
+    const offscreen = offscreenRef.current;
+    const offCtx = offscreen.getContext('2d', { willReadFrequently: true });
+    if (!offCtx) return;
+
     let rafId = 0;
     let disposed = false;
     let frameReceived = false;
-
-    const isMobileLike =
-      typeof navigator !== 'undefined' &&
-      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    let seekingLoop = false;
 
     const fallbackTimer = setTimeout(() => {
       if (!disposed && !frameReceived) {
         setUseFallback(true);
       }
-    }, isMobileLike ? 900 : 2200);
+    }, 2400);
 
     const ensurePlay = () => {
       video.muted = true;
@@ -172,30 +191,45 @@ const ZeusChromaVideo: React.FC<{
 
     const handleEnded = () => {
       try {
-        video.currentTime = 0.02;
+        seekingLoop = true;
+        video.currentTime = 0.04;
         ensurePlay();
       } catch {
-        // ignore seek errors during loop reset
+        seekingLoop = false;
       }
+    };
+
+    const handleSeeked = () => {
+      seekingLoop = false;
+      ensurePlay();
     };
 
     const renderFrame = () => {
       if (disposed) return;
 
-      if (video.paused && !video.ended) {
+      if (!seekingLoop && video.paused && !video.ended) {
         ensurePlay();
       }
 
-      if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+      if (
+        !seekingLoop &&
+        video.readyState >= 2 &&
+        video.videoWidth > 0 &&
+        video.videoHeight > 0
+      ) {
+        if (offscreen.width !== video.videoWidth || offscreen.height !== video.videoHeight) {
+          offscreen.width = video.videoWidth;
+          offscreen.height = video.videoHeight;
+        }
         if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
           canvas.width = video.videoWidth;
           canvas.height = video.videoHeight;
         }
 
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        offCtx.clearRect(0, 0, offscreen.width, offscreen.height);
+        offCtx.drawImage(video, 0, 0, offscreen.width, offscreen.height);
 
-        const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const frame = offCtx.getImageData(0, 0, offscreen.width, offscreen.height);
         const data = frame.data;
 
         let nonBlackCount = 0;
@@ -204,7 +238,7 @@ const ZeusChromaVideo: React.FC<{
           const g = data[i + 1];
           const b = data[i + 2];
 
-          if (r > 14 || g > 14 || b > 14) {
+          if (r > 18 || g > 18 || b > 18) {
             nonBlackCount += 1;
           }
 
@@ -214,8 +248,10 @@ const ZeusChromaVideo: React.FC<{
           }
         }
 
-        if (nonBlackCount > 250) {
-          ctx.putImageData(frame, 0, 0);
+        if (nonBlackCount > 400) {
+          offCtx.putImageData(frame, 0, 0);
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(offscreen, 0, 0);
           frameReceived = true;
           setHasFrame(true);
         }
@@ -225,6 +261,7 @@ const ZeusChromaVideo: React.FC<{
     };
 
     video.addEventListener('ended', handleEnded);
+    video.addEventListener('seeked', handleSeeked);
     video.addEventListener('loadeddata', ensurePlay);
     ensurePlay();
     rafId = requestAnimationFrame(renderFrame);
@@ -234,9 +271,10 @@ const ZeusChromaVideo: React.FC<{
       clearTimeout(fallbackTimer);
       cancelAnimationFrame(rafId);
       video.removeEventListener('ended', handleEnded);
+      video.removeEventListener('seeked', handleSeeked);
       video.removeEventListener('loadeddata', ensurePlay);
     };
-  }, [useFallback]);
+  }, [isMobileView, useFallback]);
 
   const resolvedFallbackSrc =
     fallbackRetry > 0 ? `${fallbackSrc}?v=${fallbackRetry}` : fallbackSrc;
@@ -247,8 +285,8 @@ const ZeusChromaVideo: React.FC<{
       alt="Zeus"
       draggable={false}
       onError={() => {
-        if (fallbackRetry < 1) {
-          setFallbackRetry(1);
+        if (fallbackRetry < 2) {
+          setFallbackRetry((r) => r + 1);
         } else {
           setFallbackBroken(true);
         }
@@ -261,7 +299,7 @@ const ZeusChromaVideo: React.FC<{
     </span>
   );
 
-  if (useFallback) {
+  if (isMobileView || useFallback) {
     return (
       <div className="relative h-full w-full flex items-end justify-center olympus-zeus-float">
         {fallbackElement}
@@ -279,9 +317,6 @@ const ZeusChromaVideo: React.FC<{
         playsInline
         preload="metadata"
         onError={() => setUseFallback(true)}
-        onStalled={() => {
-          if (!hasFrame) setUseFallback(true);
-        }}
         className="sr-only"
         aria-hidden="true"
       />
@@ -289,7 +324,7 @@ const ZeusChromaVideo: React.FC<{
       <canvas
         ref={canvasRef}
         className={`h-full w-full object-contain object-bottom pointer-events-none select-none drop-shadow-[0_12px_20px_rgba(0,0,0,0.68)] ${
-          hasFrame ? 'opacity-100' : 'opacity-0 absolute inset-0'
+          hasFrame ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       />
     </div>
