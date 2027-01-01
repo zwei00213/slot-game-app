@@ -418,13 +418,13 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
         <button
           type="button"
           onClick={onBackToLobby}
-          className="w-13 h-12 px-3 rounded-xl bg-gradient-to-b from-amber-300 via-amber-500 to-amber-700 border-2 border-amber-100 text-stone-950 font-black text-2xl shadow active:scale-95 shrink-0"
+          className="w-12 h-12 px-3 rounded-xl bg-gradient-to-b from-amber-300 via-amber-500 to-amber-700 border-2 border-amber-100 text-stone-950 font-black text-2xl shadow active:scale-95 shrink-0"
           title="Lobby"
         >
           🏠
         </button>
 
-        <div className="flex-1 max-w-[920px] h-13 rounded-full bg-gradient-to-r from-[#520b88] via-[#7f169e] to-[#520b88] border-2 border-amber-400 px-7 flex items-center justify-between font-black shadow-inner">
+        <div className="flex-1 max-w-[920px] h-12 rounded-full bg-gradient-to-r from-[#520b88] via-[#7f169e] to-[#520b88] border-2 border-amber-400 px-7 flex items-center justify-between font-black shadow-inner">
           <div className="flex flex-col items-center justify-center gap-0.5 leading-none">
             <span className="text-amber-200 text-sm">လက်ကျန်ငွေ</span>
             <span className="text-amber-300 text-lg tabular-nums">{coins.toLocaleString()}</span>
@@ -445,7 +445,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             setRulesPage(0);
             setShowRules(true);
           }}
-          className="w-13 h-12 px-3 rounded-full bg-gradient-to-b from-sky-300 to-sky-700 border-2 border-white text-white font-black text-2xl shadow active:scale-95 shrink-0"
+          className="w-12 h-12 px-3 rounded-full bg-gradient-to-b from-sky-300 to-sky-700 border-2 border-white text-white font-black text-2xl shadow active:scale-95 shrink-0"
           title="Settings / Rules"
         >
           ⚙
@@ -564,15 +564,16 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
       </main>
 
       {/* Bottom Control Bar */}
-      <footer className="relative z-20 min-h-[76px] px-3 sm:px-4 py-1.5 flex flex-wrap md:flex-nowrap items-center justify-between gap-2 bg-gradient-to-t from-[#3a055e] via-[#5e0f96] to-[#3c0661] border-t-2 border-amber-400 shrink-0">
-        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+      <footer className="relative z-20 min-h-[68px] w-full px-2 sm:px-4 py-1.5 flex items-center justify-between gap-1.5 sm:gap-2.5 bg-gradient-to-t from-[#3a055e] via-[#5e0f96] to-[#3c0661] border-t-2 border-amber-400 shrink-0 overflow-hidden">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={() => {
               setRulesPage(0);
               setShowRules(true);
             }}
-            className="w-11 h-12 sm:w-13 sm:h-13 rounded-xl bg-gradient-to-b from-sky-300 to-blue-700 border-2 border-white font-black text-xl sm:text-2xl text-white shadow active:scale-95"
+            className="w-9 h-10 sm:w-12 sm:h-12 rounded-lg bg-gradient-to-b from-sky-300 to-blue-700 border-2 border-white font-black text-lg sm:text-xl text-white shadow active:scale-95 flex items-center justify-center shrink-0"
+            title="Info / Rules"
           >
             i
           </button>
@@ -581,12 +582,13 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             type="button"
             disabled={isSpinning}
             onClick={() => setBetMultiplier((b) => Math.max(10, b - 10))}
-            className="w-11 h-12 sm:w-13 sm:h-13 rounded-xl bg-gradient-to-b from-sky-300 to-blue-700 border-2 border-white font-black text-2xl sm:text-3xl text-white shadow active:scale-95 disabled:opacity-50"
+            className="w-9 h-10 sm:w-12 sm:h-12 rounded-lg bg-gradient-to-b from-sky-300 to-blue-700 border-2 border-white font-black text-xl sm:text-2xl text-white shadow active:scale-95 disabled:opacity-50 flex items-center justify-center shrink-0"
+            title="Decrease Bet"
           >
             -
           </button>
 
-          <div className="px-3 sm:px-5 h-12 sm:h-13 rounded-xl bg-[#1d0530] border-2 border-amber-400 flex items-center justify-center text-base sm:text-xl font-black text-amber-200 tabular-nums whitespace-nowrap">
+          <div className="min-w-[44px] sm:min-w-[68px] px-2 sm:px-3 h-10 sm:h-12 rounded-lg bg-[#1d0530] border-2 border-amber-400 flex items-center justify-center text-sm sm:text-lg font-black text-amber-200 tabular-nums whitespace-nowrap shrink-0">
             {effectiveBet}
           </div>
 
@@ -594,26 +596,27 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             type="button"
             disabled={isSpinning}
             onClick={() => setBetMultiplier((b) => Math.min(1000, b + 10))}
-            className="w-11 h-12 sm:w-13 sm:h-13 rounded-xl bg-gradient-to-b from-sky-300 to-blue-700 border-2 border-white font-black text-2xl sm:text-3xl text-white shadow active:scale-95 disabled:opacity-50"
+            className="w-9 h-10 sm:w-12 sm:h-12 rounded-lg bg-gradient-to-b from-sky-300 to-blue-700 border-2 border-white font-black text-xl sm:text-2xl text-white shadow active:scale-95 disabled:opacity-50 flex items-center justify-center shrink-0"
+            title="Increase Bet"
           >
             +
           </button>
 
-          <div className="flex w-11 h-12 sm:w-13 sm:h-13 rounded-xl bg-gradient-to-b from-sky-300 to-blue-700 border-2 border-white items-center justify-center text-xs sm:text-sm font-black text-white shrink-0">
+          <div className="w-9 h-10 sm:w-12 sm:h-12 rounded-lg bg-gradient-to-b from-sky-300 to-blue-700 border-2 border-white flex items-center justify-center text-[11px] sm:text-sm font-black text-white shrink-0">
             {denomCode || '1C'}
           </div>
         </div>
 
-        <div className="flex-1 min-w-[120px] max-w-[320px] h-12 sm:h-13 rounded-xl bg-[#47056b] border-2 border-pink-400/80 flex items-center justify-center px-3 text-xs sm:text-sm font-black text-amber-200 whitespace-nowrap overflow-hidden text-ellipsis">
+        <div className="flex-1 min-w-[90px] max-w-[300px] h-10 sm:h-12 rounded-lg bg-[#47056b] border-2 border-pink-400/80 flex items-center justify-center px-2 sm:px-3 text-[11px] sm:text-sm font-black text-amber-200 whitespace-nowrap overflow-hidden text-ellipsis">
           {bannerText}
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           <button
             type="button"
             disabled={isSpinning}
             onClick={() => setAnteBet((a) => !a)}
-            className="h-12 sm:h-13 px-3 sm:px-4 rounded-xl bg-gradient-to-b from-indigo-500 to-indigo-900 border-2 border-sky-300 flex items-center justify-center text-xs sm:text-sm font-black text-white shadow active:scale-95 whitespace-nowrap shrink-0"
+            className="h-10 sm:h-12 px-2 sm:px-3.5 rounded-lg bg-gradient-to-b from-indigo-500 to-indigo-900 border-2 border-sky-300 flex items-center justify-center text-[11px] sm:text-sm font-black text-white shadow active:scale-95 whitespace-nowrap shrink-0"
           >
             လိုက်ခွဲပြောင်းပါ
           </button>
@@ -621,7 +624,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           <button
             type="button"
             onClick={() => setAutoSpin((v) => !v)}
-            className={`h-12 sm:h-13 px-3 sm:px-4 rounded-xl border-2 text-xs sm:text-sm font-black shadow active:scale-95 whitespace-nowrap shrink-0 ${
+            className={`h-10 sm:h-12 px-2 sm:px-3.5 rounded-lg border-2 text-[11px] sm:text-sm font-black shadow active:scale-95 whitespace-nowrap shrink-0 ${
               autoSpin
                 ? 'bg-gradient-to-b from-amber-300 to-amber-600 text-stone-950 border-white'
                 : 'bg-gradient-to-b from-indigo-500 to-indigo-900 text-white border-sky-300'
@@ -634,10 +637,12 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             type="button"
             disabled={isSpinning}
             onClick={runSpin}
-            className="h-13 sm:h-15 px-5 sm:px-7 rounded-xl bg-gradient-to-b from-lime-400 via-green-600 to-emerald-800 border-2 border-lime-200 flex flex-col items-center justify-center leading-tight shadow-[0_0_16px_rgba(74,222,128,0.5)] active:scale-95 disabled:opacity-60 transition whitespace-nowrap shrink-0"
+            className="h-11 sm:h-13 px-3 sm:px-6 rounded-lg bg-gradient-to-b from-lime-400 via-green-600 to-emerald-800 border-2 border-lime-200 flex flex-col items-center justify-center leading-none shadow-[0_0_16px_rgba(74,222,128,0.5)] active:scale-95 disabled:opacity-60 transition whitespace-nowrap shrink-0"
           >
-            <span className="text-base sm:text-lg font-black text-white drop-shadow">လှည့်ရန်</span>
-            <span className="text-[10px] font-bold text-lime-100">အလိုအလျောက်လှည့်နိုင်ပါသည်</span>
+            <span className="text-sm sm:text-lg font-black text-white drop-shadow">လှည့်ရန်</span>
+            <span className="text-[8px] sm:text-[10px] font-bold text-lime-100 mt-0.5">
+              အလိုအလျောက်လှည့်နိုင်ပါသည်
+            </span>
           </button>
         </div>
       </footer>
