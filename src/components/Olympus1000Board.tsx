@@ -191,7 +191,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             })
           }
           className={`w-full h-full object-contain pointer-events-none select-none transition-transform duration-150 drop-shadow-[0_6px_12px_rgba(0,0,0,0.82)] ${
-            isWin ? 'scale-[1.24]' : 'scale-[1.12]'
+            isWin ? 'scale-[1.30]' : 'scale-[1.18]'
           }`}
         />
       );
@@ -497,19 +497,6 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
         {/* Center Board */}
         <div className="flex-1 min-w-0 h-full flex items-center justify-center">
           <div className="w-full h-full max-w-[1080px] rounded-xl border-[3px] border-amber-300 bg-gradient-to-b from-[#5b177a]/95 via-[#430d61]/95 to-[#2b0642]/95 p-1 shadow-[0_10px_30px_rgba(0,0,0,0.65)] flex flex-col min-h-0">
-            <div className="h-6 flex items-center justify-center gap-1.5 text-xs sm:text-sm font-black tracking-wide text-amber-200 drop-shadow shrink-0 whitespace-nowrap">
-              <span className="text-amber-300">4X</span>
-              <span className="inline-flex items-center justify-center px-1.5 h-4 rounded bg-gradient-to-b from-amber-300 to-amber-700 border border-white text-stone-950 text-[10px] font-black">
-                SCATTER
-              </span>
-              <span className="text-amber-100">WINS FREE SPINS</span>
-              {tumbleStep > 0 && (
-                <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-400 text-stone-950 text-[10px]">
-                  #{tumbleStep}
-                </span>
-              )}
-            </div>
-
             <div className="flex-1 min-h-0 grid grid-cols-6 divide-x-2 divide-amber-300/60 overflow-hidden rounded-lg border-2 border-amber-300/80">
               {Array.from({ length: COLS }, (_, col) => {
                 const animClass =
@@ -545,7 +532,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                       return (
                         <div
                           key={idx}
-                          className={`relative min-h-0 min-w-0 h-full flex items-center justify-center px-0.5 py-0.5 sm:py-1 overflow-hidden ${
+                          className={`relative min-h-0 min-w-0 h-full flex items-center justify-center px-0.5 py-0.5 overflow-hidden ${
                             isWin ? 'bg-amber-300/25 ring-2 ring-inset ring-amber-200 z-10' : ''
                           }`}
                         >
