@@ -56,7 +56,7 @@ const PAYTABLE: Record<Exclude<SymbolId, 'scatter'>, [number, number, number]> =
 };
 
 const MULTIPLIER_VALUES = [
-  2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 50, 100, 250, 500, 1000,
+  2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 50, 100, 250, 500,
 ];
 
 const SYMBOL_META: Record<SymbolId, { label: string; glyph: string }> = {
@@ -242,9 +242,10 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
     if (!isMountedRef.current) return;
 
     let sequenceBaseWin = 0;
-    let sequenceMultSum = 0;
+    let screenMultSum = 0;
     let step = 0;
     let scatterRetrigger = 0;
+    let triggeredFreeSpins = false;
 
     while (isMountedRef.current) {
       step += 1;
@@ -276,6 +277,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
       }
 
       if (step === 1 && scatterIdxs.length >= 4 && !inFreeSpins) {
+        triggeredFreeSpins = true;
         setFreeSpinsLeft(15);
         setTotalFreeMultiplier(0);
         setBannerText('4+ SCATTER! 15 FREE SPINS');
@@ -287,11 +289,10 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
       if (winSet.size === 0) break;
 
       sequenceBaseWin += stepWin;
-      const visibleMults = Array.from(winSet).reduce(
-        (acc, idx) => acc + (currentMults[idx] ?? 0),
-        0
-      );
-      sequenceMultSum += visibleMults;
+
+      // Screen ပေါ်ရှိ MULTIPLIER orb အားလုံးကို ပေါင်းထည့်ခြင်း (Tumble sequence အဆုံးတွင် မြှောက်ရန်)
+      const stepScreenMults = Object.values(currentMults).reduce((acc, v) => acc + v, 0);
+      screenMultSum += stepScreenMults;
 
       setWinningIndices(winSet);
       setBannerText(`TUMBLE #${step} WIN: ${Math.round(stepWin)}`);
@@ -326,13 +327,13 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
 
     let finalWin = Math.round(sequenceBaseWin);
     if (sequenceBaseWin > 0) {
-      if (inFreeSpins) {
-        const nextTotalMult = totalFreeMultiplier + sequenceMultSum;
+      if (inFreeSpins || triggeredFreeSpins) {
+        const nextTotalMult = totalFreeMultiplier + screenMultSum;
         setTotalFreeMultiplier(nextTotalMult);
         const factor = Math.max(1, nextTotalMult);
         finalWin = Math.round(sequenceBaseWin * factor);
-      } else if (sequenceMultSum > 0) {
-        finalWin = Math.round(sequenceBaseWin * sequenceMultSum);
+      } else if (screenMultSum > 0) {
+        finalWin = Math.round(sequenceBaseWin * screenMultSum);
       }
       onCoinsChange((c) => c + finalWin);
       setLastWin(finalWin);
@@ -491,6 +492,11 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                 FS {freeSpinsLeft}
               </span>
             )}
+            {totalFreeMultiplier > 0 && (
+              <span className="mt-0.5 text-[10px] font-black text-amber-300">
+                TOTAL {totalFreeMultiplier}x
+              </span>
+            )}
           </button>
         </div>
 
@@ -557,9 +563,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
       </main>
 
       {/* Bottom Control Bar */}
-      <footer
-        className="relative z-20 h-[44px] sm:h-[50px] w-full px-1.5 sm:px-3 pt-1 pb-[calc(4px+env(safe-area-inset-bottom))] flex items-center justify-between gap-1 sm:gap-1.5 bg-gradient-to-t from-[#3a055e] via-[#5e0f96] to-[#3c0661] border-t border-amber-400 shrink-0 overflow-hidden"
-      >
+      <footer className="relative z-20 h-[44px] sm:h-[50px] w-full px-1.5 sm:px-3 pt-1 pb-[calc(4px+env(safe-area-inset-bottom))] flex items-center justify-between gap-1 sm:gap-1.5 bg-gradient-to-t from-[#3a055e] via-[#5e0f96] to-[#3c0661] border-t border-amber-400 shrink-0 overflow-hidden">
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
@@ -604,6 +608,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
 
         <div className="flex-1 min-w-0 h-8 sm:h-9 rounded bg-[#47056b] border border-pink-400/80 flex items-center justify-center px-2 text-[10px] sm:text-xs font-black text-amber-200 whitespace-nowrap overflow-hidden text-ellipsis">
           {bannerText}
+          {tumbleStep > 0 && isSpinning ? ` (#${tumbleStep})` : ''}
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
@@ -642,8 +647,8 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
       </footer>
 
       {showRules && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-3">
-          <div className="w-full max-w-2xl rounded-2xl bg-[#24063a] border-2 border-amber-400 p-4 flex flex-col gap-3">
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3">
+          <div className="w-full max-w-3xl rounded-2xl bg-black/95 border-2 border-amber-400 p-4 flex flex-col gap-3">
             <div className="flex items-center justify-between border-b border-amber-400/30 pb-2">
               <h2 className="text-base font-black text-amber-300">GAME RULES</h2>
               <button
@@ -656,47 +661,89 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             </div>
 
             {rulesPage === 0 && (
-              <div className="grid grid-cols-3 gap-2 text-xs">
-                {(Object.keys(PAYTABLE) as Exclude<SymbolId, 'scatter'>[]).map((sym) => {
-                  const [p8, p10, p12] = PAYTABLE[sym];
-                  return (
-                    <div
-                      key={sym}
-                      className="rounded-lg bg-white/10 border border-white/15 p-2 flex items-center gap-2"
-                    >
-                      <div className="w-10 h-10 flex items-center justify-center shrink-0">
-                        {renderSymbolArtwork(sym, false, 'text-2xl')}
-                      </div>
-                      <div className="leading-tight">
-                        <div className="font-bold text-amber-200">{SYMBOL_META[sym].label}</div>
-                        <div className="text-[10px] text-slate-100">12–30: {p12}</div>
+              <div className="space-y-3 text-xs text-slate-100">
+                <p className="text-center text-amber-100">
+                  Symbols pay anywhere on the screen. The total number of the same symbol on the
+                  screen at the end of a spin determines the value of the win.
+                </p>
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                  {(Object.keys(PAYTABLE) as Exclude<SymbolId, 'scatter'>[]).map((sym) => {
+                    const [p8, p10, p12] = PAYTABLE[sym];
+                    return (
+                      <div
+                        key={sym}
+                        className="rounded-lg bg-white/10 border border-white/15 p-2 flex flex-col items-center text-center"
+                      >
+                        <div className="w-10 h-10 flex items-center justify-center">
+                          {renderSymbolArtwork(sym, false, 'text-2xl')}
+                        </div>
+                        <div className="text-[10px] font-bold text-amber-200 mt-1">
+                          12–30: {p12}
+                        </div>
                         <div className="text-[10px] text-slate-200">10–11: {p10}</div>
                         <div className="text-[10px] text-slate-300">8–9: {p8}</div>
                       </div>
-                    </div>
-                  );
-                })}
-                <div className="col-span-3 rounded-lg bg-amber-500/20 border border-amber-300/60 p-2 text-xs">
-                  <strong>SCATTER (⚡):</strong> 6 = 2000 · 5 = 100 · 4 = 60 (Any position)
+                    );
+                  })}
+                </div>
+                <div className="rounded-lg bg-amber-500/20 border border-amber-300/60 p-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <strong>SCATTER:</strong> 6 = 2000 · 5 = 100 · 4 = 60
+                  </div>
+                  <div className="text-amber-100">
+                    Present on all reels · Pays on any position
+                  </div>
                 </div>
               </div>
             )}
 
             {rulesPage === 1 && (
-              <div className="space-y-2 text-sm text-slate-100 leading-relaxed">
-                <div className="font-black text-amber-300">TUMBLE FEATURE</div>
-                <p>အနိုင်ရသော symbol များ ပျောက်သွားပြီး အပေါ်မှ symbol အသစ်များ ဆက်တိုက်ကျလာပါမည်။</p>
-                <div className="font-black text-amber-300">MULTIPLIER ORBS</div>
-                <p>2x မှ 1000x ထိ မြှောက်ကိန်းများ ပါဝင်ပြီး tumble အနိုင်ရမှ ပေါင်းထည့်ပေးပါမည်။</p>
+              <div className="space-y-3 text-xs sm:text-sm text-slate-100 leading-relaxed text-center">
+                <div className="font-black text-amber-300 text-sm">FREE SPINS RULES</div>
+                <p>
+                  The FREE SPINS FEATURE is awarded when 4 or more SCATTER symbols hit anywhere on
+                  the screen. The round starts with 15 free spins.
+                </p>
+                <p>
+                  During the FREE SPINS round, whenever a MULTIPLIER symbol hits and the spin
+                  results in a win, the MULTIPLIER value gets added to the total multiplier. For the
+                  whole duration of the round, whenever any new MULTIPLIER symbol hits and results
+                  in a win, the total multiplier value is also used to multiply the win.
+                </p>
+                <p>
+                  Whenever 3 or more SCATTER symbols hit during the FREE SPINS ROUND, 5 additional
+                  free spins are awarded. Special reels are in play during the FREE SPINS ROUND.
+                </p>
+                <div className="font-black text-amber-300 text-sm pt-1">ANTE BET</div>
+                <p>
+                  The player has the option to increase the bet multiplier by 25%, to 25x bet per
+                  line. When playing with ante bet active, the chance to hit SCATTER symbols
+                  increases.
+                </p>
               </div>
             )}
 
             {rulesPage === 2 && (
-              <div className="space-y-2 text-sm text-slate-100 leading-relaxed">
-                <div className="font-black text-amber-300">FREE SPINS & BUY FEATURE</div>
-                <p>SCATTER 4 ခုရလျှင် 15 Free Spins ရရှိပါမည်။</p>
-                <div className="font-black text-amber-300">DOUBLE CHANCE (ANTE BET)</div>
-                <p>Bet ကို 25% တိုးပြီး SCATTER ထွက်နိုင်ခြေ ပိုများစေပါသည်။</p>
+              <div className="space-y-3 text-xs sm:text-sm text-slate-100 leading-relaxed text-center">
+                <div className="font-black text-amber-300 text-sm">TUMBLE FEATURE</div>
+                <p>
+                  The TUMBLE FEATURE means that after every spin, winning combinations are paid and
+                  all winning symbols disappear. The remaining symbols fall to the bottom of the
+                  screen and the empty positions are replaced with symbols coming from above.
+                </p>
+                <p>
+                  Tumbling will continue until no more winning combinations appear as a result of a
+                  tumble. There&apos;s no limit to the number of possible tumbles.
+                </p>
+                <p>
+                  All wins are added to the player&apos;s balance after all of the tumbles resulted
+                  from a base spin have been played.
+                </p>
+                <div className="rounded-lg bg-amber-500/15 border border-amber-300/50 p-2.5 text-xs text-amber-100">
+                  Multiplier symbols (2x, 3x, 4x, 5x, 6x, 8x, 10x, 12x, 15x, 20x, 25x, 50x, 100x,
+                  250x, 500x) are added together when the tumbling sequence ends and multiply the
+                  total win of the sequence.
+                </div>
               </div>
             )}
 
