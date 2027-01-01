@@ -41,10 +41,8 @@ const SYMBOL_IMAGE_URLS: Record<SymbolId, string> = {
   scatter: '/games/demo-cascade/assets/scatter.png',
 };
 
-const BG_IMAGE_URL = '/games/demo-cascade/assets/olympus-bg.jpg';
+const BG_IMAGE_URL = '/games/demo-cascade/assets/olympus-bg.jpeg';
 const LOGO_IMAGE_URL = '/games/demo-cascade/assets/olympus-logo.png';
-const ZEUS_VIDEO_URL = '/games/demo-cascade/assets/zeus-right.mp4';
-const ZEUS_FALLBACK_URL = '/games/demo-cascade/assets/zeus-right.png';
 
 const PAYTABLE: Record<Exclude<SymbolId, 'scatter'>, [number, number, number]> = {
   crown: [200, 500, 1000],
@@ -122,212 +120,6 @@ function rollMultiplierMap(grid: SymbolId[], isFreeSpin: boolean): Record<number
   });
   return map;
 }
-
-const ZeusChromaVideo: React.FC<{
-  src: string;
-  fallbackSrc: string;
-}> = ({ src, fallbackSrc }) => {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const offscreenRef = useRef<HTMLCanvasElement | null>(null);
-  const [useFallback, setUseFallback] = useState(false);
-  const [hasFrame, setHasFrame] = useState(false);
-  const [fallbackRetry, setFallbackRetry] = useState(0);
-  const [fallbackBroken, setFallbackBroken] = useState(false);
-
-  useEffect(() => {
-    if (useFallback) return;
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-    if (!video || !canvas) return;
-
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return;
-
-    if (!offscreenRef.current) {
-      offscreenRef.current = document.createElement('canvas');
-    }
-    const offscreen = offscreenRef.current;
-    const offCtx = offscreen.getContext('2d', { willReadFrequently: true });
-    if (!offCtx) return;
-
-    let rafId = 0;
-    let disposed = false;
-    let frameReceived = false;
-    let seekingLoop = false;
-
-    const fallbackTimer = setTimeout(() => {
-      if (!disposed && !frameReceived) {
-        setUseFallback(true);
-      }
-    }, 3500);
-
-    const ensurePlay = () => {
-      video.muted = true;
-      video.defaultMuted = true;
-      const p = video.play();
-      if (p && typeof p.catch === 'function') {
-        p.catch(() => {
-          // Wait for user gesture or fallback timer if completely blocked
-        });
-      }
-    };
-
-    const handleEnded = () => {
-      try {
-        seekingLoop = true;
-        video.currentTime = 0.04;
-        ensurePlay();
-      } catch {
-        seekingLoop = false;
-      }
-    };
-
-    const handleSeeked = () => {
-      seekingLoop = false;
-      ensurePlay();
-    };
-
-    const handleUserGesture = () => {
-      if (!disposed && !frameReceived) {
-        ensurePlay();
-      }
-    };
-
-    const renderFrame = () => {
-      if (disposed) return;
-
-      if (!seekingLoop && video.paused && !video.ended) {
-        ensurePlay();
-      }
-
-      if (
-        !seekingLoop &&
-        video.readyState >= 2 &&
-        video.videoWidth > 0 &&
-        video.videoHeight > 0
-      ) {
-        if (offscreen.width !== video.videoWidth || offscreen.height !== video.videoHeight) {
-          offscreen.width = video.videoWidth;
-          offscreen.height = video.videoHeight;
-        }
-        if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-          canvas.width = video.videoWidth;
-          canvas.height = video.videoHeight;
-        }
-
-        offCtx.clearRect(0, 0, offscreen.width, offscreen.height);
-        offCtx.drawImage(video, 0, 0, offscreen.width, offscreen.height);
-
-        const frame = offCtx.getImageData(0, 0, offscreen.width, offscreen.height);
-        const data = frame.data;
-
-        let nonBlackCount = 0;
-        for (let i = 0; i < data.length; i += 4) {
-          const r = data[i];
-          const g = data[i + 1];
-          const b = data[i + 2];
-
-          if (r > 18 || g > 18 || b > 18) {
-            nonBlackCount += 1;
-          }
-
-          if (g > 95 && g - r > 35 && g - b > 35) {
-            const spill = Math.min(1, (g - Math.max(r, b)) / 90);
-            data[i + 3] = Math.round(data[i + 3] * (1 - spill));
-          }
-        }
-
-        if (nonBlackCount > 400) {
-          offCtx.putImageData(frame, 0, 0);
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(offscreen, 0, 0);
-          frameReceived = true;
-          setHasFrame(true);
-        }
-      }
-
-      rafId = requestAnimationFrame(renderFrame);
-    };
-
-    video.addEventListener('ended', handleEnded);
-    video.addEventListener('seeked', handleSeeked);
-    video.addEventListener('loadeddata', ensurePlay);
-    video.addEventListener('canplay', ensurePlay);
-    window.addEventListener('pointerdown', handleUserGesture, { passive: true });
-    window.addEventListener('touchstart', handleUserGesture, { passive: true });
-
-    ensurePlay();
-    rafId = requestAnimationFrame(renderFrame);
-
-    return () => {
-      disposed = true;
-      clearTimeout(fallbackTimer);
-      cancelAnimationFrame(rafId);
-      video.removeEventListener('ended', handleEnded);
-      video.removeEventListener('seeked', handleSeeked);
-      video.removeEventListener('loadeddata', ensurePlay);
-      video.removeEventListener('canplay', ensurePlay);
-      window.removeEventListener('pointerdown', handleUserGesture);
-      window.removeEventListener('touchstart', handleUserGesture);
-    };
-  }, [useFallback]);
-
-  const resolvedFallbackSrc =
-    fallbackRetry > 0 ? `${fallbackSrc}?v=${fallbackRetry}` : fallbackSrc;
-
-  const fallbackElement = !fallbackBroken ? (
-    <img
-      src={resolvedFallbackSrc}
-      alt="Zeus"
-      draggable={false}
-      onError={() => {
-        if (fallbackRetry < 2) {
-          setFallbackRetry((r) => r + 1);
-        } else {
-          setFallbackBroken(true);
-        }
-      }}
-      className="h-full w-full object-contain object-bottom pointer-events-none select-none drop-shadow-[0_12px_20px_rgba(0,0,0,0.68)]"
-    />
-  ) : (
-    <span className="text-6xl select-none" aria-hidden="true">
-      ⚡
-    </span>
-  );
-
-  if (useFallback) {
-    return (
-      <div className="relative h-full w-full flex items-end justify-center olympus-zeus-float">
-        {fallbackElement}
-      </div>
-    );
-  }
-
-  return (
-    <div className="relative h-full w-full flex items-end justify-center olympus-zeus-float">
-      <video
-        ref={videoRef}
-        src={src}
-        autoPlay
-        muted
-        loop
-        playsInline
-        preload="auto"
-        onError={() => setUseFallback(true)}
-        className="sr-only"
-        aria-hidden="true"
-      />
-      {!hasFrame && fallbackElement}
-      <canvas
-        ref={canvasRef}
-        className={`h-full w-full object-contain object-bottom pointer-events-none select-none drop-shadow-[0_12px_20px_rgba(0,0,0,0.68)] ${
-          hasFrame ? 'opacity-100' : 'opacity-0 pointer-events-none'
-        }`}
-      />
-    </div>
-  );
-};
 
 export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
   roomName,
@@ -608,10 +400,6 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           78% { transform: translateY(4%); opacity: 1; }
           100% { transform: translateY(0%); opacity: 1; }
         }
-        @keyframes olympusZeusFloat {
-          0%, 100% { transform: translateY(4px); }
-          50% { transform: translateY(-12px); }
-        }
         .olympus-drop-out {
           animation: olympusDropOut 0.26s cubic-bezier(0.55, 0, 1, 0.45) both;
         }
@@ -620,10 +408,6 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
         }
         .olympus-tumble-drop {
           animation: olympusTumbleDrop 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
-        }
-        .olympus-zeus-float {
-          animation: olympusZeusFloat 3.4s ease-in-out infinite;
-          will-change: transform;
         }
       `}</style>
 
@@ -773,8 +557,8 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           </div>
         </div>
 
-        {/* Right column: Logo + Full 5-row floating Zeus */}
-        <div className="flex flex-col items-center justify-between h-full w-[228px] shrink-0 pt-0.5 pb-0 overflow-visible">
+        {/* Right column: Logo only (Zeus is baked into olympus-bg.jpeg) */}
+        <div className="flex flex-col items-center justify-start h-full w-[228px] shrink-0 pt-0.5 pb-0 overflow-visible">
           <div className="w-full flex items-center justify-center h-[52px] shrink-0">
             {hasLogoImg ? (
               <img
@@ -789,10 +573,6 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                 <div className="text-lg font-black text-amber-300 leading-none">OLYMPUS</div>
               </div>
             )}
-          </div>
-
-          <div className="flex-1 min-h-0 w-full flex items-end justify-center overflow-visible">
-            <ZeusChromaVideo src={ZEUS_VIDEO_URL} fallbackSrc={ZEUS_FALLBACK_URL} />
           </div>
         </div>
       </main>
