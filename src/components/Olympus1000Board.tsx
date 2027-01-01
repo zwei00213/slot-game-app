@@ -191,7 +191,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             })
           }
           className={`w-full h-full object-contain pointer-events-none select-none transition-transform duration-150 drop-shadow-[0_6px_12px_rgba(0,0,0,0.82)] ${
-            isWin ? 'scale-[1.48]' : 'scale-[1.28]'
+            isWin ? 'scale-[1.24]' : 'scale-[1.12]'
           }`}
         />
       );
@@ -545,7 +545,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                       return (
                         <div
                           key={idx}
-                          className={`relative min-h-0 min-w-0 h-full flex items-center justify-center p-0 overflow-hidden ${
+                          className={`relative min-h-0 min-w-0 h-full flex items-center justify-center px-0.5 py-0.5 sm:py-1 overflow-hidden ${
                             isWin ? 'bg-amber-300/25 ring-2 ring-inset ring-amber-200 z-10' : ''
                           }`}
                         >
@@ -569,11 +569,10 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
         <div className="w-[136px] sm:w-[216px] shrink-0 pointer-events-none" aria-hidden="true" />
       </main>
 
-      {/* Bottom Control Bar (always visible, no overlap/clipping) */}
+      {/* Bottom Control Bar */}
       <footer
         className="relative z-20 h-[44px] sm:h-[50px] w-full px-1.5 sm:px-3 pt-1 pb-[calc(4px+env(safe-area-inset-bottom))] flex items-center justify-between gap-1 sm:gap-1.5 bg-gradient-to-t from-[#3a055e] via-[#5e0f96] to-[#3c0661] border-t border-amber-400 shrink-0 overflow-hidden"
       >
-        {/* Left bet controls */}
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
@@ -616,12 +615,10 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           </div>
         </div>
 
-        {/* Center status / win bar */}
         <div className="flex-1 min-w-0 h-8 sm:h-9 rounded bg-[#47056b] border border-pink-400/80 flex items-center justify-center px-2 text-[10px] sm:text-xs font-black text-amber-200 whitespace-nowrap overflow-hidden text-ellipsis">
           {bannerText}
         </div>
 
-        {/* Right action buttons */}
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
