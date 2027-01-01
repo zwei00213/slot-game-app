@@ -191,7 +191,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             })
           }
           className={`w-full h-full max-w-none max-h-none object-contain pointer-events-none select-none transition-transform duration-150 drop-shadow-[0_6px_12px_rgba(0,0,0,0.82)] ${
-            isWin ? 'scale-[1.48]' : 'scale-[1.28]'
+            isWin ? 'scale-[1.55]' : 'scale-[1.35]'
           }`}
         />
       );
@@ -413,29 +413,35 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
         }
       `}</style>
 
-      {/* Top HUD */}
-      <header className="relative z-20 h-[66px] px-4 flex items-center justify-between gap-3 bg-gradient-to-b from-[#4a0e78] via-[#2c054a] to-[#1a022e] border-b-2 border-amber-400 shrink-0">
+      {/* Compact Top HUD (reduced ~2/3 to give more vertical space to icons) */}
+      <header className="relative z-20 h-[24px] sm:h-[28px] px-2 flex items-center justify-between gap-1.5 bg-gradient-to-b from-[#4a0e78] via-[#2c054a] to-[#1a022e] border-b border-amber-400 shrink-0">
         <button
           type="button"
           onClick={onBackToLobby}
-          className="w-12 h-12 px-3 rounded-xl bg-gradient-to-b from-amber-300 via-amber-500 to-amber-700 border-2 border-amber-100 text-stone-950 font-black text-2xl shadow active:scale-95 shrink-0"
+          className="w-6 h-5 sm:w-7 sm:h-6 rounded bg-gradient-to-b from-amber-300 via-amber-500 to-amber-700 border border-amber-100 text-stone-950 font-black text-xs shadow active:scale-95 shrink-0 flex items-center justify-center leading-none"
           title="Lobby"
         >
           🏠
         </button>
 
-        <div className="flex-1 max-w-[920px] h-12 rounded-full bg-gradient-to-r from-[#520b88] via-[#7f169e] to-[#520b88] border-2 border-amber-400 px-7 flex items-center justify-between font-black shadow-inner">
-          <div className="flex flex-col items-center justify-center gap-0.5 leading-none">
-            <span className="text-amber-200 text-sm">လက်ကျန်ငွေ</span>
-            <span className="text-amber-300 text-lg tabular-nums">{coins.toLocaleString()}</span>
+        <div className="flex-1 max-w-[920px] h-5 sm:h-6 rounded-full bg-gradient-to-r from-[#520b88] via-[#7f169e] to-[#520b88] border border-amber-400 px-3 sm:px-5 flex items-center justify-between font-black shadow-inner">
+          <div className="flex items-center gap-1 leading-none">
+            <span className="text-amber-200 text-[9px] sm:text-[11px]">လက်ကျန်ငွေ</span>
+            <span className="text-amber-300 text-[10px] sm:text-xs tabular-nums">
+              {coins.toLocaleString()}
+            </span>
           </div>
-          <div className="flex flex-col items-center justify-center gap-0.5 leading-none">
-            <span className="text-amber-200 text-sm">ကြေး</span>
-            <span className="text-amber-300 text-lg tabular-nums">{effectiveBet}</span>
+          <div className="flex items-center gap-1 leading-none">
+            <span className="text-amber-200 text-[9px] sm:text-[11px]">ကြေး</span>
+            <span className="text-amber-300 text-[10px] sm:text-xs tabular-nums">
+              {effectiveBet}
+            </span>
           </div>
-          <div className="flex flex-col items-center justify-center gap-0.5 leading-none">
-            <span className="text-amber-200 text-sm">အနိုင်ရရှိသည်</span>
-            <span className="text-amber-300 text-lg tabular-nums">{lastWin.toLocaleString()}</span>
+          <div className="flex items-center gap-1 leading-none">
+            <span className="text-amber-200 text-[9px] sm:text-[11px]">အနိုင်ရရှိသည်</span>
+            <span className="text-amber-300 text-[10px] sm:text-xs tabular-nums">
+              {lastWin.toLocaleString()}
+            </span>
           </div>
         </div>
 
@@ -445,7 +451,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             setRulesPage(0);
             setShowRules(true);
           }}
-          className="w-12 h-12 px-3 rounded-full bg-gradient-to-b from-sky-300 to-sky-700 border-2 border-white text-white font-black text-2xl shadow active:scale-95 shrink-0"
+          className="w-6 h-5 sm:w-7 sm:h-6 rounded-full bg-gradient-to-b from-sky-300 to-sky-700 border border-white text-white font-black text-xs shadow active:scale-95 shrink-0 flex items-center justify-center leading-none"
           title="Settings / Rules"
         >
           ⚙
@@ -453,13 +459,13 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
       </header>
 
       {/* Main Stage */}
-      <main className="relative z-10 flex-1 min-h-0 px-2 py-1 flex items-stretch justify-between gap-2 overflow-visible">
+      <main className="relative z-10 flex-1 min-h-0 px-1.5 py-0.5 flex items-stretch justify-between gap-1.5 overflow-visible">
         {/* Left column */}
-        <div className="flex flex-col justify-between items-center h-full w-[124px] sm:w-[136px] shrink-0 py-1">
+        <div className="flex flex-col justify-between items-center h-full w-[112px] sm:w-[132px] shrink-0 py-0.5">
           <button
             type="button"
             onClick={onBackToRooms}
-            className="w-11 h-12 rounded-r-xl bg-gradient-to-b from-amber-300 to-amber-700 border-2 border-amber-100 text-stone-950 font-black text-base shadow self-start"
+            className="w-9 h-8 rounded-r-lg bg-gradient-to-b from-amber-300 to-amber-700 border border-amber-100 text-stone-950 font-black text-xs shadow self-start flex items-center justify-center"
             title={roomName}
           >
             ▶
@@ -469,7 +475,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             type="button"
             onClick={() => setAnteBet((a) => !a)}
             title="Toggle Ante Bet (Double Chance)"
-            className="w-[120px] sm:w-[132px] h-[120px] sm:h-[132px] rounded-xl bg-[#240a16]/95 border-[3px] border-amber-400 shadow-[0_0_22px_rgba(0,0,0,0.65)] flex flex-col items-center justify-center p-2 active:scale-95 transition"
+            className="w-[108px] sm:w-[128px] h-[108px] sm:h-[128px] rounded-xl bg-[#240a16]/95 border-[3px] border-amber-400 shadow-[0_0_22px_rgba(0,0,0,0.65)] flex flex-col items-center justify-center p-2 active:scale-95 transition"
           >
             {activeMultBadge ? (
               <span className="text-3xl font-black text-amber-300 tabular-nums">
@@ -490,15 +496,15 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
 
         {/* Center Board */}
         <div className="flex-1 min-w-0 h-full flex items-center justify-center">
-          <div className="w-full h-full max-w-[1040px] rounded-xl border-[4px] border-amber-300 bg-gradient-to-b from-[#5b177a]/95 via-[#430d61]/95 to-[#2b0642]/95 p-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.65)] flex flex-col">
-            <div className="h-8 flex items-center justify-center gap-2 text-sm sm:text-base font-black tracking-wide text-amber-200 drop-shadow shrink-0 whitespace-nowrap">
+          <div className="w-full h-full max-w-[1080px] rounded-xl border-[3px] border-amber-300 bg-gradient-to-b from-[#5b177a]/95 via-[#430d61]/95 to-[#2b0642]/95 p-1 shadow-[0_10px_30px_rgba(0,0,0,0.65)] flex flex-col">
+            <div className="h-6 flex items-center justify-center gap-1.5 text-xs sm:text-sm font-black tracking-wide text-amber-200 drop-shadow shrink-0 whitespace-nowrap">
               <span className="text-amber-300">4X</span>
-              <span className="inline-flex items-center justify-center px-2 h-6 rounded bg-gradient-to-b from-amber-300 to-amber-700 border border-white text-stone-950 text-xs font-black">
+              <span className="inline-flex items-center justify-center px-1.5 h-4 rounded bg-gradient-to-b from-amber-300 to-amber-700 border border-white text-stone-950 text-[10px] font-black">
                 SCATTER
               </span>
               <span className="text-amber-100">WINS FREE SPINS</span>
               {tumbleStep > 0 && (
-                <span className="ml-1 px-2 py-0.5 rounded bg-amber-400 text-stone-950 text-xs">
+                <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-400 text-stone-950 text-[10px]">
                   #{tumbleStep}
                 </span>
               )}
@@ -560,11 +566,11 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
         </div>
 
         {/* Right column intentionally empty so baked-in Zeus in olympus-bg.jpeg shows cleanly without header text */}
-        <div className="w-[150px] sm:w-[228px] shrink-0 pointer-events-none" aria-hidden="true" />
+        <div className="w-[140px] sm:w-[216px] shrink-0 pointer-events-none" aria-hidden="true" />
       </main>
 
       {/* Bottom Control Bar */}
-      <footer className="relative z-20 min-h-[62px] w-full px-1.5 sm:px-3 py-1 flex items-center justify-between gap-1.5 sm:gap-2 bg-gradient-to-t from-[#3a055e] via-[#5e0f96] to-[#3c0661] border-t-2 border-amber-400 shrink-0 overflow-hidden">
+      <footer className="relative z-20 min-h-[58px] w-full px-1.5 sm:px-3 py-1 flex items-center justify-between gap-1.5 sm:gap-2 bg-gradient-to-t from-[#3a055e] via-[#5e0f96] to-[#3c0661] border-t-2 border-amber-400 shrink-0 overflow-hidden">
         {/* Left bet controls (compact) */}
         <div className="flex items-center gap-1 shrink-0">
           <button
@@ -640,7 +646,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             type="button"
             disabled={isSpinning}
             onClick={runSpin}
-            className="h-10 sm:h-12 px-2.5 sm:px-4 rounded-lg bg-gradient-to-b from-lime-400 via-green-600 to-emerald-800 border border-lime-200 flex flex-col items-center justify-center leading-none shadow-[0_0_14px_rgba(74,222,128,0.45)] active:scale-95 disabled:opacity-60 transition whitespace-nowrap shrink-0"
+            className="h-10 sm:h-11 px-2.5 sm:px-4 rounded-lg bg-gradient-to-b from-lime-400 via-green-600 to-emerald-800 border border-lime-200 flex flex-col items-center justify-center leading-none shadow-[0_0_14px_rgba(74,222,128,0.45)] active:scale-95 disabled:opacity-60 transition whitespace-nowrap shrink-0"
           >
             <span className="text-xs sm:text-sm font-black text-white drop-shadow">လှည့်ရန်</span>
             <span className="text-[7px] sm:text-[9px] font-bold text-lime-100 mt-0.5">
