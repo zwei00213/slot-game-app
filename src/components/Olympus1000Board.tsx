@@ -564,15 +564,16 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
       </main>
 
       {/* Bottom Control Bar */}
-      <footer className="relative z-20 min-h-[68px] w-full px-2 sm:px-4 py-1.5 flex items-center justify-between gap-1.5 sm:gap-2.5 bg-gradient-to-t from-[#3a055e] via-[#5e0f96] to-[#3c0661] border-t-2 border-amber-400 shrink-0 overflow-hidden">
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+      <footer className="relative z-20 min-h-[62px] w-full px-1.5 sm:px-3 py-1 flex items-center justify-between gap-1.5 sm:gap-2 bg-gradient-to-t from-[#3a055e] via-[#5e0f96] to-[#3c0661] border-t-2 border-amber-400 shrink-0 overflow-hidden">
+        {/* Left bet controls (compact) */}
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={() => {
               setRulesPage(0);
               setShowRules(true);
             }}
-            className="w-9 h-10 sm:w-12 sm:h-12 rounded-lg bg-gradient-to-b from-sky-300 to-blue-700 border-2 border-white font-black text-lg sm:text-xl text-white shadow active:scale-95 flex items-center justify-center shrink-0"
+            className="w-8 h-9 sm:w-10 sm:h-10 rounded-lg bg-gradient-to-b from-sky-300 to-blue-700 border border-white font-black text-sm sm:text-base text-white shadow active:scale-95 flex items-center justify-center shrink-0"
             title="Info / Rules"
           >
             i
@@ -582,13 +583,13 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             type="button"
             disabled={isSpinning}
             onClick={() => setBetMultiplier((b) => Math.max(10, b - 10))}
-            className="w-9 h-10 sm:w-12 sm:h-12 rounded-lg bg-gradient-to-b from-sky-300 to-blue-700 border-2 border-white font-black text-xl sm:text-2xl text-white shadow active:scale-95 disabled:opacity-50 flex items-center justify-center shrink-0"
+            className="w-8 h-9 sm:w-10 sm:h-10 rounded-lg bg-gradient-to-b from-sky-300 to-blue-700 border border-white font-black text-base sm:text-lg text-white shadow active:scale-95 disabled:opacity-50 flex items-center justify-center shrink-0"
             title="Decrease Bet"
           >
             -
           </button>
 
-          <div className="min-w-[44px] sm:min-w-[68px] px-2 sm:px-3 h-10 sm:h-12 rounded-lg bg-[#1d0530] border-2 border-amber-400 flex items-center justify-center text-sm sm:text-lg font-black text-amber-200 tabular-nums whitespace-nowrap shrink-0">
+          <div className="min-w-[38px] sm:min-w-[54px] px-1.5 h-9 sm:h-10 rounded-lg bg-[#1d0530] border border-amber-400 flex items-center justify-center text-xs sm:text-sm font-black text-amber-200 tabular-nums whitespace-nowrap shrink-0">
             {effectiveBet}
           </div>
 
@@ -596,27 +597,29 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             type="button"
             disabled={isSpinning}
             onClick={() => setBetMultiplier((b) => Math.min(1000, b + 10))}
-            className="w-9 h-10 sm:w-12 sm:h-12 rounded-lg bg-gradient-to-b from-sky-300 to-blue-700 border-2 border-white font-black text-xl sm:text-2xl text-white shadow active:scale-95 disabled:opacity-50 flex items-center justify-center shrink-0"
+            className="w-8 h-9 sm:w-10 sm:h-10 rounded-lg bg-gradient-to-b from-sky-300 to-blue-700 border border-white font-black text-base sm:text-lg text-white shadow active:scale-95 disabled:opacity-50 flex items-center justify-center shrink-0"
             title="Increase Bet"
           >
             +
           </button>
 
-          <div className="w-9 h-10 sm:w-12 sm:h-12 rounded-lg bg-gradient-to-b from-sky-300 to-blue-700 border-2 border-white flex items-center justify-center text-[11px] sm:text-sm font-black text-white shrink-0">
+          <div className="w-8 h-9 sm:w-10 sm:h-10 rounded-lg bg-gradient-to-b from-sky-300 to-blue-700 border border-white flex items-center justify-center text-[10px] sm:text-xs font-black text-white shrink-0">
             {denomCode || '1C'}
           </div>
         </div>
 
-        <div className="flex-1 min-w-[90px] max-w-[300px] h-10 sm:h-12 rounded-lg bg-[#47056b] border-2 border-pink-400/80 flex items-center justify-center px-2 sm:px-3 text-[11px] sm:text-sm font-black text-amber-200 whitespace-nowrap overflow-hidden text-ellipsis">
+        {/* Center status / win bar (stretched as wide as possible) */}
+        <div className="flex-1 min-w-0 h-9 sm:h-11 rounded-lg bg-[#47056b] border-2 border-pink-400/80 flex items-center justify-center px-3 text-xs sm:text-sm font-black text-amber-200 whitespace-nowrap overflow-hidden text-ellipsis">
           {bannerText}
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+        {/* Right action buttons (compact) */}
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             disabled={isSpinning}
             onClick={() => setAnteBet((a) => !a)}
-            className="h-10 sm:h-12 px-2 sm:px-3.5 rounded-lg bg-gradient-to-b from-indigo-500 to-indigo-900 border-2 border-sky-300 flex items-center justify-center text-[11px] sm:text-sm font-black text-white shadow active:scale-95 whitespace-nowrap shrink-0"
+            className="h-9 sm:h-10 px-1.5 sm:px-2.5 rounded-lg bg-gradient-to-b from-indigo-500 to-indigo-900 border border-sky-300 flex items-center justify-center text-[10px] sm:text-xs font-black text-white shadow active:scale-95 whitespace-nowrap shrink-0"
           >
             လိုက်ခွဲပြောင်းပါ
           </button>
@@ -624,7 +627,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
           <button
             type="button"
             onClick={() => setAutoSpin((v) => !v)}
-            className={`h-10 sm:h-12 px-2 sm:px-3.5 rounded-lg border-2 text-[11px] sm:text-sm font-black shadow active:scale-95 whitespace-nowrap shrink-0 ${
+            className={`h-9 sm:h-10 px-1.5 sm:px-2.5 rounded-lg border text-[10px] sm:text-xs font-black shadow active:scale-95 whitespace-nowrap shrink-0 ${
               autoSpin
                 ? 'bg-gradient-to-b from-amber-300 to-amber-600 text-stone-950 border-white'
                 : 'bg-gradient-to-b from-indigo-500 to-indigo-900 text-white border-sky-300'
@@ -637,11 +640,11 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
             type="button"
             disabled={isSpinning}
             onClick={runSpin}
-            className="h-11 sm:h-13 px-3 sm:px-6 rounded-lg bg-gradient-to-b from-lime-400 via-green-600 to-emerald-800 border-2 border-lime-200 flex flex-col items-center justify-center leading-none shadow-[0_0_16px_rgba(74,222,128,0.5)] active:scale-95 disabled:opacity-60 transition whitespace-nowrap shrink-0"
+            className="h-10 sm:h-12 px-2.5 sm:px-4 rounded-lg bg-gradient-to-b from-lime-400 via-green-600 to-emerald-800 border border-lime-200 flex flex-col items-center justify-center leading-none shadow-[0_0_14px_rgba(74,222,128,0.45)] active:scale-95 disabled:opacity-60 transition whitespace-nowrap shrink-0"
           >
-            <span className="text-sm sm:text-lg font-black text-white drop-shadow">လှည့်ရန်</span>
-            <span className="text-[8px] sm:text-[10px] font-bold text-lime-100 mt-0.5">
-              အလိုအလျောက်လှည့်နိုင်ပါသည်
+            <span className="text-xs sm:text-sm font-black text-white drop-shadow">လှည့်ရန်</span>
+            <span className="text-[7px] sm:text-[9px] font-bold text-lime-100 mt-0.5">
+              အလိုအလျောက်
             </span>
           </button>
         </div>
