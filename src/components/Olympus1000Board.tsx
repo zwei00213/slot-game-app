@@ -173,7 +173,11 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
 
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-  const renderSymbolArtwork = (sym: SymbolId, isWin = false, sizeClass = 'text-3xl') => {
+  const renderSymbolArtwork = (
+    sym: SymbolId,
+    isWin = false,
+    sizeClass = 'text-5xl md:text-6xl'
+  ) => {
     const url = SYMBOL_IMAGE_URLS[sym];
     if (url && !brokenSymbols.has(sym)) {
       return (
@@ -188,14 +192,14 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
               return next;
             })
           }
-          className={`w-[97%] h-[97%] object-contain pointer-events-none select-none transition-transform duration-150 drop-shadow-[0_4px_8px_rgba(0,0,0,0.72)] ${
-            isWin ? 'scale-110' : 'scale-100'
+          className={`w-[155%] h-[155%] max-w-none max-h-none object-contain pointer-events-none select-none transition-transform duration-150 drop-shadow-[0_6px_12px_rgba(0,0,0,0.8)] ${
+            isWin ? 'scale-150' : 'scale-125'
           }`}
         />
       );
     }
     return (
-      <span className={`${sizeClass} leading-none drop-shadow-[0_4px_8px_rgba(0,0,0,0.72)]`}>
+      <span className={`${sizeClass} leading-none drop-shadow-[0_6px_12px_rgba(0,0,0,0.8)]`}>
         {SYMBOL_META[sym].glyph}
       </span>
     );
@@ -537,7 +541,7 @@ export const Olympus1000Board: React.FC<Olympus1000BoardProps> = ({
                       return (
                         <div
                           key={idx}
-                          className={`relative min-h-0 min-w-0 h-full flex items-center justify-center p-0.5 overflow-hidden ${
+                          className={`relative min-h-0 min-w-0 h-full flex items-center justify-center p-0.5 overflow-visible ${
                             isWin ? 'bg-amber-300/25 ring-2 ring-inset ring-amber-200 z-10' : ''
                           }`}
                         >
